@@ -1,0 +1,411 @@
+import { NextResponse } from 'next/server'
+
+import { recordAdminAudit } from '@/lib/auditLog'
+import { withLock } from '@/lib/lock'
+import { createNotification } from '@/lib/notifications'
+import { extractLexicalMediaIds, extractMediaId } from '@/lib/mediaAccess'
+import { getCurrentUser, getPayloadClient } from '@/lib/payload'
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import type { Gallery } from '@/payload-types'
+
+type ModeratePayload = {
+  type?: 'videos' | 'galleries' | 'articles' | 'comments' | 'reports'
+  id?: number
+  action?: 'approve' | 'reject' | 'delete' | 'resolve' | 'dismiss'
+  reason?: string
+}
+
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return forbiddenOriginResponse()
+  }
+
+  const user = await getCurrentUser()
+  if (!user) {
+    return NextResponse.json({ error: '请先登录' }, { status: 401 })
+  }
+  if (user.role !== 'admin') {
+    return NextResponse.json({ error: '仅管理员可执行审核操作' }, { status: 403 })
+  }
+
+  const rate = checkRateLimit(request, 'admin:moderate', {
+    limit: 120,
+    windowMs: 10 * 60 * 1000,
+    keySuffix: `u:${user.id}`,
+  })
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds)
+  }
+
+  try {
+    const body = (((raw: unknown) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}))(await request.json().catch(() => null))) as ModeratePayload
+    const { type, action } = body
+    const id = Number(body.id)
+    const reason = (typeof body.reason === 'string' ? body.reason : '').trim().slice(0, 300)
+
+    if (!type || !action || !Number.isInteger(id) || id <= 0) {
+      return NextResponse.json({ error: '无效的审核参数' }, { status: 400 })
+    }
+
+    return await withLock(`moderate:${type}:${id}`, async () => {
+    const payload = await getPayloadClient()
+
+    if (type === 'videos' || type === 'galleries' || type === 'articles') {
+      const doc = (await payload
+        .findByID({
+          collection: type,
+          id,
+          depth: 0,
+          overrideAccess: true,
+        })
+        .catch(() => null)) as {
+        id: number
+        title?: string
+        slug?: string
+        author?: number | { id: number } | null
+        status?: string
+        images?: Gallery['images']
+        coverImage?: number | { id: number } | null
+        content?: unknown
+      } | null
+
+      if (!doc) {
+        return NextResponse.json({ error: '目标内容不存在' }, { status: 404 })
+      }
+
+      if (action === 'approve') {
+        if (doc.status === 'published') {
+          return NextResponse.json({ ok: true, message: '该内容已是发布状态' })
+        }
+
+        const updated = (await payload.update({
+          collection: type,
+          id,
+          data: {
+            status: 'published',
+            publishedAt: new Date().toISOString(),
+          },
+          context: { skipApprovalNotification: true },
+          overrideAccess: true,
+        })) as { slug?: string; title?: string }
+
+        const authorId =
+          typeof doc.author === 'object' && doc.author ? doc.author.id : doc.author
+        if (typeof authorId === 'number' && authorId > 0 && authorId !== user.id) {
+          const finalSlug = updated?.slug || doc.slug || ''
+          const detailLink = finalSlug ? `/${type}/${encodeURIComponent(finalSlug)}` : '/'
+          await createNotification({
+            recipientId: authorId,
+            actorId: user.id,
+            type: 'system',
+            title: `你的投稿已审核通过：${String(updated?.title || doc.title || '').slice(0, 40)}`,
+            message: '内容已正式发布上线，点击即可查看。',
+            link: detailLink,
+          })
+        }
+
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: 'moderate_approve',
+          targetType: type,
+          targetCount: 1,
+          summary: `审核通过发布：${String(updated?.title || doc.title || `#${id}`).slice(0, 80)}`,
+        })
+        return NextResponse.json({ ok: true, message: '已审核通过并发布' })
+      }
+
+      if (action === 'reject') {
+        if (doc.status !== 'draft') {
+          return NextResponse.json(
+            { error: '仅草稿投稿支持驳回清理，已发布内容请前往内容管理操作' },
+            { status: 409 },
+          )
+        }
+
+        const authorId =
+          typeof doc.author === 'object' && doc.author ? doc.author.id : doc.author
+
+        if (typeof authorId === 'number' && authorId > 0 && authorId !== user.id) {
+          await createNotification({
+            recipientId: authorId,
+            actorId: user.id,
+            type: 'system',
+            title: `你的投稿未通过审核：${String(doc.title || '').slice(0, 40)}`,
+            message: reason
+              ? `驳回原因：${reason}`
+              : '内容暂不符合平台发布规范，已被管理员退回清理。',
+            link: '/submit',
+          })
+        }
+
+        // 收集草稿投稿关联的私密媒体 ID（封面图/图集图片/文章插图）以便删除后安全清理
+        const draftPrivateMediaIdSet = new Set<number>()
+        const coverId = extractMediaId(doc.coverImage)
+        if (coverId) draftPrivateMediaIdSet.add(coverId)
+        if (type === 'galleries' && Array.isArray(doc.images)) {
+          for (const entry of doc.images) {
+            const mid = extractMediaId(entry?.image)
+            if (mid) draftPrivateMediaIdSet.add(mid)
+          }
+        }
+        if (type === 'articles' && doc.content) {
+          for (const mid of extractLexicalMediaIds(doc.content)) {
+            draftPrivateMediaIdSet.add(mid)
+          }
+        }
+        const draftPrivateMediaIds = Array.from(draftPrivateMediaIdSet)
+
+        await payload.delete({
+          collection: type,
+          id,
+          context: { skipMediaAccessSync: true },
+          overrideAccess: true,
+        })
+
+        // 仅清理仍为 private 且不再被其他视频/图集/文章(含正文)/合集/头像/站点设置引用的草稿上传图片
+        // 核查过程遵循 fail-closed：任一引用查询失败或文章扫描触及分页上限时跳过自动删图，避免误删仍在使用的媒体
+        if (draftPrivateMediaIds.length > 0) {
+          try {
+            const [refVideos, refGalleries, refSeries, refUsers, siteSettings] = await Promise.all([
+              payload.find({
+                collection: 'videos',
+                where: { coverImage: { in: draftPrivateMediaIds } },
+                limit: draftPrivateMediaIds.length,
+                pagination: false,
+                depth: 0,
+                select: { coverImage: true } as never,
+                overrideAccess: true,
+              }),
+              payload.find({
+                collection: 'galleries',
+                where: {
+                  or: [
+                    { coverImage: { in: draftPrivateMediaIds } },
+                    { 'images.image': { in: draftPrivateMediaIds } },
+                  ],
+                },
+                limit: draftPrivateMediaIds.length,
+                pagination: false,
+                depth: 0,
+                select: { coverImage: true, images: true } as never,
+                overrideAccess: true,
+              }),
+              payload.find({
+                collection: 'series',
+                where: { coverImage: { in: draftPrivateMediaIds } },
+                limit: draftPrivateMediaIds.length,
+                pagination: false,
+                depth: 0,
+                select: { coverImage: true } as never,
+                overrideAccess: true,
+              }),
+              payload.find({
+                collection: 'users',
+                where: { avatar: { in: draftPrivateMediaIds } },
+                limit: draftPrivateMediaIds.length,
+                pagination: false,
+                depth: 0,
+                select: { avatar: true } as never,
+                overrideAccess: true,
+              }),
+              payload.findGlobal({
+                slug: 'site-settings',
+                depth: 0,
+                overrideAccess: true,
+              }),
+            ])
+
+            const stillReferenced = new Set<number>()
+            for (const v of refVideos.docs as Array<{ coverImage?: unknown }>) {
+              const mid = extractMediaId(v.coverImage)
+              if (mid) stillReferenced.add(mid)
+            }
+            for (const g of refGalleries.docs as Array<{ coverImage?: unknown; images?: Gallery['images'] }>) {
+              const cid = extractMediaId(g.coverImage)
+              if (cid) stillReferenced.add(cid)
+              if (Array.isArray(g.images)) {
+                for (const entry of g.images) {
+                  const mid = extractMediaId(entry?.image)
+                  if (mid) stillReferenced.add(mid)
+                }
+              }
+            }
+            for (const s of refSeries.docs as Array<{ coverImage?: unknown }>) {
+              const mid = extractMediaId(s.coverImage)
+              if (mid) stillReferenced.add(mid)
+            }
+            for (const u of refUsers.docs as Array<{ avatar?: unknown }>) {
+              const mid = extractMediaId(u.avatar)
+              if (mid) stillReferenced.add(mid)
+            }
+            if (siteSettings && typeof siteSettings === 'object') {
+              const settingsObj = siteSettings as {
+                seoDefaultImage?: unknown
+                heroBanners?: Array<{ image?: unknown }> | null
+              }
+              const seoImgId = extractMediaId(settingsObj.seoDefaultImage)
+              if (seoImgId) stillReferenced.add(seoImgId)
+              if (Array.isArray(settingsObj.heroBanners)) {
+                for (const b of settingsObj.heroBanners) {
+                  const bid = extractMediaId(b?.image)
+                  if (bid) stillReferenced.add(bid)
+                }
+              }
+            }
+
+            // 分页扫描全部文章的封面与 Lexical 正文引用（每批 200 篇，上限 25 页 = 5000 篇）
+            let articlesTruncated = false
+            const MAX_ARTICLE_PAGES = 25
+            for (let page = 1; page <= MAX_ARTICLE_PAGES; page += 1) {
+              const refArticles = await payload.find({
+                collection: 'articles',
+                limit: 200,
+                page,
+                depth: 0,
+                select: { coverImage: true, content: true } as never,
+                overrideAccess: true,
+              })
+              for (const a of refArticles.docs as Array<{ coverImage?: unknown; content?: unknown }>) {
+                const mid = extractMediaId(a.coverImage)
+                if (mid) stillReferenced.add(mid)
+                for (const lid of extractLexicalMediaIds(a.content)) {
+                  stillReferenced.add(lid)
+                }
+              }
+              if (!refArticles.hasNextPage) break
+              if (page === MAX_ARTICLE_PAGES) {
+                articlesTruncated = true
+              }
+            }
+
+            if (articlesTruncated) {
+              console.warn('[admin/moderate] 文章数量超过引用核查上限，已跳过自动清理私密媒体，请使用后台孤立媒体巡检清理')
+            } else {
+              const deletableIds = draftPrivateMediaIds.filter((mid) => !stillReferenced.has(mid))
+              if (deletableIds.length > 0) {
+                await payload
+                  .delete({
+                    collection: 'media',
+                    where: {
+                      and: [
+                        { id: { in: deletableIds } },
+                        { accessLevel: { equals: 'private' } },
+                      ],
+                    },
+                    overrideAccess: true,
+                  })
+                  .catch(() => {})
+              }
+            }
+          } catch (cleanupErr) {
+            console.error('[admin/moderate] 退稿媒体引用核查失败，已跳过自动清理以防误删:', cleanupErr)
+          }
+        }
+
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: 'moderate_reject',
+          targetType: type,
+          targetCount: 1,
+          summary: `驳回并清理草稿：${String(doc.title || `#${id}`).slice(0, 80)}`,
+          details: reason ? { reason } : undefined,
+        })
+        return NextResponse.json({ ok: true, message: '已驳回并清理草稿' })
+      }
+
+      return NextResponse.json({ error: '不支持的操作类型' }, { status: 400 })
+    }
+
+    if (type === 'comments') {
+      const existingComment = await payload
+        .findByID({ collection: 'comments', id, depth: 0, overrideAccess: true })
+        .catch(() => null)
+      if (!existingComment) {
+        return NextResponse.json({ error: '评论不存在或已被删除' }, { status: 404 })
+      }
+      if (action === 'approve') {
+        if (existingComment.approved === true) {
+          return NextResponse.json({ ok: true, message: '评论已是已审核状态' })
+        }
+        await payload.update({
+          collection: 'comments',
+          id,
+          data: { approved: true },
+          overrideAccess: true,
+        })
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: 'moderate_comment_approve',
+          targetType: 'comments',
+          targetCount: 1,
+          summary: `审核通过评论 #${id}`,
+        })
+        return NextResponse.json({ ok: true, message: '评论已审核通过' })
+      }
+      if (action === 'delete' || action === 'reject') {
+        await payload.delete({
+          collection: 'comments',
+          id,
+          overrideAccess: true,
+        })
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: 'moderate_comment_delete',
+          targetType: 'comments',
+          targetCount: 1,
+          summary: `删除评论 #${id}`,
+        })
+        return NextResponse.json({ ok: true, message: '评论已删除' })
+      }
+      return NextResponse.json({ error: '不支持的操作类型' }, { status: 400 })
+    }
+
+    if (type === 'reports') {
+      const existingReport = await payload
+        .findByID({ collection: 'reports', id, depth: 0, overrideAccess: true })
+        .catch(() => null)
+      if (!existingReport) {
+        return NextResponse.json({ error: '举报记录不存在或已被删除' }, { status: 404 })
+      }
+      if (action === 'resolve' || action === 'dismiss') {
+        const targetStatus = action === 'resolve' ? 'resolved' : 'dismissed'
+        if (existingReport.status === targetStatus) {
+          return NextResponse.json({
+            ok: true,
+            message: targetStatus === 'resolved' ? '举报已是已处理状态' : '举报已是已忽略状态',
+          })
+        }
+        await payload.update({
+          collection: 'reports',
+          id,
+          data: { status: targetStatus },
+          overrideAccess: true,
+        })
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: action === 'resolve' ? 'moderate_report_resolve' : 'moderate_report_dismiss',
+          targetType: 'reports',
+          targetCount: 1,
+          summary: action === 'resolve' ? `标记举报 #${id} 为已处理` : `忽略举报 #${id}`,
+        })
+        return NextResponse.json({
+          ok: true,
+          message: action === 'resolve' ? '举报已标记为已处理' : '举报已忽略',
+        })
+      }
+      return NextResponse.json({ error: '不支持的操作类型' }, { status: 400 })
+    }
+
+    return NextResponse.json({ error: '无效的审核对象' }, { status: 400 })
+    })
+  } catch (err) {
+    console.error('[admin/moderate] error:', err)
+    return NextResponse.json({ error: '审核操作失败，请稍后重试' }, { status: 500 })
+  }
+}

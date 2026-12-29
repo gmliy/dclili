@@ -1,0 +1,2928 @@
+'use client'
+
+import {
+  AlertTriangle,
+  Archive,
+  BarChart3,
+  Bell,
+  CheckCircle2,
+  ClipboardCopy,
+  ClipboardList,
+  Crown,
+  Download,
+  ExternalLink,
+  Film,
+  Folder,
+  FolderUp,
+  HardDrive,
+  Image as ImageIcon,
+  Images,
+  Link2,
+  Loader2,
+  Mail,
+  RefreshCw,
+  Send,
+  ListChecks,
+  ShieldCheck,
+  Ticket,
+  Trash2,
+  Upload,
+  Wrench,
+} from 'lucide-react'
+import dynamic from 'next/dynamic'
+import Link from 'next/link'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+
+const AdminAnalyticsPanel = dynamic(
+  () => import('@/components/AdminAnalyticsPanel').then((m) => m.AdminAnalyticsPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-8 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载运营数据与排期看板...
+      </div>
+    ),
+  },
+)
+const AdminBulkContentPanel = dynamic(
+  () => import('@/components/AdminBulkContentPanel').then((m) => m.AdminBulkContentPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-8 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载批量内容管理面板...
+      </div>
+    ),
+  },
+)
+const AdminRedeemBatchesPanel = dynamic(
+  () => import('@/components/AdminRedeemBatchesPanel').then((m) => m.AdminRedeemBatchesPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-6 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载卡密批次追踪报表...
+      </div>
+    ),
+  },
+)
+const AdminSiteConfigPanel = dynamic(
+  () => import('@/components/AdminSiteConfigPanel').then((m) => m.AdminSiteConfigPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-6 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载公告、热词与 SEO 自检面板...
+      </div>
+    ),
+  },
+)
+
+const AdminAssetAuditPanel = dynamic(
+  () => import('@/components/AdminAssetAuditPanel').then((m) => m.AdminAssetAuditPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-8 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载全站失效资源与封面巡检工具...
+      </div>
+    ),
+  },
+)
+
+const AdminAuditLogsPanel = dynamic(
+  () => import('@/components/AdminAuditLogsPanel').then((m) => m.AdminAuditLogsPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-8 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载后台操作审计日志...
+      </div>
+    ),
+  },
+)
+
+const AdminIntegrationsPanel = dynamic(
+  () => import('@/components/AdminIntegrationsPanel').then((m) => m.AdminIntegrationsPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-8 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载服务与密钥集成中心...
+      </div>
+    ),
+  },
+)
+
+type ToolTab = 'review' | 'manage' | 'analytics' | 'bulk' | 'vip' | 'media' | 'links' | 'notify' | 'integrations' | 'audit'
+
+type OverviewData = {
+  stats: {
+    users: number
+    activeVips: number
+    videos: number
+    galleries: number
+    articles: number
+    scheduledTotal?: number
+    pendingDrafts: number
+    pendingComments: number
+    pendingReports: number
+    paidOrders: number
+    revenueCnyCents: number
+    revenueUsdCents: number
+  }
+  drafts: Array<{
+    id: number
+    type: 'videos' | 'galleries' | 'articles'
+    title: string
+    slug: string
+    meta: string
+    authorName: string
+    createdAt: string
+    adminUrl: string
+  }>
+  pendingComments: Array<{
+    id: number
+    targetType: string
+    targetId: number
+    content: string
+    authorName: string
+    createdAt: string
+    adminUrl: string
+  }>
+  pendingReports: Array<{
+    id: number
+    targetType: string
+    targetId: number
+    reason: string
+    details: string
+    reporterName: string
+    createdAt: string
+    adminUrl: string
+    targetAdminUrl: string
+  }>
+  categories: Array<{ id: number; name: string }>
+}
+
+type OrphanItem = {
+  id: number
+  filename: string
+  alt: string
+  filesize: number
+  accessLevel: string
+  url: string | null
+  createdAt: string
+}
+
+type BrokenLinkItem = {
+  videoId: number
+  title: string
+  slug: string
+  sourceLabel: string
+  url: string
+  status: number | null
+  error: string
+  latencyMs?: number
+  adminUrl: string
+}
+
+type ServerFileEntry = {
+  name: string
+  relPath: string
+  kind: 'folder' | 'archive' | 'image'
+  size: number
+  mtime: string
+}
+
+type GalleryImportJob = {
+  id: string
+  title: string
+  source: 'upload' | 'server'
+  status: 'queued' | 'extracting' | 'importing' | 'completed' | 'failed'
+  stageText: string
+  totalImages: number
+  processedImages: number
+  galleryId: number | null
+  gallerySlug: string | null
+  adminUrl: string | null
+  viewUrl: string | null
+  error: string | null
+  canRetry?: boolean
+  createdAt: string
+  updatedAt: string
+  finishedAt: string | null
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+const REPORT_REASON_MAP: Record<string, string> = {
+  broken_link: '资源失效/无法播放',
+  inappropriate: '违规或不当内容',
+  copyright: '侵权/版权问题',
+  spam: '垃圾广告',
+  other: '其他问题',
+}
+
+const TYPE_LABEL_MAP: Record<string, string> = {
+  videos: '视频',
+  galleries: '图集',
+  articles: '文章',
+  comments: '评论',
+}
+
+export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
+  const [activeTab, setActiveTab] = useState<ToolTab>('review')
+  const [manageCollection, setManageCollection] = useState<'videos' | 'galleries' | 'articles'>('videos')
+  const [rejectDraftTarget, setRejectDraftTarget] = useState<{ type: 'videos' | 'galleries' | 'articles'; id: number } | null>(null)
+  const [rejectDraftReason, setRejectDraftReason] = useState('')
+  const [confirmDisableBatch, setConfirmDisableBatch] = useState(false)
+  const [confirmDeleteOrphans, setConfirmDeleteOrphans] = useState(false)
+
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search)
+      const tabParam = sp.get('tab') as ToolTab | null
+      const validTabs: ToolTab[] = ['review', 'manage', 'analytics', 'bulk', 'vip', 'media', 'links', 'notify', 'integrations', 'audit']
+      if (tabParam && validTabs.includes(tabParam)) {
+        setActiveTab(tabParam)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const switchTab = useCallback((nextTab: ToolTab) => {
+    setActiveTab(nextTab)
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set('tab', nextTab)
+      window.history.replaceState({}, '', url.toString())
+    } catch {
+      // ignore
+    }
+  }, [])
+  const [overview, setOverview] = useState<OverviewData | null>(null)
+  const [loadingOverview, setLoadingOverview] = useState(true)
+  const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+
+  // 批量图集上传 & 服务器本地导入状态
+  const [gallerySourceMode, setGallerySourceMode] = useState<'upload' | 'server'>('upload')
+  const [galleryTitle, setGalleryTitle] = useState('')
+  const [galleryDesc, setGalleryDesc] = useState('')
+  const [galleryType, setGalleryType] = useState<'portrait' | 'photo'>('portrait')
+  const [galleryLevel, setGalleryLevel] = useState<'public' | 'login' | 'vip'>('public')
+  const [galleryPreview, setGalleryPreview] = useState('2')
+  const [galleryStatus, setGalleryStatus] = useState<'published' | 'draft'>('published')
+  const [galleryCat, setGalleryCat] = useState('')
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([])
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null)
+
+  // 服务器本地文件浏览状态
+  const [serverRootDir, setServerRootDir] = useState('')
+  const [serverCurrentDir, setServerCurrentDir] = useState('')
+  const [serverParentDir, setServerParentDir] = useState<string | null>(null)
+  const [serverFiles, setServerFiles] = useState<ServerFileEntry[]>([])
+  const [selectedServerPaths, setSelectedServerPaths] = useState<string[]>([])
+  const [deleteSourceAfterImport, setDeleteSourceAfterImport] = useState(false)
+  const [loadingServerFiles, setLoadingServerFiles] = useState(false)
+
+  // 后台导入任务队列状态
+  const [importJobs, setImportJobs] = useState<GalleryImportJob[]>([])
+
+  // 批量视频导入状态
+  const [videoLines, setVideoLines] = useState('')
+  const [videoLevel, setVideoLevel] = useState<'public' | 'login' | 'vip'>('public')
+  const [videoStatus, setVideoStatus] = useState<'published' | 'draft'>('published')
+  const [videoCat, setVideoCat] = useState('')
+
+  // 卡密与 VIP 工具状态
+  const [codeCount, setCodeCount] = useState('10')
+  const [codeDays, setCodeDays] = useState('30')
+  const [codeNote, setCodeNote] = useState('')
+  const [generatedCodes, setGeneratedCodes] = useState<string[]>([])
+  const [exportStatus, setExportStatus] = useState('unused')
+  const [exportNote, setExportNote] = useState('')
+  const [disableBatchNote, setDisableBatchNote] = useState('')
+  const [grantEmail, setGrantEmail] = useState('')
+  const [grantDays, setGrantDays] = useState('30')
+
+  // 孤儿媒体状态
+  const [compressScan, setCompressScan] = useState<{
+    minKb: number
+    totalOversized: number
+    totalBytes: number
+    s3Enabled?: boolean
+    items: Array<{ id: number; filename: string; filesize: number; width: number | null; height: number | null }>
+  } | null>(null)
+  const [compressMinKb, setCompressMinKb] = useState(500)
+  const [compressExcludeIds, setCompressExcludeIds] = useState<number[]>([])
+  const [imgCfg, setImgCfg] = useState<{
+    autoCompress: boolean
+    maxDimension: number
+    webpQuality: number
+    keepOriginal: boolean
+    deleteImportArchiveAfterSuccess: boolean
+  }>({
+    autoCompress: true,
+    maxDimension: 2400,
+    webpQuality: 80,
+    keepOriginal: false,
+    deleteImportArchiveAfterSuccess: true,
+  })
+  const [imgCfgLoaded, setImgCfgLoaded] = useState(false)
+  const [originalsDirHint, setOriginalsDirHint] = useState('')
+
+  const [maintenanceStats, setMaintenanceStats] = useState<{
+    orderHours: number
+    stalePendingOrders: number
+    expiredVipUsers: number
+    scheduledContent: { videos: number; galleries: number; articles: number; total: number }
+  } | null>(null)
+
+  const [orphanData, setOrphanData] = useState<{
+    totalMedia: number
+    orphanCount: number
+    totalBytes: number
+    items: OrphanItem[]
+  } | null>(null)
+  const [selectedOrphans, setSelectedOrphans] = useState<number[]>([])
+
+  // 死链巡检状态
+  const [linkPage, setLinkPage] = useState(1)
+  const [linkResult, setLinkResult] = useState<{
+    page: number
+    checkedVideos: number
+    checkedLinks: number
+    healthyLinks?: number
+    hasNextPage: boolean
+    totalVideos: number
+    broken: BrokenLinkItem[]
+  } | null>(null)
+
+  // 发信与群发状态
+  const [testEmailTo, setTestEmailTo] = useState(adminEmail)
+  const [broadcastAudience, setBroadcastAudience] = useState<'all' | 'vip' | 'member'>('all')
+  const [broadcastTitle, setBroadcastTitle] = useState('')
+  const [broadcastMessage, setBroadcastMessage] = useState('')
+  const [broadcastLink, setBroadcastLink] = useState('')
+
+  const showMsg = useCallback((type: 'ok' | 'err', text: string) => {
+    setBanner({ type, text })
+  }, [])
+
+  const overviewAbortRef = useRef<AbortController | null>(null)
+  const overviewReqIdRef = useRef(0)
+  const serverFilesAbortRef = useRef<AbortController | null>(null)
+  const serverFilesReqIdRef = useRef(0)
+
+  const loadOverview = useCallback(async (forceFresh = false) => {
+    overviewAbortRef.current?.abort()
+    const controller = new AbortController()
+    overviewAbortRef.current = controller
+    const reqId = ++overviewReqIdRef.current
+    setLoadingOverview(true)
+    try {
+      const res = await fetch(forceFresh ? '/site-api/admin/overview?fresh=1' : '/site-api/admin/overview', {
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      const data = await res.json().catch(() => ({}))
+      if (reqId !== overviewReqIdRef.current) return
+      if (!res.ok) throw new Error(data.error || '加载失败')
+      setOverview(data)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (reqId !== overviewReqIdRef.current) return
+      showMsg('err', err instanceof Error ? err.message : '加载运营概览失败')
+    } finally {
+      if (reqId === overviewReqIdRef.current) {
+        setLoadingOverview(false)
+      }
+    }
+  }, [])
+
+  const loadImportJobs = useCallback(async () => {
+    try {
+      const res = await fetch('/site-api/admin/bulk-gallery', { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && Array.isArray(data.jobs)) {
+        setImportJobs(data.jobs)
+        if (data.importRoot) setServerRootDir(data.importRoot)
+      }
+    } catch {
+      // ignore polling errors
+    }
+  }, [])
+
+  const loadServerFiles = useCallback(async (dir = '') => {
+    serverFilesAbortRef.current?.abort()
+    const controller = new AbortController()
+    serverFilesAbortRef.current = controller
+    const reqId = ++serverFilesReqIdRef.current
+    setLoadingServerFiles(true)
+    try {
+      const qs = dir ? `?dir=${encodeURIComponent(dir)}` : ''
+      const res = await fetch(`/site-api/admin/server-files${qs}`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      const data = await res.json().catch(() => ({}))
+      if (reqId !== serverFilesReqIdRef.current) return
+      if (!res.ok) throw new Error(data.error || '读取服务器目录失败')
+      setServerRootDir(data.rootDir || '')
+      setServerCurrentDir(data.currentDir || '')
+      setServerParentDir(data.parentDir ?? null)
+      setServerFiles(data.items || [])
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (reqId !== serverFilesReqIdRef.current) return
+      showMsg('err', err instanceof Error ? err.message : '读取服务器目录失败')
+    } finally {
+      if (reqId === serverFilesReqIdRef.current) {
+        setLoadingServerFiles(false)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadOverview()
+    void loadImportJobs()
+    return () => {
+      overviewAbortRef.current?.abort()
+      serverFilesAbortRef.current?.abort()
+    }
+  }, [loadOverview, loadImportJobs])
+
+  // 当存在进行中的后台导入任务时，每 3 秒自动轮询进度
+  const hasActiveImportJob = importJobs.some(
+    (j) => j.status === 'queued' || j.status === 'extracting' || j.status === 'importing',
+  )
+  useEffect(() => {
+    if (!hasActiveImportJob) return
+    const timer = window.setInterval(() => {
+      void loadImportJobs()
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [hasActiveImportJob, loadImportJobs])
+
+  const serverFilesLoadedRef = useRef(false)
+
+  // 切换到“从服务器目录选择”时自动加载根目录内容（仅首次，避免进入空子目录时被重置回根目录）
+  useEffect(() => {
+    if (activeTab === 'bulk' && gallerySourceMode === 'server' && !serverFilesLoadedRef.current) {
+      serverFilesLoadedRef.current = true
+      void loadServerFiles('')
+    }
+  }, [activeTab, gallerySourceMode, loadServerFiles])
+
+  const handleModerate = async (
+    type: 'videos' | 'galleries' | 'articles' | 'comments' | 'reports',
+    id: number,
+    action: 'approve' | 'reject' | 'delete' | 'resolve' | 'dismiss',
+    customReason?: string,
+  ) => {
+    const reason = (customReason || '').trim()
+    const key = `${type}:${id}:${action}`
+    setBusyKey(key)
+    try {
+      const res = await fetch('/site-api/admin/moderate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, id, action, reason }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '操作失败')
+      showMsg('ok', data.message || '操作成功')
+      await loadOverview()
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '操作失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleRetryImportJob = async (jobId: string) => {
+    const key = `retry-job:${jobId}`
+    setBusyKey(key)
+    try {
+      const res = await fetch('/site-api/admin/bulk-gallery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'retry', jobId }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+      if (!res.ok) throw new Error(data.error || '重试任务失败')
+      showMsg('ok', data.message || '已重新加入后台导入队列')
+      await loadImportJobs()
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '重试任务失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleBulkGallerySubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!galleryTitle.trim()) {
+      showMsg('err', '请填写图集标题')
+      return
+    }
+
+    // 模式 A：从服务器本地目录直接入队（秒级返回，无需等待上传）
+    if (gallerySourceMode === 'server') {
+      if (selectedServerPaths.length === 0) {
+        showMsg('err', '请至少勾选 1 个服务器文件、压缩包或文件夹')
+        return
+      }
+      setBusyKey('bulk-gallery')
+      try {
+        const res = await fetch('/site-api/admin/bulk-gallery', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: galleryTitle.trim(),
+            description: galleryDesc.trim(),
+            galleryType,
+            accessLevel: galleryLevel,
+            freePreviewCount: Number(galleryPreview) || 0,
+            status: galleryStatus,
+            categoryId: galleryCat ? Number(galleryCat) : null,
+            paths: selectedServerPaths,
+            deleteSourceAfterImport,
+          }),
+        })
+        const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+        if (!res.ok) throw new Error(data.error || '提交失败')
+        showMsg('ok', data.message || '已提交至后台队列')
+        setGalleryTitle('')
+        setGalleryDesc('')
+        setSelectedServerPaths([])
+        await loadImportJobs()
+      } catch (err) {
+        showMsg('err', err instanceof Error ? err.message : '提交失败')
+      } finally {
+        setBusyKey(null)
+      }
+      return
+    }
+
+    // 模式 B：浏览器（手机/电脑）上传，带实时上传进度条；传完后立即交由服务端后台异步解压入库
+    if (galleryFiles.length === 0) {
+      showMsg('err', '请选择至少 1 张图片或 1 个压缩包')
+      return
+    }
+
+    setBusyKey('bulk-gallery')
+    setUploadPercent(0)
+    try {
+      const sorted = [...galleryFiles].sort((a, b) =>
+        a.name.localeCompare(b.name, 'zh-CN', { numeric: true }),
+      )
+      const fd = new FormData()
+      fd.set('title', galleryTitle.trim())
+      fd.set('description', galleryDesc.trim())
+      fd.set('galleryType', galleryType)
+      fd.set('accessLevel', galleryLevel)
+      fd.set('freePreviewCount', galleryPreview)
+      fd.set('status', galleryStatus)
+      if (galleryCat) fd.set('categoryId', galleryCat)
+      for (const file of sorted) {
+        fd.append('images', file)
+      }
+
+      const data = await new Promise<{ ok?: boolean; message?: string; error?: string }>(
+        (resolve, reject) => {
+          const xhr = new XMLHttpRequest()
+          xhr.open('POST', '/site-api/admin/bulk-gallery')
+          xhr.upload.onprogress = (evt) => {
+            if (evt.lengthComputable && evt.total > 0) {
+              setUploadPercent(Math.min(100, Math.round((evt.loaded / evt.total) * 100)))
+            }
+          }
+          xhr.onload = () => {
+            try {
+              const parsed = JSON.parse(xhr.responseText || '{}')
+              if (xhr.status >= 200 && xhr.status < 300) {
+                resolve(parsed)
+              } else {
+                reject(new Error(parsed.error || `上传失败 (HTTP ${xhr.status})`))
+              }
+            } catch {
+              reject(new Error(`上传失败 (HTTP ${xhr.status})`))
+            }
+          }
+          xhr.onerror = () => reject(new Error('网络中断或超过代理上传限制'))
+          xhr.send(fd)
+        },
+      )
+
+      showMsg('ok', data.message || '文件已传至服务器并加入后台队列，现在可以安全关闭浏览器。')
+      setGalleryTitle('')
+      setGalleryDesc('')
+      setGalleryFiles([])
+      await loadImportJobs()
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '上传失败')
+    } finally {
+      setBusyKey(null)
+      setUploadPercent(null)
+    }
+  }
+
+  const handleBulkVideoSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const lines = videoLines
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+    if (lines.length === 0) {
+      showMsg('err', '请按格式粘贴至少 1 行视频数据')
+      return
+    }
+
+    const items = lines.map((line) => {
+      const parts = line.split('|').map((s) => s.trim())
+      return {
+        title: parts[0] || '',
+        videoUrl: parts[1] || '',
+        duration: parts[2] || '',
+        quality: (parts[3] || '1080P').toUpperCase(),
+        description: parts[4] || '',
+      }
+    })
+
+    setBusyKey('bulk-videos')
+    try {
+      const res = await fetch('/site-api/admin/bulk-videos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items,
+          accessLevel: videoLevel,
+          status: videoStatus,
+          categoryId: videoCat ? Number(videoCat) : null,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '导入失败')
+      const failText =
+        data.failed && data.failed.length > 0
+          ? `；失败 ${data.failed.length} 条（第 ${data.failed.map((f: { line: number }) => f.line).join(', ')} 行）`
+          : ''
+      showMsg('ok', `成功导入 ${data.createdCount} 条视频${failText}`)
+      if (!data.failed || data.failed.length === 0) {
+        setVideoLines('')
+      }
+      await loadOverview()
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '导入失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleGenerateCodes = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusyKey('gen-codes')
+    try {
+      const res = await fetch('/site-api/admin/redeem-codes/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          count: Number(codeCount),
+          durationDays: Number(codeDays),
+          note: codeNote,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '生成失败')
+      setGeneratedCodes(data.codes || [])
+      showMsg('ok', `已生成 ${data.count} 张 VIP 兑换码`)
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '生成失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleDisableBatch = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!disableBatchNote.trim()) {
+      showMsg('err', '请输入要作废的批次备注名称')
+      return
+    }
+    if (!confirmDisableBatch) {
+      setConfirmDisableBatch(true)
+      return
+    }
+    setConfirmDisableBatch(false)
+    setBusyKey('disable-batch')
+    try {
+      const res = await fetch('/site-api/admin/redeem-codes/manage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'disable_batch', note: disableBatchNote.trim() }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '作废失败')
+      showMsg('ok', data.message)
+      setDisableBatchNote('')
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '作废失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleGrantVip = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusyKey('grant-vip')
+    try {
+      const res = await fetch('/site-api/admin/redeem-codes/manage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'grant_vip',
+          email: grantEmail.trim(),
+          durationDays: Number(grantDays),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '赠送失败')
+      showMsg('ok', data.message)
+      setGrantEmail('')
+      await loadOverview()
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '赠送失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleLoadImageSettings = async () => {
+    try {
+      const res = await fetch('/site-api/admin/image-settings', { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.settings) {
+        setImgCfg(data.settings)
+        setDeleteSourceAfterImport(data.settings.deleteImportArchiveAfterSuccess !== false)
+        setOriginalsDirHint(data.originalsDir || '')
+        setImgCfgLoaded(true)
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'media' && !imgCfgLoaded) {
+      void handleLoadImageSettings()
+    }
+  }, [activeTab, imgCfgLoaded])
+
+  const handleSaveImageSettings = async () => {
+    setBusyKey('save-img-cfg')
+    try {
+      const res = await fetch('/site-api/admin/image-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(imgCfg),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '保存失败')
+      if (data.settings) {
+        setImgCfg(data.settings)
+        setDeleteSourceAfterImport(data.settings.deleteImportArchiveAfterSuccess !== false)
+      }
+      showMsg('ok', '图片压缩与存储策略已保存，立即对后续上传生效')
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '保存设置失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleScanOversized = async (resetExcluded = true) => {
+    setBusyKey('scan-compress')
+    if (resetExcluded) {
+      setCompressExcludeIds([])
+    }
+    try {
+      const res = await fetch(`/site-api/admin/compress-media?minKb=${compressMinKb}`, { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '扫描失败')
+      setCompressScan(data)
+      showMsg(
+        'ok',
+        data.s3Enabled
+          ? `扫描完成：发现 ${data.totalOversized} 张超过 ${data.minKb} KB 的图片（当前为 S3/R2 模式，仅新上传图片自动压缩）`
+          : `扫描完成：发现 ${data.totalOversized} 张超过 ${data.minKb} KB 的图片（合计约 ${formatBytes(data.totalBytes)}）`,
+      )
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '大图扫描失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleRunCompressBatch = async () => {
+    setBusyKey('run-compress')
+    try {
+      const res = await fetch('/site-api/admin/compress-media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          minKb: compressMinKb,
+          batchSize: 20,
+          excludeIds: compressExcludeIds,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '压缩失败')
+      if (data.s3Enabled) {
+        showMsg('err', data.warning || '当前已启用 S3/R2 云存储，本地批量压缩不适用')
+        return
+      }
+      if (Array.isArray(data.attemptedIds) && data.attemptedIds.length > 0) {
+        setCompressExcludeIds((prev) => Array.from(new Set([...prev, ...data.attemptedIds])))
+      }
+      const pct = data.bytesBefore > 0 ? Math.round((data.savedBytes / data.bytesBefore) * 100) : 0
+      showMsg(
+        'ok',
+        data.processed > 0
+          ? `本批压缩 ${data.processed} 张图片，节省 ${formatBytes(data.savedBytes)}（瘦身 ${pct}%）${data.skipped > 0 ? `，跳过 ${data.skipped} 张不可再压缩图片` : ''}`
+          : data.skipped > 0
+            ? `本批 ${data.skipped} 张图片已无法进一步压缩，已自动跳过，可继续点下一批`
+            : '没有更多可压缩的本地大图了（点击“扫描大图”可重置跳过记录）',
+      )
+      await handleScanOversized(false)
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '批量压缩失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleLoadMaintenance = async () => {
+    setBusyKey('check-maintenance')
+    try {
+      const res = await fetch('/site-api/admin/maintenance', { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '查询失败')
+      setMaintenanceStats(data)
+      showMsg(
+        'ok',
+        `检查完成：超时订单 ${data.stalePendingOrders} 笔，到期 VIP ${data.expiredVipUsers} 位，定时待发布 ${data.scheduledContent?.total ?? 0} 条`,
+      )
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '维护状态检查失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleRunMaintenance = async () => {
+    setBusyKey('run-maintenance')
+    try {
+      const res = await fetch('/site-api/admin/maintenance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expirePendingOrders: true, demoteExpiredVips: true, orderHours: 24 }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '清理失败')
+      showMsg(
+        'ok',
+        `清理完成：关闭超时订单 ${data.closedOrders} 笔，回收过期 VIP 角色 ${data.demotedVips} 位`,
+      )
+      await handleLoadMaintenance()
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '维护清理失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleScanOrphans = async () => {
+    setBusyKey('scan-orphans')
+    try {
+      const res = await fetch('/site-api/admin/orphan-media', { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '扫描失败')
+      setOrphanData(data)
+      setSelectedOrphans([])
+      showMsg(
+        'ok',
+        `扫描完成：共 ${data.totalMedia} 个媒体文件，发现 ${data.orphanCount} 个未引用文件（约 ${formatBytes(data.totalBytes)}）`,
+      )
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '扫描失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleDeleteOrphans = async (ids: number[]) => {
+    if (ids.length === 0) return
+    setConfirmDeleteOrphans(false)
+    setBusyKey('delete-orphans')
+    try {
+      const res = await fetch('/site-api/admin/orphan-media', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '清理失败')
+      showMsg('ok', `已清理 ${data.deletedCount} 个孤儿媒体文件`)
+      await handleScanOrphans()
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '清理失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleCheckLinks = async (targetPage = linkPage) => {
+    setBusyKey('check-links')
+    try {
+      const res = await fetch('/site-api/admin/check-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page: targetPage }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '巡检失败')
+      setLinkPage(targetPage)
+      setLinkResult(data)
+      showMsg(
+        data.broken.length > 0 ? 'err' : 'ok',
+        `第 ${targetPage} 批巡检完成：检测 ${data.checkedLinks} 条播放线路，发现 ${data.broken.length} 条异常`,
+      )
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '巡检失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleBroadcastAction = async (payloadBody: Record<string, unknown>, key: string) => {
+    setBusyKey(key)
+    try {
+      const res = await fetch('/site-api/admin/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payloadBody),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '操作失败')
+      showMsg('ok', data.message || '执行成功')
+      if (key === 'send-notify') {
+        setBroadcastTitle('')
+        setBroadcastMessage('')
+        setBroadcastLink('')
+      }
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '操作失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const pendingTotal = overview
+    ? overview.stats.pendingDrafts +
+      overview.stats.pendingComments +
+      overview.stats.pendingReports
+    : 0
+
+  const activeJobsCount = importJobs.filter(
+    (j) => j.status === 'queued' || j.status === 'extracting' || j.status === 'importing',
+  ).length
+
+  const tabs: Array<{ key: ToolTab; label: string; icon: React.ReactNode; badge?: number }> = [
+    { key: 'review', label: '待办审核', icon: <ShieldCheck className="h-4 w-4" />, badge: pendingTotal },
+    { key: 'manage', label: '批量管理', icon: <ListChecks className="h-4 w-4" /> },
+    { key: 'analytics', label: '数据与排期', icon: <BarChart3 className="h-4 w-4" /> },
+    { key: 'bulk', label: '批量发布', icon: <Upload className="h-4 w-4" />, badge: activeJobsCount },
+    { key: 'vip', label: '卡密与 VIP', icon: <Ticket className="h-4 w-4" /> },
+    { key: 'media', label: '孤儿清理', icon: <Trash2 className="h-4 w-4" /> },
+    { key: 'links', label: '资源与死链巡检', icon: <Link2 className="h-4 w-4" /> },
+    { key: 'notify', label: '公告·SEO·通知', icon: <Bell className="h-4 w-4" /> },
+    { key: 'integrations', label: '服务集成', icon: <Wrench className="h-4 w-4" /> },
+    { key: 'audit', label: '操作日志', icon: <ClipboardList className="h-4 w-4" /> },
+  ]
+
+  const exportUrl = (fmt: 'csv' | 'txt') => {
+    const qs = new URLSearchParams({ status: exportStatus, format: fmt })
+    if (exportNote.trim()) qs.set('note', exportNote.trim())
+    return `/site-api/admin/redeem-codes/manage?${qs.toString()}`
+  }
+
+  const toggleServerPath = (relPath: string) => {
+    setSelectedServerPaths((prev) =>
+      prev.includes(relPath) ? prev.filter((p) => p !== relPath) : [...prev, relPath],
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* 顶部标题栏 */}
+      <div className="flex flex-col justify-between gap-4 border-b pb-5 sm:flex-row sm:items-center" style={{ borderColor: 'var(--border)' }}>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Wrench className="h-5 w-5" style={{ color: 'var(--accent)' }} />
+            <h1 className="text-2xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+              站长运营工具箱
+            </h1>
+          </div>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            高频日常操作快捷面板，与原生 Payload CMS 后台数据实时互通。
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/sitemap.xml"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            title="核验站点 Sitemap"
+          >
+            Sitemap
+          </a>
+          <a
+            href="/feed.xml"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            title="核验站点 RSS 订阅源"
+          >
+            RSS
+          </a>
+          <a
+            href="/robots.txt"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            title="核验 Robots 爬虫规则"
+          >
+            Robots
+          </a>
+          <a
+            href="/og"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            title="预览全站默认社交分享 OG 封面图"
+          >
+            OG 预览
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              void loadOverview(true)
+              void loadImportJobs()
+            }}
+            disabled={loadingOverview}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+            刷新数据
+          </button>
+          <Link
+            prefetch={false}
+            href="/admin"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-3.5 text-xs font-medium transition-opacity hover:opacity-90"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+          >
+            打开原生后台
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+
+      {/* 全局提示条 */}
+      {banner && (
+        <div
+          className="flex items-center justify-between gap-3 rounded-[6px] border px-4 py-3 text-sm"
+          style={{
+            borderColor: banner.type === 'ok' ? 'var(--success)' : 'var(--danger)',
+            backgroundColor: banner.type === 'ok' ? 'var(--success-soft)' : 'var(--danger-soft)',
+            color: 'var(--text)',
+          }}
+        >
+          <span>{banner.text}</span>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            className="text-xs opacity-70 hover:opacity-100"
+          >
+            关闭
+          </button>
+        </div>
+      )}
+
+      {/* 核心数据卡片（支持点击直达对应管理标签或后台列表） */}
+      {overview && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          {(
+            [
+              {
+                label: '注册用户',
+                value: overview.stats.users,
+                sub: `有效 VIP ${overview.stats.activeVips}`,
+                href: '/admin/collections/users',
+              },
+              {
+                label: '已发视频',
+                value: overview.stats.videos,
+                sub: '点击直达视频批量管理',
+                tab: 'manage' as ToolTab,
+                collection: 'videos' as const,
+              },
+              {
+                label: '已发图集',
+                value: overview.stats.galleries,
+                sub: '点击直达图集/写真管理',
+                tab: 'manage' as ToolTab,
+                collection: 'galleries' as const,
+              },
+              {
+                label: '已发文章',
+                value: overview.stats.articles,
+                sub: (overview.stats.scheduledTotal ?? 0) > 0 ? `另有 ${overview.stats.scheduledTotal} 篇定时待发` : '点击直达文章管理',
+                tab: 'manage' as ToolTab,
+                collection: 'articles' as const,
+              },
+              {
+                label: '待审待办',
+                value: pendingTotal,
+                sub: `稿 ${overview.stats.pendingDrafts} · 评 ${overview.stats.pendingComments} · 举 ${overview.stats.pendingReports}`,
+                tab: 'review' as ToolTab,
+              },
+              {
+                label: '已付订单',
+                value: overview.stats.paidOrders,
+                sub: `¥${(overview.stats.revenueCnyCents / 100).toFixed(2)}${overview.stats.revenueUsdCents > 0 ? ` / $${(overview.stats.revenueUsdCents / 100).toFixed(2)}` : ''}`,
+                tab: 'analytics' as ToolTab,
+              },
+            ] as Array<{ label: string; value: number; sub: string; tab?: ToolTab; collection?: 'videos' | 'galleries' | 'articles'; href?: string }>
+          ).map((card) => {
+            const inner = (
+              <>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {card.label}
+                </p>
+                <p className="mt-1 tabular-nums text-xl font-semibold" style={{ color: 'var(--text)' }}>
+                  {card.value}
+                </p>
+                <p className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {card.sub}
+                </p>
+              </>
+            )
+            const cardCls =
+              'block w-full rounded-[6px] border p-3.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
+            const cardSty = { borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }
+            if (card.href) {
+              return (
+                <a
+                  key={card.label}
+                  href={card.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cardCls}
+                  style={cardSty}
+                >
+                  {inner}
+                </a>
+              )
+            }
+            return (
+              <button
+                key={card.label}
+                type="button"
+                onClick={() => {
+                  if (card.collection) setManageCollection(card.collection)
+                  if (card.tab) switchTab(card.tab)
+                }}
+                className={cardCls}
+                style={cardSty}
+              >
+                {inner}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* 功能标签导航 */}
+      <div
+        role="tablist"
+        aria-label="后台运营功能导航"
+        className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b pb-3"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        {tabs.map((tab) => {
+          const active = activeTab === tab.key
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => switchTab(tab.key)}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[6px] px-3.5 text-xs font-medium transition-colors sm:min-h-9"
+              style={{
+                backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
+                color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
+              }}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              {typeof tab.badge === 'number' && tab.badge > 0 && (
+                <span
+                  className="tabular-nums rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none"
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
+                      : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
+                  }
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Tab 1: 聚合待办审核 */}
+      {activeTab === 'review' && (
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+              待审核投稿草稿 ({overview?.drafts.length ?? 0})
+            </h2>
+            {!overview || overview.drafts.length === 0 ? (
+              <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                暂无待审核的视频、图集或文章草稿。
+              </p>
+            ) : (
+              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                {overview.drafts.map((item) => (
+                  <div key={`${item.type}-${item.id}`} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-[4px] px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}>
+                          {TYPE_LABEL_MAP[item.type]}
+                        </span>
+                        <span className="truncate text-sm font-medium" style={{ color: 'var(--text)' }}>
+                          {item.title}
+                        </span>
+                      </div>
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        投稿人：{item.authorName} · {item.meta}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Link
+                        prefetch={false}
+                        href={item.adminUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-[6px] border px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                      >
+                        详情
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleModerate(item.type, item.id, 'approve')}
+                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                      >
+                        通过发布
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => {
+                          setRejectDraftTarget({ type: item.type, id: item.id })
+                          setRejectDraftReason('')
+                        }}
+                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                      >
+                        驳回
+                      </button>
+                    </div>
+                    {rejectDraftTarget?.type === item.type && rejectDraftTarget?.id === item.id && (
+                      <div
+                        className="mt-2 flex w-full flex-wrap items-center gap-2 border-t pt-2.5"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <input
+                          type="text"
+                          value={rejectDraftReason}
+                          onChange={(e) => setRejectDraftReason(e.target.value)}
+                          placeholder="输入驳回原因（可选，将通知投稿作者）"
+                          className="h-9 min-w-[200px] flex-1 rounded-[6px] border px-3 text-base sm:text-xs"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                        />
+                        <button
+                          type="button"
+                          disabled={busyKey !== null}
+                          onClick={async () => {
+                            const r = rejectDraftReason
+                            setRejectDraftTarget(null)
+                            setRejectDraftReason('')
+                            await handleModerate(item.type, item.id, 'reject', r)
+                          }}
+                          className="h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                        >
+                          确认驳回
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRejectDraftTarget(null)
+                            setRejectDraftReason('')
+                          }}
+                          className="h-9 rounded-[6px] border px-3 text-xs"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+              待审核评论 ({overview?.pendingComments.length ?? 0})
+            </h2>
+            {!overview || overview.pendingComments.length === 0 ? (
+              <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                暂无待审核评论。
+              </p>
+            ) : (
+              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                {overview.pendingComments.map((c) => (
+                  <div key={c.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm" style={{ color: 'var(--text)' }}>{c.content}</p>
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        用户：{c.authorName} · 目标：{TYPE_LABEL_MAP[c.targetType] || c.targetType}#{c.targetId}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleModerate('comments', c.id, 'approve')}
+                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                      >
+                        通过
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleModerate('comments', c.id, 'delete')}
+                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+              待处理举报与反馈 ({overview?.pendingReports.length ?? 0})
+            </h2>
+            {!overview || overview.pendingReports.length === 0 ? (
+              <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                暂无待处理举报。
+              </p>
+            ) : (
+              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                {overview.pendingReports.map((r) => (
+                  <div key={r.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--text)' }}>
+                        <AlertTriangle className="h-4 w-4" style={{ color: 'var(--warning)' }} />
+                        <span>{REPORT_REASON_MAP[r.reason] || r.reason}</span>
+                        <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                          ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
+                        </span>
+                      </div>
+                      {r.details && <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{r.details}</p>}
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>反馈人：{r.reporterName}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Link
+                        prefetch={false}
+                        href={r.targetAdminUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-[6px] border px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                      >
+                        查看目标
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleModerate('reports', r.id, 'resolve')}
+                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                      >
+                        已处理
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleModerate('reports', r.id, 'dismiss')}
+                        className="rounded-[6px] border px-3 py-1.5 text-xs hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                      >
+                        忽略
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Tab 2: 批量发布（图集整包/压缩包/服务器本地后台导入 + 视频批量导入） */}
+      {activeTab === 'bulk' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* 图集整包上传 / 服务器导入 */}
+            <form
+              onSubmit={handleBulkGallerySubmit}
+              className="space-y-4 rounded-[6px] border p-5"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Images className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                  <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                    图集 / 写真整包后台导入
+                  </h2>
+                </div>
+
+                {/* 来源切换：手机电脑上传 vs 服务器本地目录 */}
+                <div
+                  className="inline-flex rounded-[6px] border p-0.5 text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setGallerySourceMode('upload')}
+                    className="inline-flex items-center gap-1 rounded-[4px] px-2.5 py-1 font-medium transition-colors"
+                    style={{
+                      backgroundColor: gallerySourceMode === 'upload' ? 'var(--accent)' : 'transparent',
+                      color: gallerySourceMode === 'upload' ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    本地上传
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGallerySourceMode('server')}
+                    className="inline-flex items-center gap-1 rounded-[4px] px-2.5 py-1 font-medium transition-colors"
+                    style={{
+                      backgroundColor: gallerySourceMode === 'server' ? 'var(--accent)' : 'transparent',
+                      color: gallerySourceMode === 'server' ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <HardDrive className="h-3.5 w-3.5" />
+                    服务器文件
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {gallerySourceMode === 'upload'
+                  ? '支持不限数量与体积的多图或压缩包（.zip / .tar.gz / .tgz / .tar / .7z / .rar）。文件传到服务器后立即转入后台异步解压与入库，传输进度达到 100% 后即可关闭浏览器或锁屏。'
+                  : '直接选择服务器导入目录中的压缩包、整个文件夹或图片，点击即刻进入后台队列，无需经过浏览器上传，可随时关闭页面。'}
+              </p>
+
+              <input
+                type="text"
+                required
+                placeholder="图集标题（必填）"
+                value={galleryTitle}
+                onChange={(e) => setGalleryTitle(e.target.value)}
+                className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              />
+
+              <textarea
+                rows={2}
+                placeholder="图集简介（选填）"
+                value={galleryDesc}
+                onChange={(e) => setGalleryDesc(e.target.value)}
+                className="w-full rounded-[6px] border p-3 text-base sm:text-sm"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={galleryType}
+                  onChange={(e) => setGalleryType(e.target.value as 'portrait' | 'photo')}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="portrait">人像写真（3:4 竖图）</option>
+                  <option value="photo">精选图集（4:3 横图）</option>
+                </select>
+
+                <select
+                  value={galleryLevel}
+                  onChange={(e) => setGalleryLevel(e.target.value as 'public' | 'login' | 'vip')}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="public">完全公开</option>
+                  <option value="login">登录后可见</option>
+                  <option value="vip">VIP 专属</option>
+                </select>
+
+                <select
+                  value={galleryCat}
+                  onChange={(e) => setGalleryCat(e.target.value)}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="">不选分类</option>
+                  {(overview?.categories || []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={galleryStatus}
+                  onChange={(e) => setGalleryStatus(e.target.value as 'published' | 'draft')}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="published">导入后直接发布</option>
+                  <option value="draft">导入后存为草稿</option>
+                </select>
+              </div>
+
+              {galleryLevel !== 'public' && (
+                <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  <span>免费预览张数：</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={20}
+                    value={galleryPreview}
+                    onChange={(e) => setGalleryPreview(e.target.value)}
+                    className="h-8 w-20 rounded-[6px] border px-2 text-base sm:text-sm"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                  />
+                </div>
+              )}
+
+              {gallerySourceMode === 'upload' ? (
+                <div className="space-y-2 rounded-[6px] border border-dashed p-4 text-center" style={{ borderColor: 'var(--border)' }}>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif,.zip,.tar,.tar.gz,.tgz,.7z,.rar"
+                    multiple
+                    onChange={(e) => setGalleryFiles(Array.from(e.target.files || []))}
+                    className="w-full text-xs"
+                  />
+                  {galleryFiles.length > 0 && (
+                    <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      已选择 {galleryFiles.length} 个文件（图片或压缩包），共 {formatBytes(galleryFiles.reduce((s, f) => s + f.size, 0))}
+                    </p>
+                  )}
+                  {uploadPercent !== null && (
+                    <div className="space-y-1 pt-1 text-left">
+                      <div className="flex justify-between text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        <span>{uploadPercent < 100 ? '正在上传至服务器，传完后即可关闭页面...' : '文件已传完，正在加入后台队列...'}</span>
+                        <span className="tabular-nums font-medium">{uploadPercent}%</span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--surface-subtle)' }}>
+                        <div
+                          className="h-full transition-[width] duration-200"
+                          style={{ width: `${uploadPercent}%`, backgroundColor: 'var(--accent)' }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-[6px] border p-3.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <span style={{ color: 'var(--text-muted)' }}>目录：</span>
+                      <code className="break-all font-mono" style={{ color: 'var(--text)' }}>
+                        {serverRootDir || './imports'}{serverCurrentDir ? `/${serverCurrentDir}` : ''}
+                      </code>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {serverParentDir !== null && (
+                        <button
+                          type="button"
+                          onClick={() => void loadServerFiles(serverParentDir)}
+                          className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[11px] hover:bg-[var(--surface-hover)]"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                        >
+                          <FolderUp className="h-3 w-3" />
+                          上级
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void loadServerFiles(serverCurrentDir)}
+                        disabled={loadingServerFiles}
+                        className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[11px] hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                      >
+                        <RefreshCw className={`h-3 w-3 ${loadingServerFiles ? 'animate-spin' : ''}`} />
+                        刷新
+                      </button>
+                    </div>
+                  </div>
+
+                  {serverFiles.length === 0 ? (
+                    <p className="py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                      该目录暂无压缩包或图片。请将 .zip / .tar.gz 或图片文件夹上传到服务器的 <code className="font-mono">imports/</code> 目录后点击刷新。
+                    </p>
+                  ) : (
+                    <div className="max-h-56 divide-y overflow-y-auto rounded border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                      {serverFiles.map((item) => {
+                        const checked = selectedServerPaths.includes(item.relPath)
+                        return (
+                          <div key={item.relPath} className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs">
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleServerPath(item.relPath)}
+                              />
+                              {item.kind === 'folder' ? (
+                                <Folder className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--warning)' }} />
+                              ) : item.kind === 'archive' ? (
+                                <Archive className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-secondary)' }} />
+                              ) : (
+                                <ImageIcon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--success)' }} />
+                              )}
+                              <span className="truncate" style={{ color: 'var(--text)' }}>{item.name}</span>
+                            </label>
+                            <div className="flex shrink-0 items-center gap-2">
+                              {item.kind !== 'folder' && (
+                                <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                  {formatBytes(item.size)}
+                                </span>
+                              )}
+                              {item.kind === 'folder' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void loadServerFiles(item.relPath)}
+                                  className="rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--surface-hover)]"
+                                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                                >
+                                  打开
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>
+                      已勾选 <strong>{selectedServerPaths.length}</strong> 项
+                      {selectedServerPaths.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedServerPaths([])}
+                          className="ml-2 underline opacity-80 hover:opacity-100"
+                        >
+                          清空
+                        </button>
+                      )}
+                    </span>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+                      <input
+                        type="checkbox"
+                        checked={deleteSourceAfterImport}
+                        onChange={(e) => setDeleteSourceAfterImport(e.target.checked)}
+                      />
+                      <span>导入成功后删除服务器源文件</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busyKey === 'bulk-gallery'}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                {busyKey === 'bulk-gallery' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {busyKey === 'bulk-gallery'
+                  ? gallerySourceMode === 'upload'
+                    ? `正在上传 (${uploadPercent ?? 0}%)...`
+                    : '正在提交后台任务...'
+                  : gallerySourceMode === 'upload'
+                    ? '上传并交由后台解压入库'
+                    : '立即提交后台导入'}
+              </button>
+            </form>
+
+            {/* 视频批量导入 */}
+            <form
+              onSubmit={handleBulkVideoSubmit}
+              className="space-y-4 rounded-[6px] border p-5"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            >
+              <div className="flex items-center gap-2">
+                <Film className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  视频批量导入（每次最多 50 条）
+                </h2>
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                每行一条，用竖线 <code className="font-mono">|</code> 分隔：
+                <br />
+                <code className="font-mono">标题 | 播放地址(.m3u8/.mp4) | 时长(选填) | 清晰度(4K/1080P/720P/HDR) | 简介(选填)</code>
+              </p>
+
+              <textarea
+                rows={10}
+                required
+                placeholder={'示例视频一 | https://cdn.example.com/v1/index.m3u8 | 12:35 | 4K | 精彩幕后花絮\n示例视频二 | https://cdn.example.com/v2.mp4 | 08:20 | 1080P'}
+                value={videoLines}
+                onChange={(e) => setVideoLines(e.target.value)}
+                className="w-full rounded-[6px] border p-3 font-mono text-base sm:text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              />
+
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={videoLevel}
+                  onChange={(e) => setVideoLevel(e.target.value as 'public' | 'login' | 'vip')}
+                  className="h-10 rounded-[6px] border px-2 text-base sm:text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="public">完全公开</option>
+                  <option value="login">登录后看</option>
+                  <option value="vip">VIP 专属</option>
+                </select>
+
+                <select
+                  value={videoCat}
+                  onChange={(e) => setVideoCat(e.target.value)}
+                  className="h-10 rounded-[6px] border px-2 text-base sm:text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="">不选分类</option>
+                  {(overview?.categories || []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={videoStatus}
+                  onChange={(e) => setVideoStatus(e.target.value as 'published' | 'draft')}
+                  className="h-10 rounded-[6px] border px-2 text-base sm:text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="published">直接发布</option>
+                  <option value="draft">存为草稿</option>
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busyKey === 'bulk-videos'}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                {busyKey === 'bulk-videos' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
+                {busyKey === 'bulk-videos' ? '正在批量导入...' : '开始批量导入视频'}
+              </button>
+            </form>
+          </div>
+
+          {/* 后台导入任务进度面板 */}
+          <div
+            className="space-y-3 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  后台解压与导入任务队列 ({importJobs.length})
+                </h3>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  任务在服务器后台自动串行执行，关闭浏览器不会中断；完成后会自动发送站内通知与推送提醒。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadImportJobs()}
+                className="inline-flex h-8 items-center gap-1 rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${hasActiveImportJob ? 'animate-spin' : ''}`} />
+                刷新进度
+              </button>
+            </div>
+
+            {importJobs.length === 0 ? (
+              <p className="rounded-[6px] border p-4 text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                暂无后台导入任务记录。
+              </p>
+            ) : (
+              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)' }}>
+                {importJobs.map((job) => {
+                  const pct =
+                    job.status === 'completed'
+                      ? 100
+                      : job.totalImages > 0
+                        ? Math.round((job.processedImages / job.totalImages) * 100)
+                        : job.status === 'extracting'
+                          ? 15
+                          : 5
+                  return (
+                    <div key={job.id} className="space-y-2 p-3.5">
+                      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className="rounded px-2 py-0.5 text-[11px] font-medium"
+                            style={{
+                              backgroundColor:
+                                job.status === 'completed'
+                                  ? 'var(--success-soft)'
+                                  : job.status === 'failed'
+                                    ? 'var(--danger-soft)'
+                                    : 'var(--surface-muted)',
+                              color:
+                                job.status === 'completed'
+                                  ? 'var(--success)'
+                                  : job.status === 'failed'
+                                    ? 'var(--danger)'
+                                    : 'var(--text)',
+                            }}
+                          >
+                            {job.status === 'queued'
+                              ? '排队中'
+                              : job.status === 'extracting'
+                                ? '解压中'
+                                : job.status === 'importing'
+                                  ? '入库中'
+                                  : job.status === 'completed'
+                                    ? '已完成'
+                                    : '失败'}
+                          </span>
+                          <span className="rounded border px-1.5 py-0.5 text-[11px]" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                            {job.source === 'server' ? '服务器本地' : '浏览器上传'}
+                          </span>
+                          <span className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+                            {job.title}
+                          </span>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {job.status === 'failed' && job.canRetry && (
+                            <button
+                              type="button"
+                              disabled={busyKey === `retry-job:${job.id}`}
+                              onClick={() => void handleRetryImportJob(job.id)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded border px-2.5 py-1 text-xs transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                            >
+                              {busyKey === `retry-job:${job.id}` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              )}
+                              重试任务
+                            </button>
+                          )}
+                          {job.viewUrl && (
+                            <Link
+                              prefetch={false}
+                              href={job.viewUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded border px-2.5 py-1 text-xs hover:bg-[var(--surface-hover)]"
+                              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                            >
+                              查看前台
+                            </Link>
+                          )}
+                          {job.adminUrl && (
+                            <Link
+                              prefetch={false}
+                              href={job.adminUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded border px-2.5 py-1 text-xs hover:bg-[var(--surface-hover)]"
+                              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                            >
+                              编辑后台
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <span>{job.error ? `错误：${job.error}` : job.stageText}</span>
+                        {job.totalImages > 0 && (
+                          <span className="tabular-nums">
+                            {job.processedImages} / {job.totalImages} 张 ({pct}%)
+                          </span>
+                        )}
+                      </div>
+
+                      {job.status !== 'failed' && (
+                        <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--surface-subtle)' }}>
+                          <div
+                            className="h-full transition-[width] duration-200"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: job.status === 'completed' ? 'var(--success)' : 'var(--accent)',
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: 卡密与 VIP 管理 */}
+      {activeTab === 'vip' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <form
+            onSubmit={handleGenerateCodes}
+            className="space-y-4 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+              批量生成 VIP 兑换码
+            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>数量（1-50）</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={codeCount}
+                  onChange={(e) => setCodeCount(e.target.value)}
+                  className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>有效天数（0 为永久）</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={3650}
+                  value={codeDays}
+                  onChange={(e) => setCodeDays(e.target.value)}
+                  className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+              </div>
+            </div>
+            <input
+              type="text"
+              placeholder="批次备注（如：2026-12-发卡网月卡，方便后续导出或作废）"
+              value={codeNote}
+              onChange={(e) => setCodeNote(e.target.value)}
+              className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+            />
+            <button
+              type="submit"
+              disabled={busyKey === 'gen-codes'}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+            >
+              {busyKey === 'gen-codes' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ticket className="h-4 w-4" />}
+              立即生成卡密
+            </button>
+
+            {generatedCodes.length > 0 && (
+              <div className="space-y-2 pt-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span style={{ color: 'var(--text-secondary)' }}>本次已生成 {generatedCodes.length} 张：</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const text = generatedCodes.join('\n')
+                      try {
+                        if (navigator.clipboard?.writeText && window.isSecureContext) {
+                          await navigator.clipboard.writeText(text)
+                        } else {
+                          const ta = document.createElement('textarea')
+                          ta.value = text
+                          ta.style.position = 'fixed'
+                          ta.style.opacity = '0'
+                          document.body.appendChild(ta)
+                          ta.select()
+                          const ok = document.execCommand('copy')
+                          document.body.removeChild(ta)
+                          if (!ok) throw new Error('clipboard unavailable')
+                        }
+                        showMsg('ok', '已复制全部卡密到剪贴板')
+                      } catch {
+                        showMsg('err', '剪贴板不可用，请长按下方文本框手动复制')
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 hover:underline"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    <ClipboardCopy className="h-3.5 w-3.5" />
+                    一键复制
+                  </button>
+                </div>
+                <textarea
+                  readOnly
+                  rows={5}
+                  value={generatedCodes.join('\n')}
+                  className="w-full rounded-[6px] border p-2.5 font-mono text-base sm:text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+              </div>
+            )}
+          </form>
+
+          <div className="space-y-6">
+            <div
+              className="space-y-4 rounded-[6px] border p-5"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            >
+              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                导出卡密 / 按批次作废
+              </h2>
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={exportStatus}
+                  onChange={(e) => setExportStatus(e.target.value)}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                >
+                  <option value="unused">仅未使用</option>
+                  <option value="used">仅已使用</option>
+                  <option value="disabled">仅已作废</option>
+                  <option value="all">全部状态</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="按备注筛选（选填）"
+                  value={exportNote}
+                  onChange={(e) => setExportNote(e.target.value)}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+              </div>
+              <div className="flex gap-3">
+                <a
+                  href={exportUrl('csv')}
+                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[6px] border text-xs font-medium hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出 CSV 表格
+                </a>
+                <a
+                  href={exportUrl('txt')}
+                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[6px] border text-xs font-medium hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出纯文本 TXT
+                </a>
+              </div>
+
+              <form onSubmit={handleDisableBatch} className="flex gap-2 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+                <input
+                  type="text"
+                  placeholder="输入精确批次备注以作废该批未用卡密"
+                  value={disableBatchNote}
+                  onChange={(e) => {
+                    setDisableBatchNote(e.target.value)
+                    setConfirmDisableBatch(false)
+                  }}
+                  className="h-9 flex-1 rounded-[6px] border px-3 text-base sm:text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+                <button
+                  type="submit"
+                  disabled={busyKey === 'disable-batch'}
+                  className="h-9 shrink-0 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                >
+                  {confirmDisableBatch ? '确认作废' : '批量作废'}
+                </button>
+                {confirmDisableBatch && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDisableBatch(false)}
+                    className="h-9 shrink-0 rounded-[6px] border px-2.5 text-xs"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                  >
+                    取消
+                  </button>
+                )}
+              </form>
+            </div>
+
+            <form
+              onSubmit={handleGrantVip}
+              className="space-y-3 rounded-[6px] border p-5"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            >
+              <div className="flex items-center gap-2">
+                <Crown className="h-4 w-4" style={{ color: 'var(--vip-text)' }} />
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  手动给用户开通 / 延期 VIP
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <input
+                  type="email"
+                  required
+                  placeholder="用户注册邮箱"
+                  value={grantEmail}
+                  onChange={(e) => setGrantEmail(e.target.value)}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm sm:col-span-2"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={3650}
+                  placeholder="天数(0永久)"
+                  value={grantDays}
+                  onChange={(e) => setGrantDays(e.target.value)}
+                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busyKey === 'grant-vip'}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                确认赠送并通知用户
+              </button>
+            </form>
+          </div>
+
+          <AdminRedeemBatchesPanel onMessage={showMsg} />
+        </div>
+      )}
+
+      {/* Tab 4: 孤儿媒体扫描与清理 + 数据库例行维护 */}
+      {activeTab === 'media' && (
+        <div className="space-y-5">
+          <div
+            className="space-y-4 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  图片压缩画质、尺寸与原图保留设置
+                </h2>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  实时控制后台单图上传、压缩包整包导入以及历史大图压缩的画质与大小；浏览器上传的临时压缩包在导入完成后会自动删除。
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busyKey === 'save-img-cfg'}
+                onClick={() => void handleSaveImageSettings()}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                {busyKey === 'save-img-cfg' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                保存压缩设置
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium" style={{ color: 'var(--text)' }}>
+                  最大长边像素（800 ~ 4096 px）
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={800}
+                    max={4096}
+                    step={100}
+                    value={imgCfg.maxDimension}
+                    onChange={(e) => setImgCfg((prev) => ({ ...prev, maxDimension: Number(e.target.value) || 2400 }))}
+                    className="h-9 w-28 rounded-[6px] border px-2.5 text-base sm:text-xs"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {[1600, 1920, 2400, 3200].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setImgCfg((prev) => ({ ...prev, maxDimension: preset }))}
+                        className="rounded border px-2 py-1 text-[11px]"
+                        style={{
+                          borderColor: imgCfg.maxDimension === preset ? 'var(--accent)' : 'var(--border)',
+                          color: imgCfg.maxDimension === preset ? 'var(--text)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {preset}px
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium" style={{ color: 'var(--text)' }}>
+                  WebP 压缩画质：<strong>{imgCfg.webpQuality}%</strong>（50 ~ 95，推荐 75 ~ 82）
+                </label>
+                <input
+                  type="range"
+                  min={50}
+                  max={95}
+                  step={1}
+                  value={imgCfg.webpQuality}
+                  onChange={(e) => setImgCfg((prev) => ({ ...prev, webpQuality: Number(e.target.value) }))}
+                  className="w-full accent-[var(--accent)]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-3">
+              <label
+                className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={imgCfg.autoCompress}
+                  onChange={(e) => setImgCfg((prev) => ({ ...prev, autoCompress: e.target.checked }))}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong className="block" style={{ color: 'var(--text)' }}>启用上传自动压缩</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>关闭则原样保存上传文件</span>
+                </span>
+              </label>
+
+              <label
+                className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={imgCfg.keepOriginal}
+                  onChange={(e) => setImgCfg((prev) => ({ ...prev, keepOriginal: e.target.checked }))}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong className="block" style={{ color: 'var(--text)' }}>保留未压缩原图备份</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    {imgCfg.keepOriginal
+                      ? `开启：原图备份到 ${originalsDirHint || './media-originals'}`
+                      : '关闭：不保留原图，最省硬盘'}
+                  </span>
+                </span>
+              </label>
+
+              <label
+                className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={imgCfg.deleteImportArchiveAfterSuccess}
+                  onChange={(e) =>
+                    setImgCfg((prev) => ({ ...prev, deleteImportArchiveAfterSuccess: e.target.checked }))
+                  }
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong className="block" style={{ color: 'var(--text)' }}>导入后自动删源压缩包</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>浏览器上传始终自动删；此项控制服务器 ./imports</span>
+                </span>
+              </label>
+            </div>
+          </div>
+          <div
+            className="space-y-4 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  已有大图一键压缩瘦身
+                </h2>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  新上传及压缩包导入的图片已自动转为轻量 WebP（最大长边 2400px）；这里可扫描并批量压缩历史上已入库的超大原图，大幅提升前台加载速度。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={compressMinKb}
+                  onChange={(e) => {
+                    setCompressMinKb(Number(e.target.value))
+                    setCompressExcludeIds([])
+                  }}
+                  className="h-9 rounded-[6px] border px-2.5 text-base sm:text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
+                >
+                  <option value={300}>大于 300 KB</option>
+                  <option value={500}>大于 500 KB</option>
+                  <option value={1024}>大于 1 MB</option>
+                  <option value={2048}>大于 2 MB</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={busyKey === 'scan-compress'}
+                  onClick={() => void handleScanOversized()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  {busyKey === 'scan-compress' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  扫描大图
+                </button>
+                <button
+                  type="button"
+                  disabled={busyKey === 'run-compress'}
+                  onClick={() => void handleRunCompressBatch()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  {busyKey === 'run-compress' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  压缩本批（最多 20 张）
+                </button>
+              </div>
+            </div>
+
+            {compressScan && (
+              <div className="space-y-2">
+                {compressScan.s3Enabled && (
+                  <div
+                    className="rounded-[6px] border px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text-secondary)' }}
+                  >
+                    提示：当前已启用 S3/R2 云存储，本地磁盘批量压缩工具不适用；新上传及批量导入的图片已在入库前自动压缩。
+                  </div>
+                )}
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  发现 <strong>{compressScan.totalOversized}</strong> 张超过 {compressScan.minKb} KB 的图片（合计约 {formatBytes(compressScan.totalBytes)}）
+                  {compressExcludeIds.length > 0 && ` · 本轮已处理/跳过 ${compressExcludeIds.length} 张`}
+                </div>
+                {compressScan.items.length > 0 && (
+                  <div className="max-h-48 overflow-y-auto rounded-[6px] border text-xs" style={{ borderColor: 'var(--border)' }}>
+                    {compressScan.items.slice(0, 15).map((img) => (
+                      <div
+                        key={img.id}
+                        className="flex items-center justify-between border-b px-3 py-1.5 last:border-b-0"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <span className="truncate pr-3" style={{ color: 'var(--text)' }}>
+                          {img.filename}
+                        </span>
+                        <span className="shrink-0 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                          {img.width && img.height ? `${img.width}×${img.height} · ` : ''}
+                          {formatBytes(img.filesize)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <div
+            className="space-y-4 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  过期订单 / 到期 VIP 清理 &amp; 定时发布状态
+                </h2>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  一键关闭超过 24 小时未支付的待支付订单、同步到期 VIP 用户角色，并查看尚未到点的定时发布队列。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyKey === 'check-maintenance'}
+                  onClick={() => void handleLoadMaintenance()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  {busyKey === 'check-maintenance' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  检查状态
+                </button>
+                <button
+                  type="button"
+                  disabled={busyKey === 'run-maintenance'}
+                  onClick={() => void handleRunMaintenance()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  {busyKey === 'run-maintenance' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  一键清理过期数据
+                </button>
+              </div>
+            </div>
+
+            {maintenanceStats && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div
+                  className="rounded-[6px] border p-3"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    超时未支付订单（&gt;{maintenanceStats.orderHours}h）
+                  </div>
+                  <div className="mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                    {maintenanceStats.stalePendingOrders}
+                  </div>
+                </div>
+                <div
+                  className="rounded-[6px] border p-3"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    已到期未降级 VIP 账号
+                  </div>
+                  <div className="mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                    {maintenanceStats.expiredVipUsers}
+                  </div>
+                </div>
+                <div
+                  className="rounded-[6px] border p-3"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    定时待上线内容（视频/图集/文章）
+                  </div>
+                  <div className="mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                    {maintenanceStats.scheduledContent.total}
+                    <span className="ml-2 text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                      ({maintenanceStats.scheduledContent.videos}/{maintenanceStats.scheduledContent.galleries}/{maintenanceStats.scheduledContent.articles})
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div
+            className="space-y-4 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                孤儿媒体文件扫描与清理
+              </h2>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                比对所有视频、图集、文章（含正文插图）、用户头像与首页横幅，找出未被任何内容引用的冗余图片。
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={busyKey === 'scan-orphans'}
+                onClick={() => void handleScanOrphans()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                {busyKey === 'scan-orphans' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                开始扫描
+              </button>
+              {orphanData && orphanData.items.length > 0 && (
+                confirmDeleteOrphans ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busyKey === 'delete-orphans' || selectedOrphans.length === 0}
+                      onClick={() => void handleDeleteOrphans(selectedOrphans)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                      style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      确认永久删除 ({selectedOrphans.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteOrphans(false)}
+                      className="inline-flex h-9 items-center rounded-[6px] border px-3 text-xs"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                    >
+                      取消
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyKey === 'delete-orphans' || selectedOrphans.length === 0}
+                    onClick={() => setConfirmDeleteOrphans(true)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    清理已选 ({selectedOrphans.length})
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+
+          {orphanData && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-secondary)' }}>
+                <span>
+                  共 {orphanData.totalMedia} 个媒体文件，发现 <strong>{orphanData.orphanCount}</strong> 个未引用文件（合计约 {formatBytes(orphanData.totalBytes)}）
+                </span>
+                {orphanData.items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedOrphans(
+                        selectedOrphans.length === Math.min(orphanData.items.length, 100)
+                          ? []
+                          : orphanData.items.slice(0, 100).map((i) => i.id),
+                      )
+                    }
+                    className="hover:underline"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    {selectedOrphans.length > 0 ? '取消全选' : '全选（最多 100 项）'}
+                  </button>
+                )}
+              </div>
+
+              {orphanData.items.length === 0 ? (
+                <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                  媒体库非常干净，没有检测到孤儿文件。
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {orphanData.items.map((item) => {
+                    const checked = selectedOrphans.includes(item.id)
+                    return (
+                      <label
+                        key={item.id}
+                        className="flex cursor-pointer items-center gap-3 rounded-[6px] border p-2.5 text-xs"
+                        style={{
+                          borderColor: checked ? 'var(--accent)' : 'var(--border)',
+                          backgroundColor: 'var(--surface-subtle)',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedOrphans((prev) =>
+                              prev.includes(item.id)
+                                ? prev.filter((id) => id !== item.id)
+                                : [...prev, item.id].slice(0, 100),
+                            )
+                          }
+                        />
+                        {item.url ? (
+                          <img src={item.url} alt={item.filename} width={40} height={40} loading="lazy" decoding="async" className="h-10 w-10 shrink-0 rounded object-cover" />
+                        ) : (
+                          <div className="h-10 w-10 shrink-0 rounded bg-black/10" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium" style={{ color: 'var(--text)' }}>{item.filename}</p>
+                          <p style={{ color: 'var(--text-muted)' }}>
+                            #{item.id} · {formatBytes(item.filesize)} · {item.accessLevel}
+                          </p>
+                        </div>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 5: 视频死链巡检 */}
+      {activeTab === 'links' && (
+        <div className="space-y-6">
+          <AdminAssetAuditPanel onMessage={showMsg} />
+          <div
+            className="space-y-4 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                视频播放链接批量测活
+              </h2>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                每次并发检测 40 部已发布视频的主线路与备用线路（自动拦截内网地址，单条超时 6 秒）。
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={busyKey === 'check-links'}
+                onClick={() => void handleCheckLinks(1)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                {busyKey === 'check-links' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+                {busyKey === 'check-links' ? '正在检测...' : '从第 1 批开始巡检'}
+              </button>
+              {linkResult?.hasNextPage && (
+                <button
+                  type="button"
+                  disabled={busyKey === 'check-links'}
+                  onClick={() => void handleCheckLinks(linkPage + 1)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  检测下一批 (第 {linkPage + 1} 批)
+                </button>
+              )}
+            </div>
+          </div>
+
+          {linkResult && (
+            <div className="space-y-3">
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                第 {linkResult.page} 批：已检测 {linkResult.checkedVideos} 部视频 / {linkResult.checkedLinks} 条播放线路（全站共 {linkResult.totalVideos} 部），正常{' '}
+                <strong>{linkResult.healthyLinks ?? Math.max(0, linkResult.checkedLinks - linkResult.broken.length)}</strong> 条，异常{' '}
+                <strong>{linkResult.broken.length}</strong> 条。
+              </p>
+              {linkResult.broken.length === 0 ? (
+                <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--success)' }}>
+                  本批次所有视频播放链接均正常可访问！
+                </p>
+              ) : (
+                <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)' }}>
+                  {linkResult.broken.map((item, idx) => (
+                    <div key={`${item.videoId}-${idx}`} className="flex flex-col justify-between gap-2 p-3.5 sm:flex-row sm:items-center">
+                      <div className="min-w-0 space-y-1">
+                        <p className="truncate text-sm font-medium" style={{ color: 'var(--text)' }}>
+                          {item.title} <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>({item.sourceLabel})</span>
+                        </p>
+                        <p className="truncate font-mono text-xs" style={{ color: 'var(--danger)' }}>{item.url}</p>
+                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          原因：{item.error}
+                          {typeof item.latencyMs === 'number' ? ` · 耗时 ${item.latencyMs}ms` : ''}
+                        </p>
+                      </div>
+                      <Link
+                        prefetch={false}
+                        href={item.adminUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                      >
+                        去修复 <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 6: 发信测试、推送测试与站内信群发 */}
+      {activeTab === 'manage' && (
+        <AdminBulkContentPanel
+          categories={overview?.categories || []}
+          initialCollection={manageCollection}
+          onMessage={showMsg}
+          onChanged={() => void loadOverview()}
+        />
+      )}
+
+      {activeTab === 'analytics' && <AdminAnalyticsPanel onMessage={showMsg} />}
+
+      {activeTab === 'integrations' && <AdminIntegrationsPanel onMessage={showMsg} />}
+
+      {activeTab === 'notify' && (
+        <div className="space-y-6">
+          <AdminSiteConfigPanel onMessage={showMsg} />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleBroadcastAction(
+                {
+                  action: 'notify',
+                  audience: broadcastAudience,
+                  title: broadcastTitle,
+                  message: broadcastMessage,
+                  link: broadcastLink,
+                },
+                'send-notify',
+              )
+            }}
+            className="space-y-4 rounded-[6px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="flex items-center gap-2">
+              <Bell className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                站内通知群发
+              </h2>
+            </div>
+
+            <select
+              value={broadcastAudience}
+              onChange={(e) => setBroadcastAudience(e.target.value as 'all' | 'vip' | 'member')}
+              className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+            >
+              <option value="all">全部注册用户</option>
+              <option value="vip">仅有效 VIP 会员</option>
+              <option value="member">仅普通用户</option>
+            </select>
+
+            <input
+              type="text"
+              required
+              placeholder="通知标题（必填）"
+              value={broadcastTitle}
+              onChange={(e) => setBroadcastTitle(e.target.value)}
+              className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+            />
+
+            <textarea
+              rows={3}
+              placeholder="通知正文内容（选填）"
+              value={broadcastMessage}
+              onChange={(e) => setBroadcastMessage(e.target.value)}
+              className="w-full rounded-[6px] border p-3 text-base sm:text-sm"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+            />
+
+            <input
+              type="text"
+              placeholder="点击跳转链接（选填，例如 /vip 或 /photosets）"
+              value={broadcastLink}
+              onChange={(e) => setBroadcastLink(e.target.value)}
+              className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+            />
+
+            <button
+              type="submit"
+              disabled={busyKey === 'send-notify'}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+            >
+              <Send className="h-4 w-4" />
+              {busyKey === 'send-notify' ? '正在发送...' : '发送站内通知'}
+            </button>
+          </form>
+
+          <div className="space-y-6">
+            <div
+              className="space-y-3 rounded-[6px] border p-5"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            >
+              <div className="flex items-center gap-2">
+                <Mail className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  SMTP / Resend 邮件连通性测试
+                </h2>
+              </div>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                配置完 .env 中的发信参数后，点击一键发送测试邮件，无需通过“忘记密码”盲测。
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  value={testEmailTo}
+                  onChange={(e) => setTestEmailTo(e.target.value)}
+                  placeholder="收件邮箱"
+                  className="h-10 flex-1 rounded-[6px] border px-3 text-base sm:text-sm"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                />
+                <button
+                  type="button"
+                  disabled={busyKey === 'test-email'}
+                  onClick={() =>
+                    void handleBroadcastAction({ action: 'test_email', to: testEmailTo }, 'test-email')
+                  }
+                  className="h-10 shrink-0 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  发测试邮件
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="space-y-3 rounded-[6px] border p-5"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+            >
+              <div className="flex items-center gap-2">
+                <Send className="h-4 w-4" style={{ color: 'var(--text-secondary)' }} />
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  Telegram / Webhook 手机实时推送测试
+                </h2>
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                在 .env 配置 <code className="font-mono">ADMIN_TELEGRAM_BOT_TOKEN</code> + <code className="font-mono">ADMIN_TELEGRAM_CHAT_ID</code> 或 <code className="font-mono">ADMIN_WEBHOOK_URL</code> 后，新订单、新投稿、新举报及后台图集导入完成将自动推到手机。
+              </p>
+              <button
+                type="button"
+                disabled={busyKey === 'test-webhook'}
+                onClick={() => void handleBroadcastAction({ action: 'test_webhook' }, 'test-webhook')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+              >
+                <Send className="h-3.5 w-3.5" />
+                发送一条测试推送
+              </button>
+            </div>
+          </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'audit' && (
+        <div
+          className="rounded-[8px] border p-4 sm:p-5"
+          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <AdminAuditLogsPanel onMessage={showMsg} />
+        </div>
+      )}
+    </div>
+  )
+}

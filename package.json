@@ -1,0 +1,49 @@
+{
+  "name": "dclili",
+  "version": "1.0.0",
+  "description": "基于 Payload CMS 3.x 与 Next.js App Router 的视频 + 图集 + 文章综合内容平台",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",
+    "build": "next build",
+    "start": "next start",
+    "generate:types": "cross-env NODE_OPTIONS=--no-deprecation payload generate:types",
+    "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
+    "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@payloadcms/db-postgres": "3.95.0",
+    "@payloadcms/next": "3.95.0",
+    "@payloadcms/richtext-lexical": "3.95.0",
+    "@payloadcms/storage-s3": "3.95.0",
+    "@payloadcms/translations": "3.95.0",
+    "@payloadcms/ui": "3.95.0",
+    "cross-env": "^7.0.3",
+    "dotenv": "^16.4.7",
+    "graphql": "^16.10.0",
+    "hls.js": "^1.7.4",
+    "lucide-react": "^1.89.0",
+    "next": "16.5.1",
+    "nodemailer": "^10.6.6",
+    "payload": "3.95.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sharp": "^0.34.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "postcss": "^8.5.3",
+    "sass": "^1.86.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=20.9.0",
+    "pnpm": ">=9.0.0"
+  }
+}

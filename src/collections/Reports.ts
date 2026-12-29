@@ -1,0 +1,100 @@
+import type { CollectionConfig } from 'payload'
+
+import { isAdmin } from '../access/roles'
+import { invalidateAdminAnalyticsCache } from '../lib/runtimeCache'
+
+export const Reports: CollectionConfig = {
+  slug: 'reports',
+  labels: {
+    singular: '内容反馈/举报',
+    plural: '举报与反馈',
+  },
+  admin: {
+    group: '互动与会员',
+    defaultColumns: ['targetType', 'targetId', 'reason', 'status', 'createdAt'],
+  },
+  access: {
+    read: isAdmin,
+    create: isAdmin,
+    update: isAdmin,
+    delete: isAdmin,
+  },
+  hooks: {
+    afterChange: [
+      () => {
+        invalidateAdminAnalyticsCache()
+      },
+    ],
+    afterDelete: [
+      () => {
+        invalidateAdminAnalyticsCache()
+      },
+    ],
+  },
+  indexes: [
+    { fields: ['status', 'createdAt'] },
+  ],
+  fields: [
+    {
+      name: 'reporter',
+      label: '提交用户（游客留空）',
+      type: 'relationship',
+      relationTo: 'users',
+    },
+    {
+      name: 'targetType',
+      label: '对象类型',
+      type: 'select',
+      required: true,
+      options: [
+        { label: '视频', value: 'videos' },
+        { label: '图集', value: 'galleries' },
+        { label: '文章', value: 'articles' },
+        { label: '评论', value: 'comments' },
+      ],
+    },
+    {
+      name: 'targetId',
+      label: '对象 ID',
+      type: 'number',
+      required: true,
+      index: true,
+    },
+    {
+      name: 'reason',
+      label: '反馈原因',
+      type: 'select',
+      required: true,
+      defaultValue: 'broken_link',
+      options: [
+        { label: '视频/图片无法播放或失效', value: 'broken_link' },
+        { label: '违规或不当内容', value: 'inappropriate' },
+        { label: '侵权/版权问题', value: 'copyright' },
+        { label: '垃圾广告', value: 'spam' },
+        { label: '其他问题', value: 'other' },
+      ],
+    },
+    {
+      name: 'details',
+      label: '补充说明',
+      type: 'textarea',
+      maxLength: 500,
+    },
+    {
+      name: 'status',
+      label: '处理状态',
+      type: 'select',
+      required: true,
+      defaultValue: 'pending',
+      index: true,
+      options: [
+        { label: '待处理', value: 'pending' },
+        { label: '已处理', value: 'resolved' },
+        { label: '已忽略', value: 'dismissed' },
+      ],
+      admin: {
+        position: 'sidebar',
+      },
+    },
+  ],
+}
