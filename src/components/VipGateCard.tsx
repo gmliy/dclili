@@ -25,14 +25,14 @@ export function VipGateCard({
 
   return (
     <div
-      className="flex flex-col items-center justify-center rounded-[8px] border px-6 py-12 text-center"
+      className="flex flex-col items-center justify-center rounded-[16px] border px-6 py-11 text-center"
       style={{
         backgroundColor: 'var(--surface-subtle)',
         borderColor: 'var(--border)',
       }}
     >
       <div
-        className="mb-4 flex h-11 w-11 items-center justify-center rounded-[8px]"
+        className="mb-4 flex h-11 w-11 items-center justify-center rounded-full"
         style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
       >
         {isLoginGate ? (
@@ -46,7 +46,7 @@ export function VipGateCard({
       <h2 className="text-[17px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
         {resolvedTitle}
       </h2>
-      <p className="mt-1.5 max-w-md text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+      <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
         {description}
       </p>
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -55,7 +55,7 @@ export function VipGateCard({
             <Link
               prefetch={false}
               href={loginHref}
-              className="btn-primary h-10 px-5 text-[14px]"
+              className="btn-primary h-10 rounded-full px-5 text-[13px]"
             >
               <LogIn className="h-4 w-4" />
               <span>立即登录</span>
@@ -64,7 +64,7 @@ export function VipGateCard({
               <Link
                 prefetch={false}
                 href={registerHref}
-                className="btn-outline h-10 px-5 text-[14px]"
+                className="btn-outline h-10 rounded-full px-5 text-[13px]"
               >
                 免费注册账号
               </Link>
@@ -75,7 +75,7 @@ export function VipGateCard({
             <Link
               prefetch={false}
               href="/vip"
-              className="btn-primary h-10 px-5 text-[14px]"
+              className="btn-primary h-10 rounded-full px-5 text-[13px]"
             >
               <Crown className="h-4 w-4" />
               <span>开通 VIP 会员</span>
@@ -83,7 +83,7 @@ export function VipGateCard({
             <Link
               prefetch={false}
               href="/account#vip"
-              className="btn-outline h-10 px-5 text-[14px]"
+              className="btn-outline h-10 rounded-full px-5 text-[13px]"
             >
               <Ticket className="h-4 w-4" />
               <span>使用兑换码</span>

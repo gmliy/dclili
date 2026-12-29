@@ -25,68 +25,80 @@ export function PrevNextNav({
       ? { prev: '上一套写真', next: '下一套写真' }
       : LABELS[collection]
 
+  const hasBoth = Boolean(data.prev && data.next)
+
   return (
     <nav
       aria-label="连续浏览导航"
-      className="space-y-2.5 border-t pt-6"
+      className="space-y-3 border-t pt-7"
       style={{ borderColor: 'var(--border)' }}
     >
       {data.scopeLabel && (
-        <p className="text-[11px] font-medium tracking-wider uppercase" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-[11px] font-medium tracking-[0.06em] uppercase" style={{ color: 'var(--text-muted)' }}>
           同分类连看 · {data.scopeLabel}
         </p>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-4">
-        {data.prev ? (
+      <div className={hasBoth ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3' : 'grid grid-cols-1'}>
+        {data.prev && (
           <Link
             prefetch={false}
             href={data.prev.href}
-            className="group flex items-center gap-3 rounded-[8px] px-3 py-3 transition-colors hover:bg-[var(--surface-subtle)]"
+            className="group flex items-center gap-3 rounded-[14px] border px-4 py-3.5 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
           >
-            <ChevronLeft
-              className="h-4 w-4 shrink-0 transition-transform group-hover:-translate-x-0.5"
-              style={{ color: 'var(--text-muted)' }}
-            />
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform group-hover:-translate-x-0.5"
+              style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </span>
             <div className="min-w-0 flex-1">
-              <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="block text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
                 {label.prev}
               </span>
               <span
-                className="mt-0.5 block truncate text-[14px] font-medium group-hover:opacity-75"
+                className="mt-0.5 block truncate text-[14px] font-medium"
                 style={{ color: 'var(--text)' }}
               >
                 {data.prev.title}
               </span>
             </div>
           </Link>
-        ) : (
-          <div className="hidden sm:block" aria-hidden="true" />
         )}
 
-        {data.next ? (
+        {data.next && (
           <Link
             prefetch={false}
             href={data.next.href}
-            className="group flex items-center justify-end gap-3 rounded-[8px] px-3 py-3 text-right transition-colors hover:bg-[var(--surface-subtle)]"
+            className={`group flex items-center justify-between gap-3 rounded-[14px] border px-4 py-3.5 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] ${
+              hasBoth ? 'sm:text-right' : ''
+            }`}
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
           >
             <div className="min-w-0 flex-1">
-              <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="block text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
                 {label.next}
               </span>
               <span
-                className="mt-0.5 block truncate text-[14px] font-medium group-hover:opacity-75"
+                className="mt-0.5 block truncate text-[14px] font-medium"
                 style={{ color: 'var(--text)' }}
               >
                 {data.next.title}
               </span>
             </div>
-            <ChevronRight
-              className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5"
-              style={{ color: 'var(--text-muted)' }}
-            />
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform group-hover:translate-x-0.5"
+              style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </span>
           </Link>
-        ) : (
-          <div className="hidden sm:block" aria-hidden="true" />
         )}
       </div>
     </nav>

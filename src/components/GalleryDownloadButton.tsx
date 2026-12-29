@@ -49,7 +49,6 @@ export function GalleryDownloadButton({
         return
       }
 
-      // 预检通过后走浏览器原生流式下载，不占用前端内存，也不会在出错时跳走当前页
       setStatus('started')
       const link = document.createElement('a')
       link.href = `/site-api/galleries/${galleryId}/download`
@@ -74,22 +73,22 @@ export function GalleryDownloadButton({
         type="button"
         onClick={handleDownload}
         disabled={status !== 'idle'}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[6px] border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 text-xs font-semibold tracking-wide text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-70"
+        className="btn-primary flex h-11 w-full items-center justify-center gap-2 rounded-[12px] px-4 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-70"
       >
         {status === 'checking' ? (
           <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
             <span>正在校验并准备打包（{totalImages}P）...</span>
           </>
         ) : status === 'started' ? (
           <>
-            <Check className="h-3.5 w-3.5" style={{ color: 'var(--success)' }} />
-            <span>已开始流式打包下载，请留意浏览器下载列表</span>
+            <Check className="h-4 w-4" />
+            <span>已开始流式打包下载，请留意下载列表</span>
           </>
         ) : (
           <>
-            <Download className="h-3.5 w-3.5" />
-            <span>一键打包下载全套原图（{totalImages}P · ZIP）</span>
+            <Download className="h-4 w-4" />
+            <span className="tabular-nums">打包下载全套原图 · {totalImages}P ZIP</span>
           </>
         )}
       </button>
@@ -97,10 +96,10 @@ export function GalleryDownloadButton({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-[6px] border px-3 py-2 text-xs leading-relaxed"
+          className="flex items-start gap-2 rounded-[10px] border px-3.5 py-2.5 text-xs leading-relaxed"
           style={{
             backgroundColor: 'var(--danger-soft)',
-            borderColor: 'var(--danger)',
+            borderColor: 'var(--danger-border)',
             color: 'var(--danger)',
           }}
         >

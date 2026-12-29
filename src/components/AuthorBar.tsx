@@ -81,7 +81,11 @@ export function AuthorBar({
         type="button"
         onClick={toggleFollow}
         disabled={busy}
-        className={following ? 'btn-outline h-9 px-4 text-[13px]' : 'btn-primary h-9 px-4 text-[13px]'}
+        className={
+          following
+            ? 'btn-outline h-9 rounded-full px-4 text-[13px]'
+            : 'btn-primary h-9 rounded-full px-4 text-[13px]'
+        }
       >
         {following ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
         <span>{following ? '已关注' : '关注'}</span>
@@ -91,34 +95,40 @@ export function AuthorBar({
 
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-4 border-y py-4"
-      style={{ borderColor: 'var(--border)' }}
+      className="flex items-center justify-between gap-3 rounded-[14px] border px-3.5 py-3 transition-colors"
+      style={{
+        backgroundColor: 'var(--surface)',
+        borderColor: 'var(--border)',
+      }}
     >
-      <Link prefetch={false} href={`/r/${authorId}`} className="flex min-w-0 items-center gap-3">
+      <Link prefetch={false} href={`/r/${authorId}`} className="group flex min-w-0 items-center gap-3">
         {avatarUrl ? (
           <img
             src={avatarUrl}
             alt={authorName}
-            width={44}
-            height={44}
+            width={40}
+            height={40}
             loading="lazy"
             decoding="async"
-            className="h-11 w-11 shrink-0 rounded-full border object-cover"
+            className="h-10 w-10 shrink-0 rounded-full border object-cover transition-opacity group-hover:opacity-85"
             style={{ borderColor: 'var(--border)' }}
           />
         ) : (
           <span
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold"
+            style={{ backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }}
           >
             {authorName.slice(0, 1).toUpperCase()}
           </span>
         )}
         <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
+          <p
+            className="truncate text-[14px] font-semibold leading-tight transition-opacity group-hover:opacity-75"
+            style={{ color: 'var(--text)' }}
+          >
             {authorName}
           </p>
-          <p className="tabular-nums truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          <p className="tabular-nums mt-0.5 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
             {followersCount} 粉丝{authorBio ? ` · ${authorBio}` : ''}
           </p>
         </div>
@@ -129,10 +139,14 @@ export function AuthorBar({
           type="button"
           onClick={toggleFollow}
           disabled={busy}
-          className={following ? 'btn-outline h-9 px-3.5 text-[13px]' : 'btn-primary h-9 px-3.5 text-[13px]'}
+          className={
+            following
+              ? 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3.5 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] disabled:opacity-55'
+              : 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)] disabled:opacity-55'
+          }
         >
           {following ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-          <span>{following ? '已关注' : '关注创作者'}</span>
+          <span>{following ? '已关注' : '关注'}</span>
         </button>
       )}
     </div>

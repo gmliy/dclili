@@ -1,4 +1,4 @@
-import { ArrowLeft, Calendar, Crown, Download, Hash, Images } from 'lucide-react'
+import { ArrowLeft, Crown, Download, Hash } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -8,7 +8,7 @@ import { preload } from 'react-dom'
 import { AuthorBar } from '@/components/AuthorBar'
 import nextDynamic from 'next/dynamic'
 
-import { AccessBadge, GalleryCard } from '@/components/ContentCards'
+import { AccessBadge, formatCompactCount, GalleryCard } from '@/components/ContentCards'
 import { EngagementBar } from '@/components/EngagementBar'
 import type { LightboxImageItem } from '@/components/GalleryLightbox'
 import { PrevNextNav } from '@/components/PrevNextNav'
@@ -55,7 +55,7 @@ const GalleryLightbox = nextDynamic(
   {
     loading: () => (
       <div
-        className="skeleton-block aspect-[4/3] w-full rounded-[8px] sm:aspect-[16/10]"
+        className="skeleton-block -mx-2.5 aspect-[4/3] w-[calc(100%+1.25rem)] sm:mx-0 sm:aspect-[16/10] sm:w-full sm:rounded-[14px]"
         aria-label="图集展台加载中"
       />
     ),
@@ -201,7 +201,7 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
   const currentGalleryType: 'photo' | 'portrait' =
     gallery.galleryType === 'portrait' ? 'portrait' : 'photo'
   const backHref = currentGalleryType === 'portrait' ? '/photosets' : '/galleries'
-  const backLabel = currentGalleryType === 'portrait' ? '返回写真频道' : '返回图集频道'
+  const backLabel = currentGalleryType === 'portrait' ? '写真频道' : '图集频道'
 
   const categoryIds = categories.map((c) => c.id)
   const primaryCategory = categories[0] ? { id: categories[0].id, name: categories[0].name } : null
@@ -376,7 +376,7 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
   )
 
   return (
-    <div className="space-y-8 sm:space-y-10">
+    <div className="space-y-9 sm:space-y-11">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -387,23 +387,31 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
       />
       {access.allowed && <ViewTracker targetType="galleries" targetId={gallery.id} />}
 
-      <div className="-mb-4">
-        <Link
-          prefetch={false}
-          href={backHref}
-          className="inline-flex h-7 items-center gap-1.5 text-[13px] transition-colors hover:text-[var(--text)]"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>{backLabel}</span>
-        </Link>
-      </div>
+      {visibleItems.length === 0 && (
+        <div>
+          <Link
+            prefetch={false}
+            href={backHref}
+            className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{backLabel}</span>
+          </Link>
+        </div>
+      )}
 
-      {/* 极简画廊展台 + 精致侧边信息栏（桌面 8/4 分栏，手机上下流畅衔接） */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-10">
+      {/* 画廊主展台 + 精致策展信息栏（桌面 8/4 分栏，移动端上下自然衔接） */}
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-10">
         <div className="space-y-5 lg:col-span-8">
           {visibleItems.length > 0 && (
-            <GalleryLightbox key={gallery.id} items={visibleItems} galleryId={gallery.id} />
+            <GalleryLightbox
+              key={gallery.id}
+              items={visibleItems}
+              galleryId={gallery.id}
+              backHref={backHref}
+              backLabel={backLabel}
+            />
           )}
 
           {!access.allowed && (
@@ -434,24 +442,26 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
           )}
         </div>
 
-        {/* 右侧策展信息、Tag 标签、互动操作与创作者（桌面端吸顶） */}
+        {/* 右侧策展信息、标签、统一互动操作条与创作者（桌面端吸顶） */}
         <aside className="space-y-5 lg:sticky lg:top-20 lg:col-span-4 lg:border-l lg:pl-8" style={{ borderColor: 'var(--border)' }}>
-          <div className="space-y-3.5">
-            <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          <header className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
               <AccessBadge doc={gallery} />
-              <span className="tabular-nums inline-flex items-center gap-1">
-                <Images className="h-3.5 w-3.5" />
-                {totalImages}P 高清原图
+              <span className="tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
+                {totalImages}P 原图
               </span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums inline-flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" />
-                {formatDate(gallery.publishedAt || gallery.createdAt)}
-              </span>
+              <span className="tabular-nums">{formatDate(gallery.publishedAt || gallery.createdAt)}</span>
+              {(gallery.viewCount ?? 0) > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{formatCompactCount(gallery.viewCount ?? 0)} 浏览</span>
+                </>
+              )}
             </div>
 
             <h1
-              className="text-[19px] font-semibold leading-snug tracking-tight sm:text-[22px]"
+              className="text-[20px] font-semibold leading-[1.35] tracking-[-0.02em] sm:text-[23px]"
               style={{ color: 'var(--text)' }}
             >
               {gallery.title}
@@ -459,109 +469,129 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
 
             {gallery.description && (
               <p
-                className="whitespace-pre-line text-[13px] leading-relaxed sm:text-[14px]"
+                className="whitespace-pre-line text-[13.5px] leading-[1.65]"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 {gallery.description}
               </p>
             )}
 
-            {/* Tag 标签区（始终展示可点击主题、模特与分类标签） */}
+            {/* 柔和层级标签（取消粗重黑底胶囊，让视线聚焦在标题与唯一主按钮） */}
             {displayTags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5" aria-label="内容标签">
+              <div className="flex flex-wrap items-center gap-1.5 pt-1" aria-label="内容标签">
                 {displayTags.map((item) => (
                   <Link
                     prefetch={false}
                     key={item.key}
                     href={item.href}
-                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] transition-colors ${
+                    className={`inline-flex h-7 items-center gap-1 rounded-full px-3 text-[12px] transition-colors ${
                       item.kind === 'category'
-                        ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)] hover:opacity-85'
-                        : 'bg-[var(--surface-subtle)] text-[var(--text-body)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]'
+                        ? 'border border-[var(--border-strong)] bg-[var(--surface)] font-medium text-[var(--text)] hover:border-[var(--text)]'
+                        : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
                     }`}
                   >
-                    {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-60" />}
+                    {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-55" />}
                     <span>{item.label}</span>
                   </Link>
                 ))}
               </div>
             )}
-          </div>
+          </header>
 
-          {/* 创作者信息行（紧邻内容主体，避免孤立沉底） */}
-          {author && (
-            <AuthorBar
-              key={`author-${author.id}`}
-              authorId={author.id}
-              authorName={getDisplayName(author)}
-              authorBio={author.bio}
-              avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
-              initialFollowersCount={author.followersCount ?? 0}
-              initialFollowing={engagement.following}
-              isSelf={user?.id === author.id}
+          {/* 精致模块化操作区：统一互动底座 + 独立创作者卡 + 唯一主转化卡片 */}
+          <div className="space-y-3">
+            <EngagementBar
+              key={`galleries:${gallery.id}`}
+              targetType="galleries"
+              targetId={gallery.id}
+              initialLiked={engagement.liked}
+              initialBookmarked={engagement.bookmarked}
+              initialLikeCount={gallery.likeCount ?? 0}
+              initialBookmarkCount={gallery.bookmarkCount ?? 0}
               isLoggedIn={Boolean(user)}
+              shareTitle={gallery.title}
+              shareCoverUrl={!isGalleryCoverProtected || access.allowed ? galleryCoverUrl : null}
+              shareAuthorName={author ? getDisplayName(author) : null}
+              shareSiteName={settings.siteName}
+              shareTwitterHandle={settings.twitterHandle}
             />
-          )}
 
-          {/* 单行均衡互动操作栏（点赞 / 收藏 / 分享 / 举报） */}
-          <EngagementBar
-            key={`galleries:${gallery.id}`}
-            targetType="galleries"
-            targetId={gallery.id}
-            initialLiked={engagement.liked}
-            initialBookmarked={engagement.bookmarked}
-            initialLikeCount={gallery.likeCount ?? 0}
-            initialBookmarkCount={gallery.bookmarkCount ?? 0}
-            isLoggedIn={Boolean(user)}
-            shareTitle={gallery.title}
-            shareCoverUrl={!isGalleryCoverProtected || access.allowed ? galleryCoverUrl : null}
-            shareAuthorName={author ? getDisplayName(author) : null}
-            shareSiteName={settings.siteName}
-            shareTwitterHandle={settings.twitterHandle}
-          />
+            {author && (
+              <AuthorBar
+                key={`author-${author.id}`}
+                authorId={author.id}
+                authorName={getDisplayName(author)}
+                authorBio={author.bio}
+                avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
+                initialFollowersCount={author.followersCount ?? 0}
+                initialFollowing={engagement.following}
+                isSelf={user?.id === author.id}
+                isLoggedIn={Boolean(user)}
+              />
+            )}
 
-          {/* 精简并列下载与会员入口（告别双重厚重黑条堆叠） */}
-          {isVipUser ? (
-            gallery.allowDownload !== false && totalImages > 0 ? (
-              <GalleryDownloadButton galleryId={gallery.id} totalImages={totalImages} />
-            ) : null
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {gallery.allowDownload !== false && totalImages > 0 && (
-                <Link
-                  prefetch={false}
-                  href={user ? '/vip' : `/login?redirect=${encodeURIComponent(currentPath)}`}
-                  className="btn-outline h-10 rounded-full px-3 text-[12px] font-medium"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>打包 {totalImages}P</span>
-                </Link>
-              )}
-              <Link
-                prefetch={false}
-                href="/vip"
-                className={`btn-primary h-10 rounded-full px-3 text-[12px] font-medium ${
-                  gallery.allowDownload !== false && totalImages > 0 ? '' : 'col-span-2'
-                }`}
+            {isVipUser ? (
+              gallery.allowDownload !== false && totalImages > 0 ? (
+                <GalleryDownloadButton galleryId={gallery.id} totalImages={totalImages} />
+              ) : null
+            ) : (
+              <div
+                className="space-y-3 rounded-[14px] border p-3.5"
+                style={{
+                  backgroundColor: 'var(--surface-subtle)',
+                  borderColor: 'var(--border)',
+                }}
               >
-                <Crown className="h-3.5 w-3.5" />
-                <span>开通 VIP 解锁</span>
-              </Link>
-            </div>
-          )}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
+                      <Crown className="h-3.5 w-3.5 shrink-0" />
+                      <span>VIP 原图与打包权益</span>
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      解锁全套 {totalImages}P 无损原图、极速 ZIP 打包与全站专属内容
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {gallery.allowDownload !== false && totalImages > 0 && (
+                    <Link
+                      prefetch={false}
+                      href={user ? '/vip' : `/login?redirect=${encodeURIComponent(currentPath)}`}
+                      className="btn-outline h-10 rounded-[10px] px-3 text-[12px] font-medium"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span className="tabular-nums">打包 {totalImages}P</span>
+                    </Link>
+                  )}
+                  <Link
+                    prefetch={false}
+                    href="/vip"
+                    className={`btn-primary h-10 rounded-[10px] px-3 text-[12px] font-medium ${
+                      gallery.allowDownload !== false && totalImages > 0 ? '' : 'col-span-2'
+                    }`}
+                  >
+                    <Crown className="h-3.5 w-3.5" />
+                    <span>开通 VIP</span>
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
         </aside>
       </div>
 
-      {/* 全宽相关写真推荐（桌面 4 列 / 手机 2 列，2:3 大人物满行） */}
+      {/* 全宽相关写真推荐 */}
       <Suspense
         fallback={
           <div className="space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
             <div className="h-5 w-24 skeleton-block rounded" />
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3.5">
-              <div className="aspect-[2/3] skeleton-block rounded-[8px]" />
-              <div className="aspect-[2/3] skeleton-block rounded-[8px]" />
-              <div className="aspect-[2/3] skeleton-block rounded-[8px]" />
-              <div className="aspect-[2/3] skeleton-block rounded-[8px]" />
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-5 sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6">
+              <div className="aspect-[2/3] skeleton-block rounded-[10px]" />
+              <div className="aspect-[2/3] skeleton-block rounded-[10px]" />
+              <div className="aspect-[2/3] skeleton-block rounded-[10px]" />
+              <div className="aspect-[2/3] skeleton-block rounded-[10px]" />
             </div>
           </div>
         }
@@ -585,7 +615,7 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
       <Suspense
         fallback={
           <div
-            className="h-28 skeleton-block rounded-[8px]"
+            className="h-28 skeleton-block rounded-[14px]"
             style={{ backgroundColor: 'var(--surface-subtle)' }}
           />
         }
@@ -625,7 +655,7 @@ async function StreamedRelatedGalleries({
           查看全部 →
         </Link>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3.5 lg:gap-4">
+      <div className="grid grid-cols-2 gap-x-2.5 gap-y-5 sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6">
         {relatedGalleries.map((item) => (
           <GalleryCard key={item.id} gallery={item} variant="portrait" />
         ))}

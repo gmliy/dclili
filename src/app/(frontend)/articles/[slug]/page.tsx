@@ -301,15 +301,15 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
       <ArticleReadingProgressBar />
       {access.allowed && <ViewTracker targetType="articles" targetId={article.id} />}
 
-      <div className="mx-auto mb-6 max-w-[1120px]">
+      <div className="mx-auto mb-5 max-w-[1120px]">
         <Link
           prefetch={false}
           href="/articles"
-          className="inline-flex h-8 items-center gap-1.5 text-[13px] transition-colors hover:text-[var(--text)]"
-          style={{ color: 'var(--text-muted)' }}
+          className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+          style={{ color: 'var(--text-secondary)' }}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>返回文章频道</span>
+          <span>专栏文章</span>
         </Link>
       </div>
 
@@ -318,7 +318,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {accessLevel === 'vip' && (
             <span
-              className="inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-semibold tracking-wider"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wider"
               style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
             >
               <Crown className="h-3 w-3" />
@@ -327,7 +327,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
           )}
           {accessLevel === 'login' && (
             <span
-              className="inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium"
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
               style={{
                 backgroundColor: 'var(--surface-subtle)',
                 borderColor: 'var(--border)',
@@ -343,10 +343,11 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
               prefetch={false}
               key={cat.id}
               href={`/articles?category=${encodeURIComponent(cat.slug)}`}
-              className="rounded-[4px] px-2 py-0.5 text-xs font-medium transition-opacity hover:opacity-75"
+              className="rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors hover:border-[var(--text)]"
               style={{
-                backgroundColor: 'var(--surface-subtle)',
-                color: 'var(--text-secondary)',
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text)',
               }}
             >
               {cat.name}
@@ -355,21 +356,21 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         </div>
 
         <h1
-          className="text-[24px] font-semibold leading-[1.28] tracking-[-0.02em] sm:text-[30px]"
+          className="text-[24px] font-semibold leading-[1.26] tracking-[-0.025em] sm:text-[32px]"
           style={{ color: 'var(--text)' }}
         >
           {article.title}
         </h1>
 
         <div
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 border-y py-3 text-xs"
+          className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-y py-3 text-xs"
           style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
         >
           {author && (
             <Link
               prefetch={false}
               href={`/r/${author.id}`}
-              className="font-medium transition-opacity hover:opacity-75"
+              className="font-semibold transition-opacity hover:opacity-75"
               style={{ color: 'var(--text)' }}
             >
               {getDisplayName(author)}
@@ -393,8 +394,9 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
 
         {article.summary && (
           <p
-            className="border-l-2 py-1 pl-4 text-[15px] leading-relaxed sm:text-base"
+            className="rounded-r-[12px] border-l-2 py-3 pl-4 pr-4 text-[14.5px] leading-relaxed sm:text-[15.5px]"
             style={{
+              backgroundColor: 'var(--surface-subtle)',
               borderColor: 'var(--text)',
               color: 'var(--text-secondary)',
             }}
@@ -408,7 +410,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
       {coverUrl && (
         <figure className="mx-auto my-8 max-w-[960px]">
           <div
-            className="overflow-hidden rounded-[6px]"
+            className="overflow-hidden rounded-[12px]"
             style={{ backgroundColor: 'var(--surface-muted)' }}
           >
             {(() => {
@@ -490,13 +492,13 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
                     prefetch={false}
                     key={item.key}
                     href={item.href}
-                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] transition-colors ${
+                    className={`inline-flex h-7 items-center gap-1 rounded-full px-3 text-[12px] transition-colors ${
                       item.kind === 'category'
-                        ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)] hover:opacity-85'
-                        : 'bg-[var(--surface-subtle)] text-[var(--text-body)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]'
+                        ? 'border border-[var(--border-strong)] bg-[var(--surface)] font-medium text-[var(--text)] hover:border-[var(--text)]'
+                        : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
                     }`}
                   >
-                    {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-60" />}
+                    {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-55" />}
                     <span>{item.label}</span>
                   </Link>
                 ))}
@@ -504,8 +506,8 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
             )
           })()}
 
-          {/* 点赞、收藏与分享 */}
-          <div className="border-t pt-6" style={{ borderColor: 'var(--border)' }}>
+          {/* 点赞、收藏与分享 + 创作者 */}
+          <div className="space-y-3 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
             <EngagementBar
               key={`articles:${article.id}`}
               targetType="articles"
@@ -521,21 +523,21 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
               shareSiteName={settings.siteName}
               shareTwitterHandle={settings.twitterHandle}
             />
-          </div>
 
-          {author && (
-            <AuthorBar
-              key={`author-${author.id}`}
-              authorId={author.id}
-              authorName={getDisplayName(author)}
-              authorBio={author.bio}
-              avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
-              initialFollowersCount={author.followersCount ?? 0}
-              initialFollowing={engagement.following}
-              isSelf={user?.id === author.id}
-              isLoggedIn={Boolean(user)}
-            />
-          )}
+            {author && (
+              <AuthorBar
+                key={`author-${author.id}`}
+                authorId={author.id}
+                authorName={getDisplayName(author)}
+                authorBio={author.bio}
+                avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
+                initialFollowersCount={author.followersCount ?? 0}
+                initialFollowing={engagement.following}
+                isSelf={user?.id === author.id}
+                isLoggedIn={Boolean(user)}
+              />
+            )}
+          </div>
 
           <Suspense fallback={null}>
             <StreamedArticleSeriesAndNav article={article} primaryCategory={primaryCategory} />
@@ -544,7 +546,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
           <Suspense
             fallback={
               <div
-                className="h-32 skeleton-block rounded-[8px] border"
+                className="h-32 skeleton-block rounded-[14px] border"
                 style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
               />
             }

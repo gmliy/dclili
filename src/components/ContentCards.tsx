@@ -335,7 +335,7 @@ export function GalleryCard({
         className="block"
       >
         <div
-          className={`relative w-full overflow-hidden rounded-[8px] ${
+          className={`relative w-full overflow-hidden rounded-[10px] ${
             isMasonry ? '' : isPortrait ? 'aspect-[2/3]' : 'aspect-[3/4]'
           }`}
           style={{
@@ -368,14 +368,14 @@ export function GalleryCard({
           </div>
 
           {count > 0 && (
-            <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-[4px]">
+            <span className="tabular-nums absolute bottom-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-[6px]">
               {count}P
             </span>
           )}
         </div>
 
         <h3
-          className="mt-1.5 line-clamp-1 text-[13px] font-medium leading-snug transition-opacity group-hover:opacity-70"
+          className="mt-2 line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-70"
           style={{ color: 'var(--text)' }}
         >
           {gallery.title}

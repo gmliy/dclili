@@ -1,4 +1,4 @@
-import { ArrowLeft, Calendar, Clock, Crown, Hash, Lock } from 'lucide-react'
+import { ArrowLeft, Crown, Hash, Lock } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -8,7 +8,7 @@ import { preload } from 'react-dom'
 import { AuthorBar } from '@/components/AuthorBar'
 import nextDynamic from 'next/dynamic'
 
-import { AccessBadge, VideoCard } from '@/components/ContentCards'
+import { AccessBadge, formatCompactCount, VideoCard } from '@/components/ContentCards'
 import { EngagementBar } from '@/components/EngagementBar'
 import { PrevNextNav } from '@/components/PrevNextNav'
 import { SeriesMembershipCard } from '@/components/SeriesMembershipCard'
@@ -50,7 +50,7 @@ const VideoPlayer = nextDynamic(
   {
     loading: () => (
       <div
-        className="skeleton-block aspect-video w-full rounded-[8px]"
+        className="skeleton-block -mx-2.5 aspect-video w-[calc(100%+1.25rem)] sm:mx-0 sm:w-full sm:rounded-[14px]"
         aria-label="播放器加载中"
       />
     ),
@@ -298,7 +298,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
   )
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7 sm:space-y-9">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -313,15 +313,15 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
         <Link
           prefetch={false}
           href="/videos"
-          className="inline-flex h-8 items-center gap-1.5 text-[13px] transition-colors hover:text-[var(--text)]"
-          style={{ color: 'var(--text-muted)' }}
+          className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+          style={{ color: 'var(--text-secondary)' }}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>返回视频频道</span>
+          <span>视频频道</span>
         </Link>
       </div>
 
-      {/* 剧场宽幅播放器主视觉 */}
+      {/* 剧场宽幅播放器主视觉（移动端全宽沉浸，桌面端柔和圆角） */}
       <section className="space-y-3">
         {access.allowed ? (
           <VideoPlayer
@@ -364,13 +364,13 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
               }}
             />
             <div
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border px-4 py-3 text-sm"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3 text-sm"
               style={{
                 backgroundColor: 'var(--surface-subtle)',
                 borderColor: 'var(--border)',
               }}
             >
-              <div className="flex items-center gap-2 text-xs font-medium sm:text-sm" style={{ color: 'var(--text)' }}>
+              <div className="flex items-center gap-2 text-xs font-medium sm:text-[13px]" style={{ color: 'var(--text)' }}>
                 {access.reason === 'login_required' ? (
                   <Lock className="h-4 w-4 shrink-0" />
                 ) : (
@@ -385,12 +385,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
               <Link
                 prefetch={false}
                 href={user ? '/vip' : `/login?redirect=${encodeURIComponent(currentPath)}`}
-                className="inline-flex min-h-9 items-center rounded-[6px] px-4 text-xs font-semibold transition-opacity hover:opacity-90"
-                style={
-                  access.reason === 'login_required'
-                    ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
-                }
+                className="btn-primary h-9 rounded-full px-4 text-xs font-medium"
               >
                 {user ? '立即开通 VIP' : '登录解锁'}
               </Link>
@@ -415,59 +410,45 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
       </section>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
-        <div className="space-y-7 lg:col-span-8">
-          <header className="space-y-4 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="space-y-6 lg:col-span-8">
+          <header className="space-y-4">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
               <AccessBadge doc={video} />
               {video.quality && (
                 <span
-                  className="rounded-[4px] px-2 py-0.5 text-[11px] font-semibold"
-                  style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                  className="rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                  style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}
                 >
                   {video.quality}
                 </span>
               )}
               {video.duration && (
-                <span className="tabular-nums inline-flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" />
-                  {video.duration}
-                </span>
+                <>
+                  <span className="tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    {video.duration}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                </>
               )}
-              <span className="tabular-nums inline-flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" />
-                {formatDate(video.publishedAt || video.createdAt)}
-              </span>
+              <span className="tabular-nums">{formatDate(video.publishedAt || video.createdAt)}</span>
               {(video.viewCount ?? 0) > 0 && (
-                <span className="tabular-nums">{video.viewCount} 次播放</span>
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{formatCompactCount(video.viewCount ?? 0)} 次播放</span>
+                </>
               )}
             </div>
 
             <h1
-              className="text-[22px] font-semibold leading-snug tracking-[-0.02em] sm:text-[26px]"
+              className="text-[21px] font-semibold leading-[1.32] tracking-[-0.02em] sm:text-[26px]"
               style={{ color: 'var(--text)' }}
             >
               {video.title}
             </h1>
 
-            <EngagementBar
-              key={`videos:${video.id}`}
-              targetType="videos"
-              targetId={video.id}
-              initialLiked={engagement.liked}
-              initialBookmarked={engagement.bookmarked}
-              initialLikeCount={video.likeCount ?? 0}
-              initialBookmarkCount={video.bookmarkCount ?? 0}
-              isLoggedIn={Boolean(user)}
-              shareTitle={video.title}
-              shareCoverUrl={!isCoverProtected || access.allowed ? coverUrl : null}
-              shareAuthorName={author ? getDisplayName(author) : null}
-              shareSiteName={settings.siteName}
-              shareTwitterHandle={settings.twitterHandle}
-            />
-
             {video.description && (
               <p
-                className="whitespace-pre-line pt-1 text-sm leading-relaxed sm:text-[15px]"
+                className="whitespace-pre-line text-[14px] leading-[1.68]"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 {video.description}
@@ -485,19 +466,19 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
               })
               if (videoTags.length === 0) return null
               return (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1" aria-label="视频标签">
+                <div className="flex flex-wrap items-center gap-1.5" aria-label="视频标签">
                   {videoTags.map((item) => (
                     <Link
                       prefetch={false}
                       key={item.key}
                       href={item.href}
-                      className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] transition-colors ${
+                      className={`inline-flex h-7 items-center gap-1 rounded-full px-3 text-[12px] transition-colors ${
                         item.kind === 'category'
-                          ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)] hover:opacity-85'
-                          : 'bg-[var(--surface-subtle)] text-[var(--text-body)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]'
+                          ? 'border border-[var(--border-strong)] bg-[var(--surface)] font-medium text-[var(--text)] hover:border-[var(--text)]'
+                          : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
                       }`}
                     >
-                      {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-60" />}
+                      {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-55" />}
                       <span>{item.label}</span>
                     </Link>
                   ))}
@@ -506,36 +487,57 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
             })()}
           </header>
 
-          {!isVipUser && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border px-4 py-3.5"
-              style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
-            >
-              <div className="flex items-center gap-2.5 text-[13px]" style={{ color: 'var(--text)' }}>
-                <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
-                  VIP
-                </span>
-                <span>解锁全站高清无广告视频与原图画廊</span>
-              </div>
-              <Link prefetch={false} href="/vip" className="btn-primary h-8 px-3.5 text-[12px]">
-                查看会员方案
-              </Link>
-            </div>
-          )}
-
-          {author && (
-            <AuthorBar
-              key={`author-${author.id}`}
-              authorId={author.id}
-              authorName={getDisplayName(author)}
-              authorBio={author.bio}
-              avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
-              initialFollowersCount={author.followersCount ?? 0}
-              initialFollowing={engagement.following}
-              isSelf={user?.id === author.id}
+          <div className="space-y-3">
+            <EngagementBar
+              key={`videos:${video.id}`}
+              targetType="videos"
+              targetId={video.id}
+              initialLiked={engagement.liked}
+              initialBookmarked={engagement.bookmarked}
+              initialLikeCount={video.likeCount ?? 0}
+              initialBookmarkCount={video.bookmarkCount ?? 0}
               isLoggedIn={Boolean(user)}
+              shareTitle={video.title}
+              shareCoverUrl={!isCoverProtected || access.allowed ? coverUrl : null}
+              shareAuthorName={author ? getDisplayName(author) : null}
+              shareSiteName={settings.siteName}
+              shareTwitterHandle={settings.twitterHandle}
             />
-          )}
+
+            {author && (
+              <AuthorBar
+                key={`author-${author.id}`}
+                authorId={author.id}
+                authorName={getDisplayName(author)}
+                authorBio={author.bio}
+                avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
+                initialFollowersCount={author.followersCount ?? 0}
+                initialFollowing={engagement.following}
+                isSelf={user?.id === author.id}
+                isLoggedIn={Boolean(user)}
+              />
+            )}
+
+            {!isVipUser && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3.5"
+                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
+                    <Crown className="h-3.5 w-3.5 shrink-0" />
+                    <span>VIP 会员权益</span>
+                  </p>
+                  <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    解锁全站高清无广告视频与全套原图画廊
+                  </p>
+                </div>
+                <Link prefetch={false} href="/vip" className="btn-primary h-9 rounded-full px-4 text-[12px]">
+                  开通 VIP
+                </Link>
+              </div>
+            )}
+          </div>
 
           <SeriesMembershipCard seriesList={seriesList} currentType="videos" currentId={video.id} />
 
@@ -544,7 +546,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
           <Suspense
             fallback={
               <div
-                className="h-32 skeleton-block rounded-[8px] border"
+                className="h-32 skeleton-block rounded-[14px] border"
                 style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
               />
             }
@@ -564,9 +566,9 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
             <aside className="space-y-3 lg:col-span-4 lg:border-l lg:pl-8" style={{ borderColor: 'var(--border)' }}>
               <div className="h-5 w-32 skeleton-block rounded" style={{ backgroundColor: 'var(--surface-subtle)' }} />
               <div className="space-y-3">
-                <div className="h-20 skeleton-block rounded-[6px]" style={{ backgroundColor: 'var(--surface-subtle)' }} />
-                <div className="h-20 skeleton-block rounded-[6px]" style={{ backgroundColor: 'var(--surface-subtle)' }} />
-                <div className="h-20 skeleton-block rounded-[6px]" style={{ backgroundColor: 'var(--surface-subtle)' }} />
+                <div className="h-20 skeleton-block rounded-[10px]" style={{ backgroundColor: 'var(--surface-subtle)' }} />
+                <div className="h-20 skeleton-block rounded-[10px]" style={{ backgroundColor: 'var(--surface-subtle)' }} />
+                <div className="h-20 skeleton-block rounded-[10px]" style={{ backgroundColor: 'var(--surface-subtle)' }} />
               </div>
             </aside>
           }

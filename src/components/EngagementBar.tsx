@@ -172,51 +172,65 @@ export function EngagementBar({
   }
 
   return (
-    <div className="relative flex items-center gap-1.5">
+    <div
+      className="relative flex items-center gap-0.5 rounded-[14px] border p-1"
+      style={{
+        backgroundColor: 'var(--surface)',
+        borderColor: 'var(--border)',
+      }}
+    >
       <button
         type="button"
         onClick={toggleLike}
         disabled={busy === 'like'}
         aria-pressed={liked}
-        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors disabled:opacity-60 sm:flex-initial sm:px-3.5 ${
+        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
           liked
-            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-            : 'bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
+            ? 'bg-[var(--surface-subtle)] text-[var(--text)]'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
         }`}
       >
         <Heart
-          className={`h-4 w-4 shrink-0 ${liked ? 'fill-current' : ''} ${popTarget === 'like' ? 'animate-pop' : ''}`}
+          className={`h-4 w-4 shrink-0 transition-colors ${liked ? 'fill-current text-[var(--danger)]' : ''} ${popTarget === 'like' ? 'animate-pop' : ''}`}
         />
         <span>{liked ? '已赞' : '点赞'}</span>
-        {likeCount > 0 && <span className="tabular-nums text-[12px] opacity-75">{likeCount}</span>}
+        {likeCount > 0 && <span className="tabular-nums text-[12px] opacity-70">{likeCount}</span>}
       </button>
+
+      <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />
 
       <button
         type="button"
         onClick={toggleBookmark}
         disabled={busy === 'bookmark'}
         aria-pressed={bookmarked}
-        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors disabled:opacity-60 sm:flex-initial sm:px-3.5 ${
+        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
           bookmarked
-            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-            : 'bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
+            ? 'bg-[var(--surface-subtle)] text-[var(--text)]'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
         }`}
       >
         <Bookmark
-          className={`h-4 w-4 shrink-0 ${bookmarked ? 'fill-current' : ''} ${popTarget === 'bookmark' ? 'animate-pop' : ''}`}
+          className={`h-4 w-4 shrink-0 transition-colors ${bookmarked ? 'fill-current text-[var(--text)]' : ''} ${popTarget === 'bookmark' ? 'animate-pop' : ''}`}
         />
         <span>{bookmarked ? '已藏' : '收藏'}</span>
-        {bookmarkCount > 0 && <span className="tabular-nums text-[12px] opacity-75">{bookmarkCount}</span>}
+        {bookmarkCount > 0 && <span className="tabular-nums text-[12px] opacity-70">{bookmarkCount}</span>}
       </button>
+
+      <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />
 
       <button
         type="button"
         onClick={() => setShareOpen(true)}
-        className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] sm:flex-initial sm:px-3.5"
+        className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
       >
         <Share2 className="h-4 w-4 shrink-0" />
         <span>分享</span>
       </button>
+
+      <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />
+
+      <ReportButton targetType={targetType} targetId={targetId} iconOnlyOnMobile />
 
       {shareOpen && (
         <ShareModal
@@ -232,13 +246,11 @@ export function EngagementBar({
         />
       )}
 
-      <ReportButton targetType={targetType} targetId={targetId} iconOnlyOnMobile />
-
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-[6px] px-4 py-2 text-xs font-medium shadow-md md:bottom-6"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-medium shadow-md md:bottom-6"
           style={{
             backgroundColor: 'var(--accent)',
             color: 'var(--accent-ink)',

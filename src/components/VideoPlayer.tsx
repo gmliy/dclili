@@ -519,7 +519,7 @@ export function VideoPlayer({
   return (
     <div className="space-y-3">
       <div
-        className="relative aspect-video w-full overflow-hidden rounded-[8px] border bg-black"
+        className="relative -mx-2.5 aspect-video w-[calc(100%+1.25rem)] overflow-hidden bg-black sm:mx-0 sm:w-full sm:rounded-[14px] sm:border"
         style={{ borderColor: 'var(--border)' }}
       >
         <video
@@ -673,20 +673,20 @@ export function VideoPlayer({
       </div>
 
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-4 py-2.5"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-3.5 py-2.5"
         style={{
           backgroundColor: 'var(--surface-subtle)',
           borderColor: 'var(--border)',
         }}
       >
         {allSources.length > 1 && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span
               className="inline-flex items-center gap-1.5 text-xs font-medium"
               style={{ color: 'var(--text-muted)' }}
             >
               <Radio className="h-3.5 w-3.5" />
-              播放线路
+              线路
             </span>
             {allSources.map((source, idx) => {
               const active = idx === activeIndex
@@ -695,16 +695,16 @@ export function VideoPlayer({
                   key={`${source.label}-${idx}`}
                   type="button"
                   onClick={() => handleSwitchSource(idx)}
-                  className="min-h-11 rounded-[6px] border px-3 text-xs font-medium transition-colors sm:min-h-8"
+                  className="h-8 rounded-full border px-3 text-xs font-medium transition-colors"
                   style={
                     active
                       ? {
-                          backgroundColor: 'var(--accent)',
-                          borderColor: 'var(--accent)',
-                          color: 'var(--accent-ink)',
+                          backgroundColor: 'var(--surface)',
+                          borderColor: 'var(--text)',
+                          color: 'var(--text)',
                         }
                       : {
-                          backgroundColor: 'var(--surface)',
+                          backgroundColor: 'transparent',
                           borderColor: 'var(--border)',
                           color: 'var(--text-secondary)',
                         }
@@ -733,16 +733,16 @@ export function VideoPlayer({
                   setActiveHlsLevel(-1)
                   if (hlsRef.current) hlsRef.current.currentLevel = -1
                 }}
-                className="min-h-11 rounded-[5px] border px-2.5 text-xs font-medium transition-colors sm:min-h-7 sm:px-2"
+                className="h-7 rounded-full border px-2.5 text-xs font-medium transition-colors"
                 style={
                   activeHlsLevel === -1
                     ? {
-                        backgroundColor: 'var(--accent)',
-                        borderColor: 'var(--accent)',
-                        color: 'var(--accent-ink)',
+                        backgroundColor: 'var(--surface)',
+                        borderColor: 'var(--text)',
+                        color: 'var(--text)',
                       }
                     : {
-                        backgroundColor: 'var(--surface)',
+                        backgroundColor: 'transparent',
                         borderColor: 'var(--border)',
                         color: 'var(--text-secondary)',
                       }
@@ -760,16 +760,16 @@ export function VideoPlayer({
                       setActiveHlsLevel(lvl.index)
                       if (hlsRef.current) hlsRef.current.currentLevel = lvl.index
                     }}
-                    className="tabular-nums min-h-11 rounded-[5px] border px-2.5 text-xs font-medium transition-colors sm:min-h-7 sm:px-2"
+                    className="tabular-nums h-7 rounded-full border px-2.5 text-xs font-medium transition-colors"
                     style={
                       active
                         ? {
-                            backgroundColor: 'var(--accent)',
-                            borderColor: 'var(--accent)',
-                            color: 'var(--accent-ink)',
+                            backgroundColor: 'var(--surface)',
+                            borderColor: 'var(--text)',
+                            color: 'var(--text)',
                           }
                         : {
-                            backgroundColor: 'var(--surface)',
+                            backgroundColor: 'transparent',
                             borderColor: 'var(--border)',
                             color: 'var(--text-secondary)',
                           }
@@ -797,16 +797,16 @@ export function VideoPlayer({
                 key={rate}
                 type="button"
                 onClick={() => handleChangeRate(rate)}
-                className="tabular-nums min-h-11 rounded-[5px] border px-2.5 text-xs font-medium transition-colors sm:min-h-7 sm:px-2"
+                className="tabular-nums h-7 rounded-full border px-2.5 text-xs font-medium transition-colors"
                 style={
                   active
                     ? {
-                        backgroundColor: 'var(--accent)',
-                        borderColor: 'var(--accent)',
-                        color: 'var(--accent-ink)',
+                        backgroundColor: 'var(--surface)',
+                        borderColor: 'var(--text)',
+                        color: 'var(--text)',
                       }
                     : {
-                        backgroundColor: 'var(--surface)',
+                        backgroundColor: 'transparent',
                         borderColor: 'var(--border)',
                         color: 'var(--text-secondary)',
                       }
@@ -823,16 +823,16 @@ export function VideoPlayer({
               type="button"
               aria-pressed={autoplayNext}
               onClick={handleToggleAutoplayNext}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-[5px] border px-3 text-xs font-medium transition-colors sm:min-h-7 sm:px-2.5"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors"
               style={
                 autoplayNext
                   ? {
-                      backgroundColor: 'var(--accent)',
-                      borderColor: 'var(--accent)',
-                      color: 'var(--accent-ink)',
+                      backgroundColor: 'var(--surface)',
+                      borderColor: 'var(--text)',
+                      color: 'var(--text)',
                     }
                   : {
-                      backgroundColor: 'var(--surface)',
+                      backgroundColor: 'transparent',
                       borderColor: 'var(--border)',
                       color: 'var(--text-secondary)',
                     }
@@ -840,7 +840,7 @@ export function VideoPlayer({
               title={autoplayNext ? '已开启播完自动连播下一部' : '已关闭播完自动连播'}
             >
               <SkipForward className="h-3.5 w-3.5" />
-              <span>自动连播：{autoplayNext ? '开' : '关'}</span>
+              <span>连播：{autoplayNext ? '开' : '关'}</span>
             </button>
           )}
         </div>

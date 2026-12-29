@@ -276,6 +276,8 @@ export function CommentSection({
     }
   }
 
+  const displayCount = Math.max(totalCount, visibleCount)
+
   const renderCommentRow = (item: CommentItem, isReply = false) => (
     <div key={item.id} className="flex gap-3">
       {item.author.avatarUrl ? (
@@ -313,7 +315,7 @@ export function CommentSection({
           )}
           {item.author.role === 'admin' && (
             <span
-              className="inline-flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold"
+              className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
             >
               <ShieldCheck className="h-3 w-3" />
@@ -322,7 +324,7 @@ export function CommentSection({
           )}
           {item.author.role !== 'admin' && item.author.isVipActive && (
             <span
-              className="inline-flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold"
+              className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold"
               style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
             >
               <Crown className="h-3 w-3" />
@@ -333,7 +335,7 @@ export function CommentSection({
             {formatCommentTime(item.createdAt)}
           </span>
         </div>
-        <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+        <p className="mt-1.5 whitespace-pre-line text-[14px] leading-relaxed" style={{ color: 'var(--text-body)' }}>
           {item.content}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-4">
@@ -360,7 +362,7 @@ export function CommentSection({
                   type="button"
                   disabled={deletingId === item.id}
                   onClick={() => handleDeleteComment(item.id)}
-                  className="inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
                   style={{ backgroundColor: 'var(--danger)', color: '#ffffff' }}
                 >
                   {deletingId === item.id && <Loader2 className="h-3 w-3 animate-spin" />}
@@ -397,22 +399,24 @@ export function CommentSection({
   return (
     <section
       ref={sectionRef}
-      className="border-t pt-6"
+      className="border-t pt-7"
       style={{ borderColor: 'var(--border)' }}
     >
-      <h2 className="flex items-center gap-2 text-base font-semibold" style={{ color: 'var(--text)' }}>
-        <MessageSquare className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-        <span>评论区</span>
-        <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-          ({Math.max(totalCount, visibleCount)})
+      <div className="flex items-center gap-2.5">
+        <h2 className="section-title">评论</h2>
+        <span
+          className="tabular-nums inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium"
+          style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+        >
+          {displayCount}
         </span>
-      </h2>
+      </div>
 
       {isLoggedIn ? (
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           {replyTarget && (
             <div
-              className="flex items-center justify-between gap-2 rounded-[6px] border px-3.5 py-2 text-xs font-medium"
+              className="flex items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2 text-xs font-medium"
               style={{
                 backgroundColor: 'var(--surface-subtle)',
                 borderColor: 'var(--border)',
@@ -439,6 +443,7 @@ export function CommentSection({
             onChange={(e) => setContent(e.target.value)}
             rows={3}
             maxLength={1000}
+            className="rounded-[12px]"
             placeholder={
               replyTarget ? `回复 @${replyTarget.authorName}...` : '写下你的想法，友善交流...'
             }
@@ -450,7 +455,7 @@ export function CommentSection({
             <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
               {content.length} / 1000
             </span>
-            <Button type="submit" variant="primary" size="md" loading={submitting}>
+            <Button type="submit" variant="primary" size="md" loading={submitting} className="rounded-full px-4">
               {!submitting && <Send className="h-3.5 w-3.5" />}
               <span>{submitting ? '发送中...' : replyTarget ? '发送回复' : '发表评论'}</span>
             </Button>
@@ -458,44 +463,49 @@ export function CommentSection({
         </form>
       ) : (
         <div
-          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[6px] border p-4 text-sm"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3.5"
           style={{
             backgroundColor: 'var(--surface-subtle)',
             borderColor: 'var(--border)',
           }}
         >
-          <span className="text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
-            登录后即可参与评论互动
-          </span>
+          <div className="flex items-center gap-2.5 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+            <MessageSquare className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <span>登录后即可参与评论与互动</span>
+          </div>
           <Link
             prefetch={false}
             href={`/login?redirect=${encodeURIComponent(pathname || '/')}`}
-            className="inline-flex min-h-9 items-center rounded-[6px] px-4 text-xs font-medium"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+            className="btn-outline h-8 rounded-full px-4 text-[12px] font-medium"
           >
-            去登录
+            登录
           </Link>
         </div>
       )}
 
-      <div className="mt-6 space-y-4">
+      <div className="mt-5 space-y-4">
         {topLevel.length === 0 ? (
-          <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-            暂无评论，来做第一个发言的人吧。
-          </p>
+          <div
+            className="flex flex-col items-center justify-center rounded-[14px] border border-dashed px-4 py-7 text-center"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+              暂无评论，来写下第一条观感吧
+            </p>
+          </div>
         ) : (
           topLevel.map((item) => {
             const replies = repliesByParent.get(item.id) || []
             return (
               <div
                 key={item.id}
-                className="space-y-3 border-t pt-4"
+                className="space-y-3 border-t pt-4 first:border-t-0 first:pt-1"
                 style={{ borderColor: 'var(--border)' }}
               >
                 {renderCommentRow(item, false)}
                 {replies.length > 0 && (
                   <div
-                    className="ml-8 space-y-3 rounded-[6px] border p-3.5 sm:ml-12"
+                    className="ml-8 space-y-3 rounded-[12px] border p-3.5 sm:ml-12"
                     style={{
                       backgroundColor: 'var(--surface-subtle)',
                       borderColor: 'var(--border)',
@@ -515,12 +525,7 @@ export function CommentSection({
               type="button"
               onClick={handleLoadMore}
               disabled={loadingMore}
-              className="inline-flex min-h-10 items-center gap-2 rounded-[6px] border px-5 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text)',
-              }}
+              className="btn-outline h-9 rounded-full px-5 text-xs font-medium disabled:opacity-60"
             >
               {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{loadingMore ? '加载中...' : '加载更多评论'}</span>
