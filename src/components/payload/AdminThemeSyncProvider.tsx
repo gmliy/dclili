@@ -39,7 +39,7 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     const stored = getStoredThemePreference()
     applyThemeToDom(stored)
     syncPayloadThemeCookie(stored)
-    setTheme(stored === 'system' ? 'auto' : stored)
+    setTheme((stored === 'system' ? 'auto' : stored) as Parameters<typeof setTheme>[0])
     setPreference(stored)
   }, [setTheme])
 
@@ -55,7 +55,7 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     const onSystemChange = () => {
       if (getStoredThemePreference() === 'system') {
         applyThemeToDom('system')
-        setTheme('auto')
+        setTheme('auto' as Parameters<typeof setTheme>[0])
       }
     }
 
@@ -68,7 +68,7 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     const onThemeEvent = () => {
       const next = getStoredThemePreference()
       applyThemeToDom(next)
-      setTheme(next === 'system' ? 'auto' : next)
+      setTheme((next === 'system' ? 'auto' : next) as Parameters<typeof setTheme>[0])
       setPreference(next)
     }
 
@@ -88,7 +88,7 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     const current = getStoredThemePreference()
     const next = cycleThemePreference(current)
     setThemePreference(next)
-    setTheme(next === 'system' ? 'auto' : next)
+    setTheme((next === 'system' ? 'auto' : next) as Parameters<typeof setTheme>[0])
     setPreference(next)
   }
 

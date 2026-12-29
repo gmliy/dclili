@@ -117,7 +117,7 @@ export function AdminHeaderActions() {
       } else {
         applyThemeToDom(pref)
       }
-      setTheme(pref === 'system' ? 'auto' : pref)
+      setTheme((pref === 'system' ? 'auto' : pref) as Parameters<typeof setTheme>[0])
       setPreference(pref)
     },
     [setTheme],
@@ -149,7 +149,7 @@ export function AdminHeaderActions() {
     const onThemeEvent = () => {
       const next = getStoredThemePreference()
       applyThemeToDom(next)
-      setTheme(next === 'system' ? 'auto' : next)
+      setTheme((next === 'system' ? 'auto' : next) as Parameters<typeof setTheme>[0])
       setPreference(next)
     }
 
