@@ -66,6 +66,11 @@ async function ensureAdminAndGetCookie() {
 
 async function checkSecurityHeaders(token) {
   const cookieHeader = `payload-token=${token}`
+  const authGetHeaders = {
+    Cookie: cookieHeader,
+    'Sec-Fetch-Site': 'same-origin',
+    'Sec-Fetch-Mode': 'cors',
+  }
   const routes = [
     '/admin/login',
     '/admin',
@@ -76,7 +81,7 @@ async function checkSecurityHeaders(token) {
   ]
   for (const route of routes) {
     const res = await fetch(`${BASE_URL}${route}`, {
-      headers: { Cookie: cookieHeader },
+      headers: authGetHeaders,
       redirect: 'manual',
     })
     const cc = (res.headers.get('cache-control') || '').toLowerCase()
@@ -89,7 +94,7 @@ async function checkSecurityHeaders(token) {
 
   // Stage 2 real API behavior checks
   const cfgRes = await fetch(`${BASE_URL}/site-api/admin/site-config`, {
-    headers: { Cookie: cookieHeader },
+    headers: authGetHeaders,
   })
   const cfgJson = await cfgRes.json()
   if (cfgRes.ok && cfgJson.ok && cfgJson.basicConfig && typeof cfgJson.basicConfig.requireEmailVerification === 'boolean') {
