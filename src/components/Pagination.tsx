@@ -48,12 +48,12 @@ export function Pagination({
   const pageItems = buildPageWindow(currentPage, totalPages)
 
   return (
-    <nav className="mt-10 flex items-center justify-center gap-1.5" aria-label="分页导航">
+    <nav className="mt-10 flex items-center justify-center gap-2" aria-label="分页导航">
       {currentPage > 1 ? (
         <Link
           prefetch={false}
           href={buildHref(currentPage - 1)}
-          className="btn-outline h-9 px-3 text-[13px]"
+          className="btn-outline h-9 rounded-full px-3.5 text-[13px]"
         >
           <ChevronLeft className="h-4 w-4" />
           <span>上一页</span>
@@ -61,7 +61,7 @@ export function Pagination({
       ) : (
         <span
           aria-disabled="true"
-          className="inline-flex h-9 cursor-not-allowed items-center gap-1 rounded-[6px] border px-3 text-[13px] opacity-40"
+          className="inline-flex h-9 cursor-not-allowed items-center gap-1 rounded-full border px-3.5 text-[13px] opacity-35"
           style={{
             borderColor: 'var(--border)',
             color: 'var(--text-muted)',
@@ -93,10 +93,10 @@ export function Pagination({
               key={item}
               href={buildHref(item)}
               aria-current={active ? 'page' : undefined}
-              className={`tabular-nums flex h-9 min-w-9 items-center justify-center rounded-[6px] border px-2 text-[13px] font-medium transition-colors ${
+              className={`tabular-nums flex h-9 min-w-9 items-center justify-center rounded-full border px-2.5 text-[13px] font-medium transition-colors ${
                 active
                   ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                  : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+                  : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
               }`}
             >
               {item}
@@ -106,8 +106,11 @@ export function Pagination({
       </div>
 
       <span
-        className="tabular-nums px-3 text-[13px] sm:hidden"
-        style={{ color: 'var(--text-secondary)' }}
+        className="tabular-nums inline-flex h-9 items-center rounded-full px-3.5 text-[12.5px] font-medium sm:hidden"
+        style={{
+          backgroundColor: 'var(--surface-subtle)',
+          color: 'var(--text-secondary)',
+        }}
       >
         {currentPage} / {totalPages}
       </span>
@@ -116,7 +119,7 @@ export function Pagination({
         <Link
           prefetch={false}
           href={buildHref(currentPage + 1)}
-          className="btn-outline h-9 px-3 text-[13px]"
+          className="btn-outline h-9 rounded-full px-3.5 text-[13px]"
         >
           <span>下一页</span>
           <ChevronRight className="h-4 w-4" />
@@ -124,7 +127,7 @@ export function Pagination({
       ) : (
         <span
           aria-disabled="true"
-          className="inline-flex h-9 cursor-not-allowed items-center gap-1 rounded-[6px] border px-3 text-[13px] opacity-40"
+          className="inline-flex h-9 cursor-not-allowed items-center gap-1 rounded-full border px-3.5 text-[13px] opacity-35"
           style={{
             borderColor: 'var(--border)',
             color: 'var(--text-muted)',

@@ -1,4 +1,4 @@
-import { ArrowLeft, Hash } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Hash } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -149,8 +149,8 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
 
   const tabs: Array<{ key: ChannelTab; label: string; count: number }> = [
     { key: 'all', label: '全部', count: totalCount },
+    { key: 'galleries', label: '写真与图集', count: galleriesRes.totalDocs },
     { key: 'videos', label: '视频', count: videosRes.totalDocs },
-    { key: 'galleries', label: '写真', count: galleriesRes.totalDocs },
     { key: 'articles', label: '文章', count: articlesRes.totalDocs },
   ]
 
@@ -189,7 +189,7 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
   })
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7 sm:space-y-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
@@ -203,37 +203,48 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
         <Link
           prefetch={false}
           href="/tags"
-          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text)]"
+          className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+          style={{ color: 'var(--text-secondary)' }}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>返回全部标签</span>
+          <span>全部标签</span>
         </Link>
 
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1.5">
+        <div className="flex items-start gap-3">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border"
+            style={{
+              backgroundColor: 'var(--surface-subtle)',
+              borderColor: 'var(--border)',
+              color: 'var(--text)',
+            }}
+          >
+            <Hash className="h-4.5 w-4.5" />
+          </span>
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="page-title"># {tag.name}</h1>
+              <h1 className="page-title">{tag.name}</h1>
               <span
-                className="shrink-0 tabular-nums rounded-[6px] px-2.5 py-1 text-xs font-medium"
+                className="tabular-nums inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11.5px] font-medium"
                 style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
               >
-                共 {totalCount} 条内容
+                共 {totalCount} 项
               </span>
             </div>
             {tag.description ? (
-              <p className="max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <p className="max-w-2xl text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 {tag.description}
               </p>
             ) : null}
           </div>
         </div>
 
-        {/* 内容类型切换与排序控制栏 */}
+        {/* 统一胶囊频道切换与分段排序栏 */}
         <div
-          className="flex flex-col justify-between gap-3 border-b pb-1 sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-2.5 border-y py-3 sm:flex-row sm:items-center"
           style={{ borderColor: 'var(--border)' }}
         >
-          <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
             {tabs.map((tab) => {
               const active = activeTab === tab.key
               return (
@@ -241,25 +252,28 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
                   prefetch={false}
                   key={tab.key}
                   href={buildHref(tab.key, activeSort)}
-                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm transition-colors hover:text-[var(--text)] ${
-                    active ? 'font-semibold text-[var(--text)]' : 'font-normal text-[var(--text-secondary)]'
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] transition-colors ${
+                    active
+                      ? 'font-medium'
+                      : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
                   }`}
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                      : undefined
+                  }
                 >
                   <span>{tab.label}</span>
-                  <span className="tabular-nums text-xs opacity-70">{tab.count}</span>
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[1.5px]"
-                      style={{ backgroundColor: 'var(--text)' }}
-                    />
-                  )}
+                  <span className="tabular-nums text-[11px] opacity-75">{tab.count}</span>
                 </Link>
               )
             })}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 pb-2 sm:pb-1">
+          <div
+            className="inline-flex w-fit shrink-0 items-center rounded-full border p-[2px]"
+            style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+          >
             {(
               [
                 ['latest', '最新'],
@@ -272,11 +286,13 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
                   prefetch={false}
                   key={key}
                   href={buildHref(activeTab, key)}
-                  className="inline-flex min-h-8 items-center rounded-[6px] px-2.5 text-xs transition-colors"
+                  className={`inline-flex h-7 items-center rounded-full px-3 text-[12px] font-medium transition-all ${
+                    active ? 'shadow-xs' : 'hover:text-[var(--text)]'
+                  }`}
                   style={
                     active
-                      ? { backgroundColor: 'var(--surface-muted)', color: 'var(--text)', fontWeight: 600 }
-                      : { color: 'var(--text-secondary)' }
+                      ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                      : { color: 'var(--text-muted)' }
                   }
                 >
                   {label}
@@ -290,84 +306,127 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
       {isEmpty ? (
         <EmptyState title="该标签下暂无内容" description="可以切换上方频道或返回全部标签浏览其他内容" />
       ) : (
-        <div className="space-y-12">
-          {(activeTab === 'all' || activeTab === 'videos') && videos.length > 0 && (
-            <section className="space-y-5">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                  视频作品 <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>({videosRes.totalDocs})</span>
-                </h2>
-                {videosRes.totalDocs > videos.length && (
-                  <Link
-                    prefetch={false}
-                    href={`/videos?tag=${encodeURIComponent(tag.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
-                    className="text-xs font-medium hover:underline"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    查看全部视频 →
-                  </Link>
-                )}
-              </div>
-              <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
-                {videos.map((v, idx) => (
-                  <VideoCard key={v.id} video={v} priority={idx === 0} eager={idx > 0 && idx < 4} />
-                ))}
-              </div>
-            </section>
-          )}
-
+        <div className="space-y-10">
           {(activeTab === 'all' || activeTab === 'galleries') && galleries.length > 0 && (
-            <section
-              className={`${activeTab === 'all' && videos.length > 0 ? 'cv-auto ' : ''}space-y-5 border-t pt-10 first:border-t-0 first:pt-0`}
-              style={{ borderColor: 'var(--border)' }}
-            >
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                  写真图集 <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>({galleriesRes.totalDocs})</span>
-                </h2>
+            <section className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="section-title">写真与图集</h2>
+                  <span
+                    className="tabular-nums inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium"
+                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                  >
+                    {galleriesRes.totalDocs}
+                  </span>
+                </div>
                 {galleriesRes.totalDocs > galleries.length && (
                   <Link
                     prefetch={false}
                     href={`/galleries?tag=${encodeURIComponent(tag.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
-                    className="text-xs font-medium hover:underline"
+                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    查看全部图集 →
+                    <span>全部图集</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 )}
               </div>
-              <MasonryGallery galleries={galleries} keyPrefix="tag-g" priorityCount={videos.length === 0 ? 4 : 0} />
+              <MasonryGallery galleries={galleries} keyPrefix="tag-g" priorityCount={6} />
+            </section>
+          )}
+
+          {(activeTab === 'all' || activeTab === 'videos') && videos.length > 0 && (
+            <section
+              className="space-y-4 border-t pt-8 first:border-t-0 first:pt-0"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="section-title">视频作品</h2>
+                  <span
+                    className="tabular-nums inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium"
+                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                  >
+                    {videosRes.totalDocs}
+                  </span>
+                </div>
+                {videosRes.totalDocs > videos.length && (
+                  <Link
+                    prefetch={false}
+                    href={`/videos?tag=${encodeURIComponent(tag.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
+                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <span>全部视频</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+              </div>
+
+              {activeTab === 'all' ? (
+                <>
+                  <div
+                    className="divide-y rounded-[14px] border px-3.5 py-2 sm:hidden"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                  >
+                    {videos.slice(0, 6).map((v) => (
+                      <VideoCard key={v.id} video={v} variant="compact" />
+                    ))}
+                  </div>
+                  <div className="hidden gap-x-5 gap-y-7 sm:grid sm:grid-cols-2 lg:grid-cols-4">
+                    {videos.map((v, idx) => (
+                      <VideoCard key={v.id} video={v} priority={idx === 0} eager={idx > 0 && idx < 4} />
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+                  {videos.map((v, idx) => (
+                    <VideoCard key={v.id} video={v} priority={idx === 0} eager={idx > 0 && idx < 4} />
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
           {(activeTab === 'all' || activeTab === 'articles') && articles.length > 0 && (
             <section
-              className={`${activeTab === 'all' && (videos.length > 0 || galleries.length > 0) ? 'cv-auto ' : ''}space-y-5 border-t pt-10 first:border-t-0 first:pt-0`}
+              className="space-y-4 border-t pt-8 first:border-t-0 first:pt-0"
               style={{ borderColor: 'var(--border)' }}
             >
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                  专栏文章 <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>({articlesRes.totalDocs})</span>
-                </h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="section-title">专栏文章</h2>
+                  <span
+                    className="tabular-nums inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium"
+                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                  >
+                    {articlesRes.totalDocs}
+                  </span>
+                </div>
                 {articlesRes.totalDocs > articles.length && (
                   <Link
                     prefetch={false}
                     href={`/articles?tag=${encodeURIComponent(tag.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
-                    className="text-xs font-medium hover:underline"
+                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    查看全部文章 →
+                    <span>全部文章</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 )}
               </div>
-              <div className="max-w-4xl">
+              <div
+                className="max-w-4xl rounded-[14px] border px-4 py-3.5 sm:px-5"
+                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+              >
                 {articles.map((a, idx) => (
                   <ArticleCard
                     key={a.id}
                     article={a}
                     layout="row"
                     priority={videos.length === 0 && galleries.length === 0 && idx === 0}
-                    eager={videos.length === 0 && galleries.length === 0 && idx > 0 && idx < 3}
+                    eager={idx < 4}
                   />
                 ))}
               </div>
@@ -378,12 +437,10 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
 
       {/* 相关标签推荐 */}
       {relatedTags.length > 0 && (
-        <section className="cv-auto space-y-4 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
+        <section className="space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-baseline justify-between">
-            <h2 className="text-base font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              相关标签推荐
-            </h2>
-            <Link prefetch={false} href="/tags" className="text-xs font-medium hover:underline" style={{ color: 'var(--text-secondary)' }}>
+            <h2 className="section-title">相关标签</h2>
+            <Link prefetch={false} href="/tags" className="text-[12.5px] font-medium transition-colors hover:text-[var(--text)]" style={{ color: 'var(--text-secondary)' }}>
               查看全部 →
             </Link>
           </div>
@@ -393,11 +450,16 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
                 prefetch={false}
                 key={item.id}
                 href={`/tags/${encodeURIComponent(item.slug)}`}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[12.5px] font-medium text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)]"
               >
-                <Hash className="h-3 w-3 opacity-55" />
+                <Hash className="h-3.5 w-3.5 opacity-50" />
                 <span>{item.name}</span>
-                <span className="tabular-nums opacity-60">{item.total}</span>
+                <span
+                  className="tabular-nums rounded-full px-1.5 py-0.5 text-[10.5px]"
+                  style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-muted)' }}
+                >
+                  {item.total}
+                </span>
               </Link>
             ))}
           </div>

@@ -1,3 +1,4 @@
+import { Hash, Images, Sparkles, Users } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { Where } from 'payload'
@@ -5,7 +6,6 @@ import { EmptyState } from '@/components/EmptyState'
 import { FilterBar, resolveAccessFilter, resolveSort } from '@/components/FilterBar'
 import { MasonryGallery } from '@/components/MasonryGallery'
 import { Pagination } from '@/components/Pagination'
-import { PageHeader } from '@/components/ui/PageHeader'
 import {
   fetchGalleriesForList,
   getCachedCategories,
@@ -146,31 +146,64 @@ export default async function GalleriesPage({ searchParams }: GalleriesPageProps
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
       />
-      <PageHeader
-        title="图集"
-        description="专业摄影作品集与高分辨率图集画廊，支持全屏无损灯箱浏览"
-        border={false}
-        className="mb-5"
-        meta={
-          <div className="flex flex-wrap items-center gap-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-            <Link prefetch={false} href="/photosets" className="transition-colors hover:text-[var(--text)] hover:underline">
-              人像写真
-            </Link>
-            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
-            <Link prefetch={false} href="/galleries/models" className="transition-colors hover:text-[var(--text)] hover:underline">
-              图片模特
-            </Link>
-            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
-            <Link prefetch={false} href="/tags?channel=galleries" className="transition-colors hover:text-[var(--text)] hover:underline">
-              标签统计
-            </Link>
-            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
-            <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              共 {galleriesRes.totalDocs} 套
+      {/* 极简画廊频道头 */}
+      <header className="mb-5 flex flex-col justify-between gap-3.5 border-b pb-4 sm:flex-row sm:items-end" style={{ borderColor: 'var(--border)' }}>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            <h1 className="page-title">精选图集</h1>
+            <span
+              className="tabular-nums inline-flex h-6 items-center rounded-full px-2.5 text-[11.5px] font-medium"
+              style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+            >
+              {galleriesRes.totalDocs} 套
             </span>
           </div>
-        }
-      />
+          <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+            全站高分辨率摄影图集与人像画册，支持全屏无损灯箱浏览
+          </p>
+        </div>
+
+        <nav className="no-scrollbar flex items-center gap-1.5 overflow-x-auto" aria-label="图片频道切换">
+          <Link
+            prefetch={false}
+            href="/photosets"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>人像写真</span>
+          </Link>
+          <Link
+            prefetch={false}
+            href="/galleries"
+            aria-current="page"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--text)',
+              color: 'var(--text)',
+            }}
+          >
+            <Images className="h-3.5 w-3.5" />
+            <span>全部图集</span>
+          </Link>
+          <Link
+            prefetch={false}
+            href="/galleries/models"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>模特专栏</span>
+          </Link>
+          <Link
+            prefetch={false}
+            href="/tags?channel=galleries"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+          >
+            <Hash className="h-3.5 w-3.5" />
+            <span>标签</span>
+          </Link>
+        </nav>
+      </header>
 
       <FilterBar
         basePath="/galleries"

@@ -36,12 +36,10 @@ export function GalleryLightbox({
   const [currentIndex, setCurrentIndex] = useState(0)
   const [restoredFromIndex, setRestoredFromIndex] = useState<number | null>(null)
   const [darkCanvas, setDarkCanvas] = useState(false)
-  const [hdStream, setHdStream] = useState(false)
 
   useEffect(() => {
     try {
       if (localStorage.getItem('dclili:gallery:dark') === '1') setDarkCanvas(true)
-      if (localStorage.getItem('dclili:gallery:hd') === '1') setHdStream(true)
     } catch {
       // 忽略存储限制
     }
@@ -52,18 +50,6 @@ export function GalleryLightbox({
       const next = !prev
       try {
         localStorage.setItem('dclili:gallery:dark', next ? '1' : '0')
-      } catch {
-        // 忽略存储限制
-      }
-      return next
-    })
-  }
-
-  const toggleHdStream = () => {
-    setHdStream((prev) => {
-      const next = !prev
-      try {
-        localStorage.setItem('dclili:gallery:hd', next ? '1' : '0')
       } catch {
         // 忽略存储限制
       }
@@ -154,7 +140,7 @@ export function GalleryLightbox({
     if (fullscreenOpen && fsImgRef.current?.complete && fsImgRef.current.naturalWidth > 0) {
       setFsLoading(false)
     }
-  }, [safeIndex, fullscreenOpen, activeItem?.id, hdStream, zoomed])
+  }, [safeIndex, fullscreenOpen, activeItem?.id, zoomed])
 
   const closeFullscreen = useCallback(() => {
     setFullscreenOpen(false)
@@ -167,7 +153,6 @@ export function GalleryLightbox({
       const next = !prev
       if (
         next &&
-        !hdStream &&
         activeItem?.originalUrl &&
         activeItem.originalUrl !== activeItem.largeUrl
       ) {
@@ -175,7 +160,7 @@ export function GalleryLightbox({
       }
       return next
     })
-  }, [hdStream, activeItem?.originalUrl, activeItem?.largeUrl])
+  }, [activeItem?.originalUrl, activeItem?.largeUrl])
 
   const selectIndex = useCallback(
     (nextIdx: number, inFullscreen = false) => {
@@ -275,7 +260,6 @@ export function GalleryLightbox({
     const shouldPreloadPrev = safeIndex > 0 || fullscreenOpen
     const prevItem = shouldPreloadPrev ? items[(safeIndex - 1 + items.length) % items.length] : null
     const preferThumb =
-      !hdStream &&
       typeof window !== 'undefined' &&
       window.innerWidth * (window.devicePixelRatio || 1) <= 720
     const pickPreloadUrl = (item: LightboxImageItem | null | undefined) =>
@@ -297,7 +281,7 @@ export function GalleryLightbox({
       })
     }, delayMs)
     return () => window.clearTimeout(timer)
-  }, [items, safeIndex, viewMode, fullscreenOpen, hdStream])
+  }, [items, safeIndex, viewMode, fullscreenOpen])
 
   if (items.length === 0) return null
 
@@ -374,31 +358,6 @@ export function GalleryLightbox({
               长图
             </button>
           </div>
-
-          {/* 高清原图开关：清晰文字标识替代难以辨认的纯黑圆点 */}
-          <button
-            type="button"
-            aria-pressed={hdStream}
-            onClick={toggleHdStream}
-            aria-label={hdStream ? '切换流畅预览画质' : '开启高清原图模式'}
-            title={hdStream ? '当前：原图画质' : '切换原图画质'}
-            className="inline-flex h-8 items-center justify-center rounded-full border px-2.5 text-[11px] font-semibold tracking-wider transition-colors"
-            style={
-              hdStream
-                ? {
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--text)',
-                    color: 'var(--text)',
-                  }
-                : {
-                    backgroundColor: 'transparent',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
-                  }
-            }
-          >
-            HD
-          </button>
 
           {/* 暗室画布开关 */}
           <button
@@ -540,9 +499,9 @@ export function GalleryLightbox({
                 <img
                   ref={stageImgRef}
                   key={activeItem.id}
-                  src={hdStream && activeItem.originalUrl ? activeItem.originalUrl : activeItem.largeUrl}
+                  src={activeItem.largeUrl}
                   srcSet={
-                    !hdStream && activeItem.thumbUrl && activeItem.thumbUrl !== activeItem.largeUrl
+                    activeItem.thumbUrl && activeItem.thumbUrl !== activeItem.largeUrl
                       ? `${activeItem.thumbUrl} 720w, ${activeItem.largeUrl} 1440w`
                       : undefined
                   }
@@ -669,7 +628,13 @@ export function GalleryLightbox({
                         aria-label={`查看大图 ${idx + 1} / ${items.length}`}
                       >
                         <img
-                          src={hdStream ? item.largeUrl : item.thumbUrl}
+                          src={item.largeUrl || item.thumbUrl}
+                          srcSet={
+                            item.thumbUrl && item.largeUrl && item.thumbUrl !== item.largeUrl
+                              ? `${item.thumbUrl} 720w, ${item.largeUrl} 1440w`
+                              : undefined
+                          }
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                           alt={item.alt}
                           width={item.width ?? undefined}
                           height={item.height ?? undefined}
@@ -820,17 +785,6 @@ export function GalleryLightbox({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                aria-pressed={hdStream}
-                onClick={toggleHdStream}
-                aria-label={hdStream ? '切换流畅画质' : '开启原图画质'}
-                className={`flex h-10 items-center justify-center rounded-full px-3 text-[11px] font-semibold tracking-wider transition-colors ${
-                  hdStream ? 'bg-white text-[#0a0a0a]' : 'bg-white/10 text-white/85 hover:bg-white/20'
-                }`}
-              >
-                HD
-              </button>
-              <button
-                type="button"
                 aria-pressed={zoomed}
                 onClick={toggleFullscreenZoom}
                 aria-label={zoomed ? '还原尺寸' : '放大查看细节'}
@@ -877,7 +831,7 @@ export function GalleryLightbox({
             <img
               ref={fsImgRef}
               key={`fs-${activeItem.id}`}
-              src={(hdStream || zoomed) && activeItem.originalUrl ? activeItem.originalUrl : activeItem.largeUrl}
+              src={zoomed && activeItem.originalUrl ? activeItem.originalUrl : activeItem.largeUrl}
               alt={activeItem.alt}
               width={activeItem.width ?? undefined}
               height={activeItem.height ?? undefined}
