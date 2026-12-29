@@ -27,15 +27,14 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
-      className={`space-y-3 ${border ? 'border-b pb-5' : ''} ${className}`}
-      style={border ? { borderColor: 'var(--border)' } : undefined}
+      className={`${border ? 'card-surface px-5 py-5 sm:px-6 sm:py-6' : ''} space-y-3 ${className}`}
     >
       {backHref && (
         <div>
           <Link
             prefetch={false}
             href={backHref}
-            className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+            className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 -ml-2 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -59,7 +58,18 @@ export function PageHeader({
 
         {(actions || meta) && (
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-            {meta}
+            {meta && (
+              <div
+                className="inline-flex h-8 items-center rounded-[6px] border px-2.5 text-[12px] font-medium"
+                style={{
+                  borderColor: 'var(--border)',
+                  backgroundColor: 'var(--surface-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {meta}
+              </div>
+            )}
             {actions}
           </div>
         )}

@@ -104,27 +104,48 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   if (!keyword) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6 py-4">
-        <div className="space-y-1.5">
-          <h1 className="page-title">全站搜索</h1>
-          <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
-            支持按标题、简介与标签检索视频、高清写真、图集与文章。
-          </p>
-        </div>
+      <div className="mx-auto max-w-3xl py-6 sm:py-10">
+        <div className="card-surface space-y-6 p-6 sm:p-8" style={{ boxShadow: 'var(--shadow-sm)' }}>
+          <div className="space-y-1.5">
+            <h1 className="page-title">全站搜索</h1>
+            <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
+              支持按标题、简介与标签检索视频、高清写真、图集与专栏文章。
+            </p>
+          </div>
 
-        <InlineSearchForm keyword="" activeType={activeType} activeSort={activeSort} />
+          <InlineSearchForm keyword="" activeType={activeType} activeSort={activeSort} />
 
-        <div className="space-y-3">
-          <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>热门探索</p>
-          <div className="flex flex-wrap gap-2">
-            {hotKeywords.map((term) => (
+          <div className="space-y-3 border-t pt-5" style={{ borderColor: 'var(--border)' }}>
+            <p className="text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>热门探索</p>
+            <div className="flex flex-wrap gap-2">
+              {hotKeywords.map((term) => (
+                <Link
+                  prefetch={false}
+                  key={term}
+                  href={`/search?q=${encodeURIComponent(term)}`}
+                  className="inline-flex h-8 items-center rounded-[7px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+                >
+                  {term}
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 border-t pt-5 sm:grid-cols-4" style={{ borderColor: 'var(--border)' }}>
+            {[
+              { href: '/videos', label: '视频频道' },
+              { href: '/photosets', label: '高清写真' },
+              { href: '/galleries', label: '精选图集' },
+              { href: '/articles', label: '专栏文章' },
+            ].map((ch) => (
               <Link
-      prefetch={false}
-                key={term}
-                href={`/search?q=${encodeURIComponent(term)}`}
-                className="rounded-[6px] border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                key={ch.href}
+                prefetch={false}
+                href={ch.href}
+                className="flex h-10 items-center justify-between rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[13px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]"
               >
-                {term}
+                <span>{ch.label}</span>
+                <ArrowRight className="h-3.5 w-3.5 opacity-55" />
               </Link>
             ))}
           </div>
@@ -288,71 +309,81 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       <h1 className="sr-only">
         搜索“{keyword}”（共 {totalAll} 条结果）
       </h1>
-      <InlineSearchForm
-        keyword={keyword}
-        activeType={activeType}
-        activeSort={activeSort}
-        totalAll={totalAll}
-      />
+      <div className="card-surface space-y-4 p-4 sm:p-5">
+        <InlineSearchForm
+          keyword={keyword}
+          activeType={activeType}
+          activeSort={activeSort}
+          totalAll={totalAll}
+        />
 
-      {totalAll > 0 && (
-        <div
-          className="flex flex-col justify-between gap-3 border-b pb-1 sm:flex-row sm:items-center"
-          style={{ borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
-            {tabs.map((tab) => {
-              const active = activeType === tab.key
-              return (
-                <Link
-      prefetch={false}
-                  key={tab.key}
-                  href={buildHref(tab.key)}
-                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm transition-colors hover:text-[var(--text)] ${
-                    active ? 'font-semibold text-[var(--text)]' : 'font-normal text-[var(--text-secondary)]'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span className="tabular-nums text-xs opacity-70">{tab.count}</span>
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[1.5px]"
-                      style={{ backgroundColor: 'var(--text)' }}
-                    />
-                  )}
-                </Link>
-              )
-            })}
-          </div>
+        {totalAll > 0 && (
+          <div
+            className="flex flex-col justify-between gap-3 border-t pt-3.5 sm:flex-row sm:items-center"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              {tabs.map((tab) => {
+                const active = activeType === tab.key
+                return (
+                  <Link
+                    prefetch={false}
+                    key={tab.key}
+                    href={buildHref(tab.key)}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-3 text-[13px] transition-all ${
+                      active
+                        ? 'font-medium shadow-[var(--shadow-xs)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+                    }`}
+                    style={
+                      active
+                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                        : undefined
+                    }
+                  >
+                    <span>{tab.label}</span>
+                    <span className="tabular-nums text-[11px] opacity-75">{tab.count}</span>
+                  </Link>
+                )
+              })}
+            </div>
 
-          <div className="flex shrink-0 items-center gap-1 pb-2 sm:pb-1">
-            {(
-              [
-                ['latest', '最新'],
-                ['views', '热门'],
-              ] as const
-            ).map(([key, label]) => {
-              const active = activeSort === key
-              return (
-                <Link
-      prefetch={false}
-                  key={key}
-                  href={buildHref(activeType, key)}
-                  className="inline-flex min-h-8 items-center rounded-[6px] px-2.5 text-xs transition-colors"
-                  style={
-                    active
-                      ? { backgroundColor: 'var(--surface-muted)', color: 'var(--text)', fontWeight: 600 }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                >
-                  {label}
-                </Link>
-              )
-            })}
+            <div
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-[8px] border p-0.5"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+              }}
+            >
+              {(
+                [
+                  ['latest', '最新'],
+                  ['views', '热门'],
+                ] as const
+              ).map(([key, label]) => {
+                const active = activeSort === key
+                return (
+                  <Link
+                    prefetch={false}
+                    key={key}
+                    href={buildHref(activeType, key)}
+                    className={`inline-flex h-7 items-center rounded-[6px] px-2.5 text-[12px] transition-all ${
+                      active ? 'font-semibold shadow-[var(--shadow-xs)]' : 'font-normal hover:text-[var(--text)]'
+                    }`}
+                    style={
+                      active
+                        ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    {label}
+                  </Link>
+                )
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {!hasVisibleResults ? (
         <div className="space-y-6">

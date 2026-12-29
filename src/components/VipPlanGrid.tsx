@@ -117,12 +117,12 @@ export function VipPlanGrid({
           return (
             <div
               key={plan.id}
-              className="flex flex-col rounded-[8px] border p-6 transition-colors sm:p-7"
+              className="flex flex-col rounded-[12px] border p-6 transition-all duration-200 sm:p-7"
               style={{
-                backgroundColor: highlighted ? 'var(--surface-subtle)' : 'var(--surface)',
+                backgroundColor: 'var(--surface)',
                 borderColor: highlighted ? 'var(--text)' : 'var(--border)',
                 borderWidth: highlighted ? '1.5px' : '1px',
-                boxShadow: highlighted ? 'var(--shadow-sm)' : 'none',
+                boxShadow: highlighted ? 'var(--shadow-md)' : 'var(--shadow-xs)',
               }}
             >
               <div className="flex items-start justify-between gap-2">

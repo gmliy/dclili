@@ -301,12 +301,12 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
       {access.allowed && <ViewTracker targetType="articles" targetId={article.id} />}
 
       {/* 顶部返回导航 */}
-      <div className="mx-auto mb-6 max-w-[1120px]">
+      <div className="mx-auto mb-5 max-w-[1120px]">
         <Link
           prefetch={false}
           href="/articles"
-          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium transition-opacity hover:opacity-70"
-          style={{ color: 'var(--text-muted)' }}
+          className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-medium shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+          style={{ color: 'var(--text-secondary)' }}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>返回文章频道</span>
@@ -443,13 +443,13 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         </figure>
       )}
 
-      {/* 双栏阅读区：黄金正文列 + 右侧悬浮目录 */}
-      <div className="mx-auto mt-8 grid max-w-[1120px] grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_220px] xl:grid-cols-[120px_minmax(0,720px)_220px]">
+      {/* 双栏阅读区：独立杂志纸张阅读卡片 + 右侧悬浮目录 */}
+      <div className="mx-auto mt-8 grid max-w-[1120px] grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_220px] xl:grid-cols-[80px_minmax(0,780px)_220px]">
         {/* 左侧均衡留白（XL 居中视觉重心） */}
         <div className="hidden xl:block" aria-hidden="true" />
 
-        {/* 正文主栏 */}
-        <article className="mx-auto w-full max-w-[720px] space-y-8">
+        {/* 正文主栏：精致纸张阅读卡 */}
+        <article className="card-surface mx-auto w-full max-w-[780px] space-y-8 px-5 py-6 sm:px-9 sm:py-9">
           {access.allowed ? (
             <div id="article-prose">
               <RichTextRenderer data={article.content} directPresign />

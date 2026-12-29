@@ -90,13 +90,7 @@ export function AuthorBar({
   }
 
   return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border p-4"
-      style={{
-        backgroundColor: 'var(--surface-subtle)',
-        borderColor: 'var(--border)',
-      }}
-    >
+    <div className="card-surface flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
       <Link prefetch={false} href={`/r/${authorId}`} className="flex min-w-0 items-center gap-3">
         {avatarUrl ? (
           <img

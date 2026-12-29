@@ -231,7 +231,7 @@ export default async function ExplorePage() {
       prefetch={false}
                     key={topic.id}
                     href={`/categories/${encodeURIComponent(topic.slug)}`}
-                    className="group flex overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--surface)] transition-colors hover:border-[var(--border-strong)]"
+                    className="card-interactive group flex overflow-hidden"
                   >
                     <div
                       className="relative w-28 shrink-0 overflow-hidden sm:w-32"
@@ -333,11 +333,10 @@ export default async function ExplorePage() {
           {/* 5. 热门标签 + 最新发布专栏 */}
           {(hotTags.length > 0 || latestArticles.length > 0) && (
             <section
-              className={`${hotVideos.length > 0 || hotGalleries.length > 0 ? 'cv-auto ' : ''}grid grid-cols-1 gap-10 border-t pt-10 sm:pt-12 lg:grid-cols-12`}
-              style={{ borderColor: 'var(--border)' }}
+              className={`${hotVideos.length > 0 || hotGalleries.length > 0 ? 'cv-auto ' : ''}grid grid-cols-1 gap-6 lg:grid-cols-12`}
             >
               {latestArticles.length > 0 && (
-                <div className={hotTags.length > 0 ? 'space-y-5 lg:col-span-7' : 'space-y-5 lg:col-span-12'}>
+                <div className={`card-surface p-5 sm:p-6 space-y-5 ${hotTags.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
                   <SectionHeader
                     title="最新专栏文章"
                     subtitle="LATEST EDITORIAL"
@@ -360,12 +359,9 @@ export default async function ExplorePage() {
 
               {hotTags.length > 0 && (
                 <div
-                  className={
-                    latestArticles.length > 0
-                      ? 'space-y-5 lg:col-span-5 lg:border-l lg:pl-8'
-                      : 'space-y-5 lg:col-span-12'
-                  }
-                  style={{ borderColor: 'var(--border)' }}
+                  className={`card-surface p-5 sm:p-6 space-y-5 ${
+                    latestArticles.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'
+                  }`}
                 >
                   <SectionHeader
                     title="热门标签"

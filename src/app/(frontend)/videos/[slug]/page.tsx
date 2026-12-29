@@ -312,8 +312,8 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
         <Link
           prefetch={false}
           href="/videos"
-          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium transition-opacity hover:opacity-75"
-          style={{ color: 'var(--text-muted)' }}
+          className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-medium shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+          style={{ color: 'var(--text-secondary)' }}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>返回视频频道</span>
@@ -414,10 +414,10 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
       </section>
 
       {/* 下方 68% / 32% 非对称信息与相关推荐分栏 */}
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-7">
         {/* 左侧主信息、操作栏、VIP 权益条与评论（8列） */}
-        <div className="space-y-7 lg:col-span-8">
-          <header className="space-y-4 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
+        <div className="space-y-6 lg:col-span-8">
+          <header className="card-surface space-y-4 p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
               <AccessBadge doc={video} />
               {video.quality && (
@@ -508,24 +508,17 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
 
           {/* 非 VIP 用户的克制权益横条 */}
           {!isVipUser && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] px-4 py-3.5"
-              style={{ backgroundColor: 'var(--surface-subtle)' }}
-            >
-              <div className="flex items-center gap-2.5 text-xs sm:text-sm" style={{ color: 'var(--text)' }}>
-                <span
-                  className="inline-flex h-5 items-center rounded-[4px] px-2 text-[11px] font-semibold tracking-wider"
-                  style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
-                >
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-[#141416] px-5 py-4 text-white shadow-[var(--shadow-sm)]">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+                <span className="inline-flex h-5 items-center rounded-[4px] bg-white px-2 text-[11px] font-semibold tracking-wider text-[#141416]">
                   VIP
                 </span>
-                <span>尊享 4K 原画播放、全站独家特写与高清写真解锁</span>
+                <span className="text-white/90">尊享 4K 原画播放、全站独家特写与高清写真解锁</span>
               </div>
               <Link
                 prefetch={false}
                 href="/vip"
-                className="inline-flex min-h-9 items-center rounded-[6px] px-4 text-xs font-medium transition-opacity hover:opacity-90"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                className="inline-flex h-9 items-center rounded-[7px] bg-white px-4 text-xs font-semibold text-[#141416] transition-opacity hover:opacity-90"
               >
                 立即开通 VIP
               </Link>
@@ -625,7 +618,7 @@ async function StreamedRelatedVideos({
   const relatedVideos = await fetchRelatedVideos(videoId, categoryIds)
   if (relatedVideos.length === 0) return null
   return (
-    <aside className="cv-auto space-y-4 lg:col-span-4 lg:border-l lg:pl-8" style={{ borderColor: 'var(--border)' }}>
+    <aside className="cv-auto card-surface space-y-4 p-5 lg:col-span-4">
       <div className="flex items-baseline justify-between">
         <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
           相关推荐
@@ -634,7 +627,7 @@ async function StreamedRelatedVideos({
           查看全部
         </Link>
       </div>
-      <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+      <div className="divide-y divide-[var(--border-subtle)]">
         {relatedVideos.map((item) => (
           <VideoCard key={item.id} video={item} variant="compact" />
         ))}

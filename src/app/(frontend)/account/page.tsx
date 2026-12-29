@@ -446,8 +446,8 @@ export default async function AccountPage({
         </div>
       )}
 
-      {/* 编辑风会员工作台顶栏 */}
-      <header className="space-y-6 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
+      {/* 编辑风会员工作台顶栏卡片 */}
+      <header className="card-surface space-y-6 p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
             {initialAvatarUrl ? (
@@ -477,7 +477,7 @@ export default async function AccountPage({
                   {displayName}
                 </h1>
                 <span
-                  className="inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11px] font-semibold"
+                  className="inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[11px] font-semibold"
                   style={
                     vipActive
                       ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
@@ -499,7 +499,7 @@ export default async function AccountPage({
             <Link
               prefetch={false}
               href="/notifications"
-              className="btn-outline min-h-10 px-3.5 text-xs sm:text-sm"
+              className="btn-outline h-9 px-3.5 text-[13px]"
             >
               <Bell className="h-4 w-4" />
               <span>消息通知</span>
@@ -507,7 +507,7 @@ export default async function AccountPage({
             <Link
               prefetch={false}
               href="/vip"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] px-4 text-xs font-semibold transition-opacity hover:opacity-90 sm:text-sm"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[7px] px-4 text-[13px] font-semibold transition-opacity hover:opacity-90"
               style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
             >
               <Crown className="h-4 w-4" />
@@ -518,12 +518,7 @@ export default async function AccountPage({
                 <Link
                   prefetch={false}
                   href="/admin-tools"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 sm:text-sm"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text)',
-                  }}
+                  className="btn-secondary h-9 px-3.5 text-[13px]"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>运营工具箱</span>
@@ -531,12 +526,7 @@ export default async function AccountPage({
                 <Link
                   prefetch={false}
                   href="/admin"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 sm:text-sm"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text)',
-                  }}
+                  className="btn-secondary h-9 px-3.5 text-[13px]"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>内容管理后台</span>
@@ -546,20 +536,21 @@ export default async function AccountPage({
           </div>
         </div>
 
-        {/* 真实数据概览条 */}
-        <div
-          className="grid grid-cols-2 gap-3 rounded-[8px] border p-4 sm:grid-cols-4"
-          style={{
-            backgroundColor: 'var(--surface-subtle)',
-            borderColor: 'var(--border)',
-          }}
-        >
+        {/* 真实数据概览卡片条 */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {overviewStats.map((stat) => (
-            <div key={stat.label} className="space-y-0.5">
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <div
+              key={stat.label}
+              className="rounded-[9px] border px-4 py-3.5"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+              }}
+            >
+              <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 {stat.label}
               </p>
-              <p className="tabular-nums text-xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+              <p className="tabular-nums mt-1 text-[22px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
                 {stat.value}
               </p>
             </div>

@@ -24,13 +24,13 @@ export function MasonryGallery({
 
   const colClass =
     columns === 'compact'
-      ? 'columns-2 gap-3.5 md:columns-3 lg:columns-4 lg:gap-4'
-      : 'columns-2 gap-3.5 md:columns-3 lg:columns-4 xl:columns-5 lg:gap-4'
+      ? 'columns-2 gap-4 md:columns-3 lg:columns-4'
+      : 'columns-2 gap-4 md:columns-3 lg:columns-4 xl:columns-5'
 
   return (
     <div className={colClass}>
       {galleries.map((gallery, idx) => (
-        <div key={`${keyPrefix}-${gallery.id}`} className="mb-5 break-inside-avoid">
+        <div key={`${keyPrefix}-${gallery.id}`} className="mb-4 break-inside-avoid">
           <GalleryCard gallery={gallery} variant="masonry" priority={priorityCount > 0 && idx === 0} eager={idx > 0 && idx < priorityCount} />
         </div>
       ))}

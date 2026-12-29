@@ -30,7 +30,7 @@ export function SectionHeader({
         <Link
           prefetch={false}
           href={href}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--text-secondary)] shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
         >
           <span>{actionLabel}</span>
           <ArrowRight className="h-3.5 w-3.5" />

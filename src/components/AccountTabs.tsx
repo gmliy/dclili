@@ -50,14 +50,13 @@ export function AccountTabs({
   ]
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[224px_minmax(0,1fr)]">
-      {/* 移动端横向标签条 / 桌面端编辑风侧边分区栏 */}
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+      {/* 移动端横向标签条 / 桌面端独立卡片侧边导航 */}
       <aside>
         <div
           role="tablist"
           aria-label="个人中心分区"
-          className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b pb-3 lg:sticky lg:top-24 lg:flex-col lg:items-stretch lg:gap-1 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-5"
-          style={{ borderColor: 'var(--border)' }}
+          className="card-surface no-scrollbar flex items-center gap-1.5 overflow-x-auto p-1.5 lg:sticky lg:top-24 lg:flex-col lg:items-stretch lg:gap-1 lg:p-2"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon
