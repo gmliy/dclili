@@ -154,6 +154,17 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     const brandRect = brandIcon ? brandIcon.getBoundingClientRect() : null
     const stepHome = document.querySelector('.step-nav__home')
     const stepHomeRect = stepHome ? stepHome.getBoundingClientRect() : null
+    const desktopToggler = document.querySelector('.template-default__nav-toggler-wrapper .nav-toggler')
+    const desktopTogglerRect = desktopToggler ? desktopToggler.getBoundingClientRect() : null
+    const desktopTogglerStyle = desktopToggler ? window.getComputedStyle(desktopToggler) : null
+    const desktopTogglerVisible = Boolean(
+      desktopTogglerRect &&
+        desktopTogglerRect.width > 0 &&
+        desktopTogglerRect.height > 0 &&
+        desktopTogglerStyle &&
+        desktopTogglerStyle.display !== 'none' &&
+        desktopTogglerStyle.visibility !== 'hidden',
+    )
     const themeBtn = document.querySelector('.app-header [data-theme-toggle="cycle"]')
     const themeRect = themeBtn ? themeBtn.getBoundingClientRect() : null
     const accountBtn = document.querySelector('.app-header__account')
@@ -178,7 +189,10 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       hasHero: Boolean(dashHero),
       kpiCount,
       brandWidth: brandRect ? Math.round(brandRect.width) : 0,
+      brandLeft: brandRect ? Math.round(brandRect.left) : 0,
       stepHomeWidth: stepHomeRect ? Math.round(stepHomeRect.width) : 0,
+      togglerVisible: desktopTogglerVisible,
+      togglerRight: desktopTogglerRect ? Math.round(desktopTogglerRect.right) : 0,
       themeRight: themeRect ? Math.round(themeRect.right) : 0,
       accountRight: accountRect ? Math.round(accountRect.right) : 0,
       clippedCards,
@@ -195,6 +209,12 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     pass(`${label} brand icon unclipped`, `brand=${layout.brandWidth}px, home=${layout.stepHomeWidth}px`)
   } else {
     fail(`${label} brand icon unclipped`, `brand=${layout.brandWidth}px, home=${layout.stepHomeWidth}px`)
+  }
+
+  if (!layout.togglerVisible || layout.brandLeft >= layout.togglerRight + 6) {
+    pass(`${label} brand icon clear of nav toggler`, `togglerRight=${layout.togglerRight}, brandLeft=${layout.brandLeft}`)
+  } else {
+    fail(`${label} brand icon clear of nav toggler`, `togglerRight=${layout.togglerRight}, brandLeft=${layout.brandLeft}`)
   }
 
   if (layout.themeRight > 0 && layout.themeRight <= layout.vw - 4 && layout.accountRight > 0 && layout.accountRight <= layout.vw - 4) {
@@ -414,6 +434,19 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
 
   await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin`)
   if (!isMobile) {
+    // Open desktop sidebar and verify zero clipping in sidebar-open mode (matching user screenshot)
+    const desktopNavToggler = authPage.locator('.template-default__nav-toggler-wrapper .nav-toggler').first()
+    if (await desktopNavToggler.isVisible()) {
+      await desktopNavToggler.click()
+      await authPage.waitForTimeout(300)
+      await checkOverflowAndControls(authPage, `[${vpName}] /admin (sidebar open)`, isMobile)
+      await checkAdminDashboardLayoutIntegrity(authPage, `[${vpName}] /admin (sidebar open)`)
+      await authPage.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'admin-desktop-sidebar-open.png'),
+        fullPage: false,
+      })
+    }
+
     await authPage.evaluate(() => {
       localStorage.setItem('dclili:theme', 'dark')
       document.cookie = 'payload-theme=dark; path=/; max-age=31536000; SameSite=Lax'

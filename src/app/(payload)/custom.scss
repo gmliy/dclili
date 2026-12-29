@@ -145,6 +145,20 @@
       width: 100% !important;
       max-width: 100% !important;
     }
+
+    /* Keep desktop hamburger toggle centered in a 56px lane and clear of `DC` brand icon */
+    .template-default__nav-toggler-wrapper {
+      width: 56px !important;
+      justify-content: center !important;
+    }
+
+    .template-default:not(.template-default--nav-open) .app-header__content {
+      padding-left: 64px !important;
+    }
+
+    .template-default--nav-open .app-header__content {
+      padding-left: 24px !important;
+    }
   }
 
   .template-default,
@@ -1192,6 +1206,10 @@
 
     .dc-dash__kpi {
       padding: 13px 14px;
+    }
+
+    .dc-dash__kpi:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
 
     .dc-dash__kpi-value {
