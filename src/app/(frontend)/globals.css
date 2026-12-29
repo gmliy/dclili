@@ -274,6 +274,10 @@ html[data-theme="dark"] {
     animation: dclili-backdrop-in 220ms ease-out both;
   }
 
+  .animate-drawer-right {
+    animation: dclili-drawer-right-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
   .animate-stagger-item {
     animation: dclili-stagger-up 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
@@ -875,6 +879,17 @@ html[data-theme="dark"] {
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes dclili-drawer-right-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
 
