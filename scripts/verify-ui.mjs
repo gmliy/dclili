@@ -171,6 +171,9 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     const accountRect = accountBtn ? accountBtn.getBoundingClientRect() : null
     const dashHero = document.querySelector('.dc-dash__hero')
     const kpiCount = document.querySelectorAll('.dc-dash__kpi').length
+    const navOpen = Boolean(document.querySelector('.template-default--nav-open'))
+    const navShortcut = document.querySelector('.dc-admin-nav-shortcut')
+    const navShortcutRect = navShortcut ? navShortcut.getBoundingClientRect() : null
 
     const clippedCards = []
     for (const card of document.querySelectorAll('.card, .dc-dash__kpi, .dc-dash__panel')) {
@@ -188,11 +191,14 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       vw,
       hasHero: Boolean(dashHero),
       kpiCount,
+      navOpen,
       brandWidth: brandRect ? Math.round(brandRect.width) : 0,
       brandLeft: brandRect ? Math.round(brandRect.left) : 0,
       stepHomeWidth: stepHomeRect ? Math.round(stepHomeRect.width) : 0,
       togglerVisible: desktopTogglerVisible,
       togglerRight: desktopTogglerRect ? Math.round(desktopTogglerRect.right) : 0,
+      togglerBottom: desktopTogglerRect ? Math.round(desktopTogglerRect.bottom) : 0,
+      navShortcutTop: navShortcutRect ? Math.round(navShortcutRect.top) : 0,
       themeRight: themeRect ? Math.round(themeRect.right) : 0,
       accountRight: accountRect ? Math.round(accountRect.right) : 0,
       clippedCards,
@@ -215,6 +221,12 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     pass(`${label} brand icon clear of nav toggler`, `togglerRight=${layout.togglerRight}, brandLeft=${layout.brandLeft}`)
   } else {
     fail(`${label} brand icon clear of nav toggler`, `togglerRight=${layout.togglerRight}, brandLeft=${layout.brandLeft}`)
+  }
+
+  if (!layout.navOpen || !layout.togglerVisible || layout.navShortcutTop >= layout.togglerBottom + 6) {
+    pass(`${label} sidebar top items clear of collapse button`, `togglerBottom=${layout.togglerBottom}, navShortcutTop=${layout.navShortcutTop}`)
+  } else {
+    fail(`${label} sidebar top items clear of collapse button`, `togglerBottom=${layout.togglerBottom}, navShortcutTop=${layout.navShortcutTop}`)
   }
 
   if (layout.themeRight > 0 && layout.themeRight <= layout.vw - 4 && layout.accountRight > 0 && layout.accountRight <= layout.vw - 4) {

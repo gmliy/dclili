@@ -294,7 +294,7 @@
   }
 
   .nav__scroll {
-    padding: 12px 12px 24px;
+    padding: calc(var(--app-header-height) + 10px) 12px 24px;
   }
 
   .nav__wrap {
