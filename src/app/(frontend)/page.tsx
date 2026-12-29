@@ -335,7 +335,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         )
         if (visibleCategories.length === 0) {
           return (
-            <div className="-mb-6 flex items-center justify-end">
+            <div className="!mb-4 flex items-center justify-end">
               {shareBtn}
             </div>
           )
@@ -588,7 +588,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 {editorialPicks.length > 0 && (
                   <div className="space-y-1">
                     <p className="mb-2 text-[12px] font-semibold" style={{ color: 'var(--text-muted)' }}>编辑精选</p>
-                    <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                    <div className="divide-y divide-[var(--border)]">
                       {editorialPicks.map((pick, idx) => (
                         <Link
                           prefetch={false}
