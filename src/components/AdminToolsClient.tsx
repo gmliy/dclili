@@ -1014,7 +1014,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     { key: 'vip', label: '卡密与 VIP', icon: <Ticket className="h-4 w-4" /> },
     { key: 'media', label: '孤儿清理', icon: <Trash2 className="h-4 w-4" /> },
     { key: 'links', label: '资源与死链巡检', icon: <Link2 className="h-4 w-4" /> },
-    { key: 'notify', label: '公告·SEO·通知', icon: <Bell className="h-4 w-4" /> },
+    { key: 'notify', label: '站点设置与通知', icon: <Bell className="h-4 w-4" /> },
     { key: 'integrations', label: '服务集成', icon: <Wrench className="h-4 w-4" /> },
     { key: 'audit', label: '操作日志', icon: <ClipboardList className="h-4 w-4" /> },
   ]
@@ -1043,51 +1043,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </h1>
           </div>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            高频日常操作快捷面板，与原生 Payload CMS 后台数据实时互通。
+            高频日常运营与站点配置中心，与原生数据后台实时同步。
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href="/sitemap.xml"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-            title="核验站点 Sitemap"
-          >
-            Sitemap
-          </a>
-          <a
-            href="/feed.xml"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-            title="核验站点 RSS 订阅源"
-          >
-            RSS
-          </a>
-          <a
-            href="/robots.txt"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-            title="核验 Robots 爬虫规则"
-          >
-            Robots
-          </a>
-          <a
-            href="/og"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-            title="预览全站默认社交分享 OG 封面图"
-          >
-            OG 预览
-          </a>
           <button
             type="button"
             onClick={() => {
@@ -1095,7 +1055,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               void loadImportJobs()
             }}
             disabled={loadingOverview}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
             style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
@@ -1104,10 +1064,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
           <Link
             prefetch={false}
             href="/admin"
-            className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-3.5 text-xs font-medium transition-opacity hover:opacity-90"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[7px] px-3.5 text-xs font-medium transition-opacity hover:opacity-90"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
-            打开原生后台
+            返回数据后台
             <ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -2772,8 +2732,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       {activeTab === 'integrations' && <AdminIntegrationsPanel onMessage={showMsg} />}
 
       {activeTab === 'notify' && (
-        <div className="space-y-6">
-          <AdminSiteConfigPanel onMessage={showMsg} onOpenIntegrations={() => switchTab('integrations')} />
+        <AdminSiteConfigPanel
+          onMessage={showMsg}
+          onOpenIntegrations={() => switchTab('integrations')}
+          notificationSection={
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <form
             onSubmit={(e) => {
@@ -2922,7 +2884,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </div>
           </div>
           </div>
-        </div>
+          }
+        />
       )}
 
       {activeTab === 'audit' && (

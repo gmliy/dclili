@@ -1,11 +1,13 @@
 'use client'
 
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   Cloud,
   Copy,
   CreditCard,
+  Info,
   Loader2,
   Mail,
   RefreshCw,
@@ -115,11 +117,20 @@ function StatusBadge({
   )
 }
 
+type IntegrationSection = 'email' | 'payment' | 'turnstile' | 'storage'
+
+type InlineTestResult = {
+  ok: boolean
+  title: string
+  detail: string
+}
+
 export function AdminIntegrationsPanel({
   onMessage,
 }: {
   onMessage: (type: 'ok' | 'err', text: string) => void
 }) {
+  const [activeSection, setActiveSection] = useState<IntegrationSection>('email')
   const [data, setData] = useState<IntegrationResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -128,6 +139,8 @@ export function AdminIntegrationsPanel({
   const [testingS3, setTestingS3] = useState(false)
   const [testTo, setTestTo] = useState('')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [emailResult, setEmailResult] = useState<InlineTestResult | null>(null)
+  const [s3Result, setS3Result] = useState<InlineTestResult | null>(null)
 
   const [values, setValues] = useState<IntegrationResponse['values'] | null>(null)
   const [secretInputs, setSecretInputs] = useState<Record<SecretKey, string>>(EMPTY_SECRETS)
@@ -217,6 +230,7 @@ export function AdminIntegrationsPanel({
 
   const handleVerifyEmail = async () => {
     if (verifyingEmail || saving) return
+    setEmailResult(null)
     if (hasUnsavedChanges) {
       const saved = await saveConfigInternal(true)
       if (!saved) return
@@ -234,12 +248,18 @@ export function AdminIntegrationsPanel({
         error?: string
       }
       if (!res.ok || !json.ok) {
-        onMessage('err', json.error || json.message || '发信连接校验失败')
+        const errText = json.error || json.message || '发信连接校验失败'
+        setEmailResult({ ok: false, title: '发信通道连接失败', detail: errText })
+        onMessage('err', errText)
         return
       }
-      onMessage('ok', json.message || '发信连接验证通过')
+      const okText = json.message || '发信连接验证通过'
+      setEmailResult({ ok: true, title: '发信连接校验通过', detail: okText })
+      onMessage('ok', okText)
     } catch {
-      onMessage('err', '网络异常，发信连接校验失败')
+      const errText = '网络异常，发信连接校验失败'
+      setEmailResult({ ok: false, title: '发信通道连接失败', detail: errText })
+      onMessage('err', errText)
     } finally {
       setVerifyingEmail(false)
     }
@@ -247,6 +267,7 @@ export function AdminIntegrationsPanel({
 
   const handleTestEmail = async () => {
     if (testingEmail || saving) return
+    setEmailResult(null)
     if (hasUnsavedChanges) {
       const saved = await saveConfigInternal(true)
       if (!saved) return
@@ -264,12 +285,22 @@ export function AdminIntegrationsPanel({
         error?: string
       }
       if (!res.ok || !json.ok) {
-        onMessage('err', json.error || '测试邮件发送失败')
+        const errText = json.error || '测试邮件发送失败'
+        setEmailResult({ ok: false, title: '测试邮件发送失败', detail: errText })
+        onMessage('err', errText)
         return
       }
-      onMessage('ok', json.message || '测试邮件已发送')
+      const okText = json.message || '测试邮件已发送'
+      setEmailResult({
+        ok: true,
+        title: '测试邮件已投递',
+        detail: `${okText}。请检查目标邮箱收件箱，若 1 分钟内未收到请同时查看垃圾邮件箱。`,
+      })
+      onMessage('ok', okText)
     } catch {
-      onMessage('err', '网络异常，测试邮件发送失败')
+      const errText = '网络异常，测试邮件发送失败'
+      setEmailResult({ ok: false, title: '测试邮件发送失败', detail: errText })
+      onMessage('err', errText)
     } finally {
       setTestingEmail(false)
     }
@@ -277,6 +308,11 @@ export function AdminIntegrationsPanel({
 
   const handleTestS3 = async () => {
     if (testingS3) return
+    setS3Result(null)
+    if (hasUnsavedChanges) {
+      const saved = await saveConfigInternal(true)
+      if (!saved) return
+    }
     setTestingS3(true)
     try {
       const res = await fetch('/site-api/admin/integrations', {
@@ -290,12 +326,18 @@ export function AdminIntegrationsPanel({
         error?: string
       }
       if (!res.ok || !json.ok) {
-        onMessage('err', json.message || json.error || 'S3/R2 连通性测试失败')
+        const errText = json.message || json.error || '对象存储连通性测试失败'
+        setS3Result({ ok: false, title: '对象存储连接失败', detail: errText })
+        onMessage('err', errText)
         return
       }
-      onMessage('ok', json.message || 'S3/R2 连通性测试成功')
+      const okText = json.message || '对象存储连通性测试成功'
+      setS3Result({ ok: true, title: '对象存储连接正常', detail: okText })
+      onMessage('ok', okText)
     } catch {
-      onMessage('err', '网络异常，S3/R2 连通性测试失败')
+      const errText = '网络异常，对象存储连通性测试失败'
+      setS3Result({ ok: false, title: '对象存储连接失败', detail: errText })
+      onMessage('err', errText)
     } finally {
       setTestingS3(false)
     }
@@ -393,18 +435,67 @@ export function AdminIntegrationsPanel({
     )
   }
 
+  const sectionTabs: Array<{
+    key: IntegrationSection
+    label: string
+    icon: React.ReactNode
+    configured: boolean
+    badge?: string
+  }> = [
+    {
+      key: 'email',
+      label: '邮件发信',
+      icon: <Mail className="h-3.5 w-3.5" />,
+      configured: data.status.email.configured,
+      badge: data.status.email.configured ? data.status.email.provider.toUpperCase() : undefined,
+    },
+    {
+      key: 'payment',
+      label: '在线支付',
+      icon: <CreditCard className="h-3.5 w-3.5" />,
+      configured: data.status.stripe.configured || data.status.epay.configured,
+    },
+    {
+      key: 'turnstile',
+      label: '人机验证',
+      icon: <Shield className="h-3.5 w-3.5" />,
+      configured: data.status.turnstile.configured,
+    },
+    {
+      key: 'storage',
+      label: '对象存储',
+      icon: <Cloud className="h-3.5 w-3.5" />,
+      configured: data.status.s3.configured,
+      badge: data.status.s3.restartRequired ? '待重启' : undefined,
+    },
+  ]
+
   return (
-    <form onSubmit={handleSave} className="space-y-6">
+    <form onSubmit={handleSave} className="space-y-4">
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border p-4"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border p-4"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="space-y-1">
-          <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-            第三方服务与密钥集成中心
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+              第三方服务与密钥集成中心
+            </h2>
+            {hasUnsavedChanges && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'var(--warning-soft, rgba(217,119,6,0.1))',
+                  borderColor: 'var(--warning, #d97706)',
+                  color: 'var(--warning, #b45309)',
+                }}
+              >
+                有未保存修改
+              </span>
+            )}
+          </div>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            所有密钥均使用 AES-256-GCM 服务端加密存储，留空字段自动回退服务器 .env 环境变量。
+            按服务分组配置，所有密钥均使用 AES-256-GCM 服务端加密存储，留空自动回退服务器 .env 环境变量。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -412,7 +503,7 @@ export function AdminIntegrationsPanel({
             type="button"
             onClick={() => void loadConfig()}
             disabled={loading || saving}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
             style={inputStyle}
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -421,7 +512,7 @@ export function AdminIntegrationsPanel({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-[7px] px-4 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
@@ -430,9 +521,63 @@ export function AdminIntegrationsPanel({
         </div>
       </div>
 
+      {/* 服务分类切换栏 */}
+      <div
+        role="tablist"
+        aria-label="服务集成类别"
+        className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-[10px] border p-2"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        {sectionTabs.map((tab) => {
+          const active = activeSection === tab.key
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveSection(tab.key)}
+              className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[7px] px-3.5 text-xs font-medium transition-[background-color,color] duration-150"
+              style={{
+                backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
+                color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
+              }}
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor: tab.configured
+                    ? active
+                      ? '#4ade80'
+                      : 'var(--success, #16a34a)'
+                    : active
+                      ? 'rgba(255,255,255,0.4)'
+                      : 'var(--text-muted)',
+                }}
+              />
+              {tab.icon}
+              <span>{tab.label}</span>
+              {tab.badge && (
+                <span
+                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
+                      : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
+                  }
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
       {/* 1. SMTP / Resend 邮件发信 */}
+      {activeSection === 'email' && (
       <section
-        className="space-y-4 rounded-[8px] border p-5"
+        className="space-y-4 rounded-[10px] border p-5"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -593,11 +738,47 @@ export function AdminIntegrationsPanel({
             </button>
           </div>
         </div>
+
+        {emailResult && (
+          <div
+            className="flex items-start gap-2.5 rounded-[8px] border px-3.5 py-3 text-xs leading-relaxed"
+            style={{
+              backgroundColor: emailResult.ok ? 'var(--success-soft)' : 'var(--danger-soft)',
+              borderColor: emailResult.ok ? 'var(--success-border, var(--success))' : 'var(--danger)',
+              color: 'var(--text)',
+            }}
+          >
+            {emailResult.ok ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--success)' }} />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
+            )}
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold">{emailResult.title}</p>
+              <p style={{ color: 'var(--text-secondary)' }}>{emailResult.detail}</p>
+            </div>
+          </div>
+        )}
+
+        <div
+          className="flex items-start gap-2.5 rounded-[8px] border px-3.5 py-3 text-[11.5px] leading-relaxed"
+          style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+        >
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+          <div className="space-y-1">
+            <p className="font-medium" style={{ color: 'var(--text)' }}>常见发信配置提示</p>
+            <p>1. QQ / 163 邮箱请填写邮箱设置中生成的「客户端授权码」，而非网页登录密码；Gmail 请使用「应用专用密码」。</p>
+            <p>2. 端口 465 请选「强制 SSL/TLS」，端口 587 请选「STARTTLS / 非 SSL」；云服务器大多封禁 25 端口。</p>
+            <p>3. 建议「发件人地址 (From)」中的邮箱与「SMTP 用户名」一致，避免被邮局拦截退信。</p>
+          </div>
+        </div>
       </section>
+      )}
 
       {/* 2. 支付渠道（Stripe + 易支付） */}
+      {activeSection === 'payment' && (
       <section
-        className="space-y-4 rounded-[8px] border p-5"
+        className="space-y-4 rounded-[10px] border p-5"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -639,12 +820,12 @@ export function AdminIntegrationsPanel({
               style={{ color: 'var(--text-muted)' }}
             >
               {copiedKey === 'stripe' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              <span>Webhook: {data.callbacks.stripeWebhookUrl}</span>
+              <span>回调地址：{data.callbacks.stripeWebhookUrl}</span>
             </button>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {renderSecretField('stripeSecretKey', 'Stripe Secret Key', 'sk_live_... 或 sk_test_...')}
-            {renderSecretField('stripeWebhookSecret', 'Stripe Webhook Secret', 'whsec_...')}
+            {renderSecretField('stripeSecretKey', 'Stripe 服务端私钥（Secret Key）', 'sk_live_... 或 sk_test_...')}
+            {renderSecretField('stripeWebhookSecret', 'Stripe 回调签名密钥（Webhook Secret）', 'whsec_...')}
           </div>
         </div>
 
@@ -700,10 +881,12 @@ export function AdminIntegrationsPanel({
           </div>
         </div>
       </section>
+      )}
 
       {/* 3. 人机验证 Cloudflare Turnstile */}
+      {activeSection === 'turnstile' && (
       <section
-        className="space-y-4 rounded-[8px] border p-5"
+        className="space-y-4 rounded-[10px] border p-5"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -730,7 +913,7 @@ export function AdminIntegrationsPanel({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Site Key（前台公钥）
+              前台站点公钥（Site Key）
             </label>
             <input
               type="text"
@@ -741,13 +924,15 @@ export function AdminIntegrationsPanel({
               style={inputStyle}
             />
           </div>
-          {renderSecretField('turnstileSecretKey', 'Secret Key（服务端私钥）', '0x4AAAAAAA...')}
+          {renderSecretField('turnstileSecretKey', '服务端私钥（Secret Key）', '0x4AAAAAAA...')}
         </div>
       </section>
+      )}
 
       {/* 4. 对象存储与 CDN（S3 / R2） */}
+      {activeSection === 'storage' && (
       <section
-        className="space-y-4 rounded-[8px] border p-5"
+        className="space-y-4 rounded-[10px] border p-5"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -826,18 +1011,18 @@ export function AdminIntegrationsPanel({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Access Key ID
+              访问密钥 ID（Access Key）
             </label>
             <input
               type="text"
               value={values.s3AccessKeyId}
               onChange={(e) => setValues({ ...values, s3AccessKeyId: e.target.value })}
-              placeholder="输入 Access Key ID"
+              placeholder="输入访问密钥 ID"
               className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
-          {renderSecretField('s3SecretAccessKey', 'Secret Access Key', '输入 Secret Access Key')}
+          {renderSecretField('s3SecretAccessKey', '私有访问密钥（Secret Key）', '输入私有访问密钥')}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
@@ -885,15 +1070,37 @@ export function AdminIntegrationsPanel({
           <button
             type="button"
             onClick={handleTestS3}
-            disabled={testingS3}
+            disabled={testingS3 || saving}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
             style={inputStyle}
           >
             {testingS3 ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Cloud className="h-3.5 w-3.5" />}
-            <span>{testingS3 ? '测试中...' : '保存后测试 S3 / R2 连接'}</span>
+            <span>{testingS3 ? '测试中...' : hasUnsavedChanges ? '保存并测试对象存储连接' : '测试对象存储连接'}</span>
           </button>
         </div>
+
+        {s3Result && (
+          <div
+            className="flex items-start gap-2.5 rounded-[8px] border px-3.5 py-3 text-xs leading-relaxed"
+            style={{
+              backgroundColor: s3Result.ok ? 'var(--success-soft)' : 'var(--danger-soft)',
+              borderColor: s3Result.ok ? 'var(--success-border, var(--success))' : 'var(--danger)',
+              color: 'var(--text)',
+            }}
+          >
+            {s3Result.ok ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--success)' }} />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
+            )}
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold">{s3Result.title}</p>
+              <p style={{ color: 'var(--text-secondary)' }}>{s3Result.detail}</p>
+            </div>
+          </div>
+        )}
       </section>
+      )}
     </form>
   )
 }

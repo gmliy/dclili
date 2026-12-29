@@ -41,7 +41,7 @@ export const Users: CollectionConfig = {
         const safeUrl = escapeHtml(resetUrl)
         return `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; max-width: 520px; margin: 0 auto; padding: 28px 24px; color: #111111; background: #ffffff; border: 1px solid #ebebeb; border-radius: 10px;">
-            <p style="margin: 0 0 8px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #737373;">DCLILI ADMIN</p>
+            <p style="margin: 0 0 8px; font-size: 12px; letter-spacing: 0.12em; color: #737373;">DCLILI 管理后台</p>
             <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 600; color: #111111;">重置登录密码</h2>
             <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.7; color: #404040;">
               我们收到了你的密码重置请求，请点击下方按钮设置新密码：
@@ -215,7 +215,7 @@ export const Users: CollectionConfig = {
       defaultValue: 'member',
       saveToJWT: true,
       options: [
-        { label: '管理员 (Admin)', value: 'admin' },
+        { label: '管理员', value: 'admin' },
         { label: 'VIP 会员', value: 'vip' },
         { label: '普通用户', value: 'member' },
       ],

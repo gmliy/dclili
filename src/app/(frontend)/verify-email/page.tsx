@@ -29,7 +29,16 @@ function VerifyEmailContent() {
   const [turnstileToken, setTurnstileToken] = useState('')
   const [resetSignal, setResetSignal] = useState(0)
   const [resending, setResending] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [resendMsg, setResendMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [resendCooldown])
 
   useEffect(() => {
     if (!token || verifiedOnceRef.current) return
@@ -74,6 +83,7 @@ function VerifyEmailContent() {
 
   const handleResend = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (resendCooldown > 0) return
     setResendMsg(null)
     setResending(true)
     try {
@@ -92,7 +102,11 @@ function VerifyEmailContent() {
         setResetSignal((n) => n + 1)
         return
       }
-      setResendMsg({ type: 'ok', text: data.message || '验证邮件已发送，请查收邮箱。' })
+      setResendMsg({
+        type: 'ok',
+        text: data.message || '验证邮件已发送，请在 24 小时内查收邮箱（含垃圾邮件箱）并点击链接激活。',
+      })
+      setResendCooldown(60)
       setResetSignal((n) => n + 1)
     } catch {
       setResendMsg({ type: 'err', text: '网络异常，请稍后重试' })
@@ -181,9 +195,17 @@ function VerifyEmailContent() {
               </FormAlert>
             )}
 
-            <Button type="submit" variant="primary" size="xl" fullWidth loading={resending}>
-              {resending ? '发送中...' : '重新发送验证邮件'}
+            <Button type="submit" variant="primary" size="xl" fullWidth loading={resending} disabled={resendCooldown > 0}>
+              {resending
+                ? '正在发送...'
+                : resendCooldown > 0
+                  ? `${resendCooldown} 秒后可重新发送`
+                  : '重新发送验证邮件'}
             </Button>
+
+            <p className="text-center text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              验证链接 24 小时内有效；若收件箱未收到，请检查垃圾邮件箱或广告邮件。
+            </p>
           </form>
         )}
 

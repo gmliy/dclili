@@ -232,7 +232,7 @@ export async function AdminDashboardOverview(props: ServerProps) {
       <div className="dc-dash__hero">
         <div className="dc-dash__hero-copy">
           <div className="dc-dash__eyebrow">
-            <span>{siteName} CONSOLE</span>
+            <span>{siteName} 管理控制台</span>
             <span className="dc-dash__dot" aria-hidden="true" />
             <span>{adminEmail}</span>
           </div>
@@ -240,7 +240,7 @@ export async function AdminDashboardOverview(props: ServerProps) {
           <div className="dc-dash__status-row">
             <Link href="/admin-tools?tab=integrations" prefetch={false} className="dc-dash__pill">
               <span className={`dc-dash__indicator ${emailConfigured ? 'is-ok' : 'is-warn'}`} />
-              <span>{emailConfigured ? `邮件发信就绪 (${emailProvider.toUpperCase()})` : '邮件发信未配置'}</span>
+              <span>{emailConfigured ? `邮件发信就绪（${emailProvider === 'resend' ? 'Resend' : 'SMTP'}）` : '邮件发信未配置'}</span>
             </Link>
             <Link href="/admin-tools?tab=notify" prefetch={false} className="dc-dash__pill">
               <span className={`dc-dash__indicator ${allowRegistration ? 'is-ok' : 'is-muted'}`} />

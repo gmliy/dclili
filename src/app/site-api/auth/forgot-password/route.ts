@@ -77,29 +77,32 @@ export async function POST(request: Request) {
     if (token) {
       const resetUrl = `${serverUrl}/reset-password?token=${encodeURIComponent(token)}`
       const safeResetUrl = escapeHtml(resetUrl)
+      const safeSiteName = escapeHtml(siteName)
       await sendEmail({
         to: email,
         subject: `重置你的 ${siteName} 登录密码`,
-        text: `你好，\n\n你正在申请重置 ${siteName} 的登录密码。请点击以下链接设置新密码（链接 1 小时内有效）：\n${resetUrl}\n\n如果这不是你本人操作，请直接忽略此邮件。`,
+        text: `你好，\n\n你正在申请重置 ${siteName} 的登录密码。请点击以下链接设置新密码（链接 1 小时内有效）：\n${resetUrl}\n\n如果这不是你本人操作，请直接忽略此邮件，你的密码不会被修改。`,
         html: `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #18181b;">
-            <h2 style="margin: 0 0 12px; font-size: 20px;">重置 ${escapeHtml(siteName)} 登录密码</h2>
-            <p style="margin: 0 0 18px; line-height: 1.6; color: #52525b;">
-              我们收到了你的密码重置请求。请点击下方按钮设置新密码（链接有效期 1 小时）：
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; max-width: 520px; margin: 0 auto; padding: 28px 24px; color: #111111; background: #ffffff; border: 1px solid #ebebeb; border-radius: 10px;">
+            <p style="margin: 0 0 8px; font-size: 12px; letter-spacing: 0.12em; color: #737373;">${safeSiteName}</p>
+            <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 600; color: #111111;">重置登录密码</h2>
+            <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.7; color: #404040;">
+              我们收到了你的密码重置请求。请点击下方按钮设置新密码，该链接在 <strong>1 小时</strong> 内有效：
             </p>
             <p style="margin: 24px 0;">
-              <a href="${safeResetUrl}" style="display: inline-block; background: #111111; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 999px; font-weight: 600;">
+              <a href="${safeResetUrl}" style="display: inline-block; background: #111111; color: #ffffff; text-decoration: none; padding: 11px 22px; border-radius: 6px; font-size: 14px; font-weight: 500;">
                 立即重置密码
               </a>
             </p>
-            <p style="margin: 0 0 8px; font-size: 12px; color: #71717a;">
+            <p style="margin: 0 0 8px; font-size: 12px; color: #737373;">
               如果按钮无法点击，请复制以下链接到浏览器打开：
             </p>
-            <p style="margin: 0 0 18px; font-size: 12px; word-break: break-all; color: #3f3f46;">
+            <p style="margin: 0 0 20px; font-size: 12px; line-height: 1.6; word-break: break-all; color: #525252;">
               ${safeResetUrl}
             </p>
-            <p style="margin: 0; font-size: 12px; color: #a1a1aa;">
-              如非本人操作，请直接忽略本邮件，你的账号密码不会发生变化。
+            <hr style="border: 0; border-top: 1px solid #ebebeb; margin: 20px 0 14px;" />
+            <p style="margin: 0; font-size: 12px; color: #8a8a8a;">
+              如非本人操作，请直接忽略本邮件，你的账号密码不会发生任何变化。
             </p>
           </div>
         `,

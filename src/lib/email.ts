@@ -66,6 +66,29 @@ function normalizeRecipients(to: SendEmailOptions['to'] | string | string[]): st
   return out
 }
 
+export function formatFriendlyEmailError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '')
+  const lower = raw.toLowerCase()
+  const shortRaw = raw.replace(/\s+/g, ' ').trim().slice(0, 140)
+
+  if (lower.includes('535') || lower.includes('invalid login') || lower.includes('authentication failed') || lower.includes('auth')) {
+    return `邮箱账号或授权码认证失败（535）：QQ / 163 邮箱请使用「客户端授权码」而非网页登录密码，Gmail 请使用「应用专用密码」。原始信息：${shortRaw}`
+  }
+  if (lower.includes('wrong version number') || lower.includes('ssl') || lower.includes('tls') || lower.includes('self-signed')) {
+    return `加密传输模式与端口不匹配：465 端口请选择「强制 SSL/TLS」，587 端口请选择「STARTTLS / 非 SSL」。原始信息：${shortRaw}`
+  }
+  if (lower.includes('econnrefused') || lower.includes('enotfound') || lower.includes('eai_again')) {
+    return `无法连接到发信服务器：请核对 SMTP 服务器域名和端口号是否正确，并确认服务器防火墙放行 465/587 出站端口。原始信息：${shortRaw}`
+  }
+  if (lower.includes('etimedout') || lower.includes('timeout') || lower.includes('esocket')) {
+    return `连接发信服务器超时：部分云主机默认封禁 25 端口，建议改用 465 (SSL) / 587 (STARTTLS) 或改用 Resend API 发信。原始信息：${shortRaw}`
+  }
+  if (lower.includes('550') || lower.includes('553') || lower.includes('sender') || lower.includes('mail from')) {
+    return `发件人地址被邮局拒绝（550/553）：请确保「发件人邮箱 (From)」与「SMTP 登录账号」完全一致。原始信息：${shortRaw}`
+  }
+  return shortRaw || '连接被拒绝或认证失败，请核对发信参数'
+}
+
 export async function verifyEmailConnection(): Promise<{
   ok: boolean
   provider: 'resend' | 'smtp' | 'none'
@@ -99,7 +122,7 @@ export async function verifyEmailConnection(): Promise<{
           ok: false,
           provider: 'resend',
           latencyMs,
-          message: `Resend 鉴权失败 (HTTP ${res.status})${detail ? `：${detail}` : ''}`,
+          message: `Resend API 密钥无效或无权限 (HTTP ${res.status})，请核对以 re_ 开头的密钥及发件域名验证状态${detail ? `：${detail}` : ''}`,
         }
       }
       return {
@@ -113,7 +136,7 @@ export async function verifyEmailConnection(): Promise<{
         ok: false,
         provider: 'resend',
         latencyMs: Date.now() - startedAt,
-        message: `Resend 连接超时或网络异常：${err instanceof Error ? err.message.slice(0, 160) : '未知错误'}`,
+        message: `Resend 连接超时或网络异常：${formatFriendlyEmailError(err)}`,
       }
     }
   }
@@ -133,7 +156,7 @@ export async function verifyEmailConnection(): Promise<{
       ok: false,
       provider: 'smtp',
       latencyMs: Date.now() - startedAt,
-      message: `SMTP 验证失败：${err instanceof Error ? err.message.slice(0, 200) : '连接被拒绝或认证失败'}`,
+      message: formatFriendlyEmailError(err),
     }
   }
 }
@@ -185,14 +208,18 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
 
   // 标准 SMTP 发信（兼容 QQ 邮箱、腾讯企业邮、163、Gmail、SES 等）
   const transporter = getSmtpTransporter(cfg)
-  await transporter.sendMail({
-    from: fromAddress,
-    to: recipients.join(', '),
-    subject: input.subject,
-    html,
-    text,
-    ...(input.replyTo ? { replyTo: input.replyTo } : {}),
-  })
+  try {
+    await transporter.sendMail({
+      from: fromAddress,
+      to: recipients.join(', '),
+      subject: input.subject,
+      html,
+      text,
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+    })
+  } catch (err) {
+    throw new Error(formatFriendlyEmailError(err))
+  }
 }
 
 export async function sendEmailVerificationMail({

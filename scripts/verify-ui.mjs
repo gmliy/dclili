@@ -172,8 +172,9 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     const dashHero = document.querySelector('.dc-dash__hero')
     const kpiCount = document.querySelectorAll('.dc-dash__kpi').length
     const navOpen = Boolean(document.querySelector('.template-default--nav-open'))
-    const navShortcut = document.querySelector('.dc-admin-nav-shortcut')
+    const navShortcut = document.querySelector('.dc-admin-nav-shortcuts')
     const navShortcutRect = navShortcut ? navShortcut.getBoundingClientRect() : null
+    const stepNavText = (document.querySelector('.step-nav')?.textContent || '').trim()
 
     const clippedCards = []
     for (const card of document.querySelectorAll('.card, .dc-dash__kpi, .dc-dash__panel')) {
@@ -199,6 +200,7 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       togglerRight: desktopTogglerRect ? Math.round(desktopTogglerRect.right) : 0,
       togglerBottom: desktopTogglerRect ? Math.round(desktopTogglerRect.bottom) : 0,
       navShortcutTop: navShortcutRect ? Math.round(navShortcutRect.top) : 0,
+      stepNavText,
       themeRight: themeRect ? Math.round(themeRect.right) : 0,
       accountRight: accountRect ? Math.round(accountRect.right) : 0,
       clippedCards,
@@ -227,6 +229,12 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     pass(`${label} sidebar top items clear of collapse button`, `togglerBottom=${layout.togglerBottom}, navShortcutTop=${layout.navShortcutTop}`)
   } else {
     fail(`${label} sidebar top items clear of collapse button`, `togglerBottom=${layout.togglerBottom}, navShortcutTop=${layout.navShortcutTop}`)
+  }
+
+  if (layout.stepNavText.includes('仪表板') && !/\bDashboard\b/.test(layout.stepNavText)) {
+    pass(`${label} admin UI localized to Chinese`, `breadcrumb="${layout.stepNavText}"`)
+  } else {
+    fail(`${label} admin UI localized to Chinese`, `breadcrumb="${layout.stepNavText}"`)
   }
 
   if (layout.themeRight > 0 && layout.themeRight <= layout.vw - 4 && layout.accountRight > 0 && layout.accountRight <= layout.vw - 4) {
@@ -468,6 +476,12 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       path: path.join(SCREENSHOT_DIR, 'admin-desktop-dark.png'),
       fullPage: false,
     })
+
+    // Restore light theme for categorized settings screenshots
+    await authPage.evaluate(() => {
+      localStorage.setItem('dclili:theme', 'light')
+      document.cookie = 'payload-theme=light; path=/; max-age=31536000; SameSite=Lax'
+    })
   }
 
   // All key Payload Admin collections & globals
@@ -491,6 +505,30 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
+
+    if (routePath === '/admin/globals/site-settings') {
+      const tabCount = await authPage.locator('.tabs-field__tab-button').count()
+      if (tabCount === 6) {
+        pass(`[${vpName}] /admin/globals/site-settings categorized tabs`, `tabCount=${tabCount}`)
+      } else {
+        fail(`[${vpName}] /admin/globals/site-settings categorized tabs`, `tabCount=${tabCount}`)
+      }
+      if (!isMobile) {
+        await authPage.screenshot({
+          path: path.join(SCREENSHOT_DIR, 'admin-site-settings-desktop.png'),
+          fullPage: false,
+        })
+      }
+    }
+
+    if (routePath === '/admin/globals/system-integrations') {
+      const tabCount = await authPage.locator('.tabs-field__tab-button').count()
+      if (tabCount === 4) {
+        pass(`[${vpName}] /admin/globals/system-integrations categorized tabs`, `tabCount=${tabCount}`)
+      } else {
+        fail(`[${vpName}] /admin/globals/system-integrations categorized tabs`, `tabCount=${tabCount}`)
+      }
+    }
   }
 
   // All Admin Tools tabs
@@ -502,6 +540,36 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
+
+    if (tab === 'notify') {
+      const subCount = await authPage.locator('[aria-label="站点设置分类"] [role="tab"]').count()
+      if (subCount === 4) {
+        pass(`[${vpName}] /admin-tools?tab=notify sub-tabs`, `subCount=${subCount}`)
+      } else {
+        fail(`[${vpName}] /admin-tools?tab=notify sub-tabs`, `subCount=${subCount}`)
+      }
+      if (!isMobile) {
+        await authPage.screenshot({
+          path: path.join(SCREENSHOT_DIR, 'admin-tools-settings-desktop.png'),
+          fullPage: false,
+        })
+      }
+    }
+
+    if (tab === 'integrations') {
+      const secCount = await authPage.locator('[aria-label="服务集成类别"] [role="tab"]').count()
+      if (secCount === 4) {
+        pass(`[${vpName}] /admin-tools?tab=integrations sub-tabs`, `secCount=${secCount}`)
+      } else {
+        fail(`[${vpName}] /admin-tools?tab=integrations sub-tabs`, `secCount=${secCount}`)
+      }
+      if (!isMobile) {
+        await authPage.screenshot({
+          path: path.join(SCREENSHOT_DIR, 'admin-tools-integrations-desktop.png'),
+          fullPage: false,
+        })
+      }
+    }
   }
   await authPage.goto(`${BASE_URL}/admin-tools?tab=notify`, { waitUntil: 'networkidle' })
   await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin-tools`)

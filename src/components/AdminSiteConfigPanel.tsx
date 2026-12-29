@@ -2,6 +2,7 @@
 
 import {
   AlertCircle,
+  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -18,7 +19,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 type AnnouncementTone = 'default' | 'vip' | 'warning'
 
@@ -131,13 +132,18 @@ const EMPTY_BASIC_CONFIG: BasicConfigState = {
   emailProvider: 'none',
 }
 
+type SiteConfigSubTab = 'basic' | 'announcement' | 'seo' | 'notify'
+
 export function AdminSiteConfigPanel({
   onMessage,
   onOpenIntegrations,
+  notificationSection,
 }: {
   onMessage: (type: 'ok' | 'err', text: string) => void
   onOpenIntegrations?: () => void
+  notificationSection?: React.ReactNode
 }) {
+  const [subTab, setSubTab] = useState<SiteConfigSubTab>('basic')
   const [loading, setLoading] = useState(true)
   const [savingBasic, setSavingBasic] = useState(false)
   const [basicConfig, setBasicConfig] = useState<BasicConfigState>(EMPTY_BASIC_CONFIG)
@@ -524,8 +530,92 @@ export function AdminSiteConfigPanel({
 
   const passedSeoCount = seoChecks.filter((c) => c.ok).length
 
+  const subTabs: Array<{
+    key: SiteConfigSubTab
+    label: string
+    icon: React.ReactNode
+    badge?: string
+  }> = [
+    {
+      key: 'basic',
+      label: '基础与注册',
+      icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+    },
+    {
+      key: 'announcement',
+      label: '公告与热词',
+      icon: <Megaphone className="h-3.5 w-3.5" />,
+    },
+    {
+      key: 'seo',
+      label: 'SEO 与统计',
+      icon: <Globe className="h-3.5 w-3.5" />,
+      badge: seoHealth ? `${passedSeoCount}/${seoChecks.length}` : undefined,
+    },
+    ...(notificationSection
+      ? [
+          {
+            key: 'notify' as const,
+            label: '通知与推送',
+            icon: <Bell className="h-3.5 w-3.5" />,
+          },
+        ]
+      : []),
+  ]
+
   return (
     <div className="space-y-4">
+      {/* 二级分类切换栏，避免所有站点设置堆叠在同一页 */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border p-2.5"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div role="tablist" aria-label="站点设置分类" className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto">
+          {subTabs.map((item) => {
+            const active = subTab === item.key
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubTab(item.key)}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[7px] px-3 text-xs font-medium transition-[background-color,color] duration-150"
+                style={{
+                  backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
+                  color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                }}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+                {item.badge && (
+                  <span
+                    className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                    style={
+                      active
+                        ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
+                        : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
+                    }
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <Link
+          href="/admin/globals/site-settings"
+          prefetch={false}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+          style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+        >
+          <span>完整站点设置（含导航/横幅/图片压缩）</span>
+          <ExternalLink className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+
+      {subTab === 'basic' && (
       <form
         onSubmit={handleSaveBasic}
         className="space-y-4 rounded-[8px] border p-5"
@@ -730,7 +820,9 @@ export function AdminSiteConfigPanel({
           </button>
         </div>
       </form>
+      )}
 
+      {subTab === 'announcement' && (
       <form
         onSubmit={handleSave}
         className="space-y-4 rounded-[8px] border p-5"
@@ -880,8 +972,9 @@ export function AdminSiteConfigPanel({
           </button>
         </div>
       </form>
+      )}
 
-      {seoHealth && (
+      {subTab === 'seo' && seoHealth && (
         <section
           className="space-y-4 rounded-[8px] border p-5"
           style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -1373,6 +1466,8 @@ export function AdminSiteConfigPanel({
           )}
         </section>
       )}
+
+      {subTab === 'notify' && notificationSection && <div>{notificationSection}</div>}
     </div>
   )
 }

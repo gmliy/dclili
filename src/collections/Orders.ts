@@ -260,8 +260,8 @@ export const Orders: CollectionConfig = {
           required: true,
           defaultValue: 'CNY',
           options: [
-            { label: 'CNY', value: 'CNY' },
-            { label: 'USD', value: 'USD' },
+            { label: '人民币 (CNY)', value: 'CNY' },
+            { label: '美元 (USD)', value: 'USD' },
           ],
           admin: { width: '50%' },
         },
