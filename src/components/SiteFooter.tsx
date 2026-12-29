@@ -24,13 +24,13 @@ export function SiteFooter({
 
   return (
     <footer
-      className="cv-auto mt-20 border-t sm:mt-24"
+      className="mt-14 border-t sm:mt-20"
       style={{
         backgroundColor: 'var(--bg)',
         borderColor: 'var(--border)',
       }}
     >
-      <div className="mx-auto max-w-[1400px] px-4 py-10 sm:px-6 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1600px] px-3 py-8 sm:px-4 sm:py-10 lg:px-6 lg:py-12">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
           {/* 品牌与简介 */}
           <div className="space-y-2.5 md:col-span-5">

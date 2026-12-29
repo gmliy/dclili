@@ -104,9 +104,9 @@
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* 布局尺寸 */
-  --container-max: 1400px;
-  --header-height-mobile: 56px;
-  --header-height-desktop: 60px;
+  --container-max: 1600px;
+  --header-height-mobile: 52px;
+  --header-height-desktop: 56px;
 }
 
 /* 独立设计的深色模式（纯粹暗黑 + 柔和炭灰层级） */
@@ -768,9 +768,9 @@ html[data-theme="dark"] {
 }
 
 @layer utilities {
+  /* 禁用 content-visibility: auto，避免 iOS Safari / WebKit 整页滚动与长截图出现大片空白未绘制区域 */
   .cv-auto {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 520px;
+    content-visibility: visible;
   }
 
   .tabular-nums {

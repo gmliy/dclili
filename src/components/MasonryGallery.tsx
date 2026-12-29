@@ -9,10 +9,9 @@ type MasonryGalleryProps = {
 }
 
 /**
- * 专业摄影画廊 Masonry 瀑布流容器
- * - 保留每套图集的自然宽高比，绝不强制裁剪主体
- * - PC 端 4~5 列 / 平板 3 列 / 手机 2 列
- * - 使用 item 底部外边距避免 CSS multi-column 首行错位
+ * 规整高画幅摄影画廊网格
+ * - 采用高比例人像画幅与紧凑间距，保证人物主体饱满清晰
+ * - 严格对齐每一行，杜绝 CSS multi-column 在移动端造成的断层与空白缺口
  */
 export function MasonryGallery({
   galleries,
@@ -24,15 +23,19 @@ export function MasonryGallery({
 
   const colClass =
     columns === 'compact'
-      ? 'columns-2 gap-4 sm:gap-5 md:columns-3 lg:columns-4'
-      : 'columns-2 gap-4 sm:gap-5 md:columns-3 lg:columns-4 xl:columns-5'
+      ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 lg:gap-4'
+      : 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 lg:gap-4 xl:grid-cols-5'
 
   return (
     <div className={colClass}>
       {galleries.map((gallery, idx) => (
-        <div key={`${keyPrefix}-${gallery.id}`} className="mb-5 break-inside-avoid sm:mb-6">
-          <GalleryCard gallery={gallery} variant="masonry" priority={priorityCount > 0 && idx === 0} eager={idx > 0 && idx < priorityCount} />
-        </div>
+        <GalleryCard
+          key={`${keyPrefix}-${gallery.id}`}
+          gallery={gallery}
+          variant="portrait"
+          priority={priorityCount > 0 && idx === 0}
+          eager={idx > 0 && idx < priorityCount}
+        />
       ))}
     </div>
   )

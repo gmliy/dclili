@@ -8,7 +8,6 @@ import { AccessBadge, ArticleCard, GalleryCard, VideoCard } from '@/components/C
 import { CreatorCard } from '@/components/CreatorCard'
 import { EmptyState } from '@/components/EmptyState'
 import { FilterBar } from '@/components/FilterBar'
-import { MasonryGallery } from '@/components/MasonryGallery'
 import { SectionHeader } from '@/components/SectionHeader'
 import {
   extractCategories,
@@ -59,6 +58,13 @@ type HomePageProps = {
   }>
 }
 
+/** 保持网格条目数为偶数（或满行），避免移动端 2 列 / 桌面端 4 列出现孤立缺口 */
+function trimToCompleteRow<T>(items: T[], maxCount: number): T[] {
+  const sliced = items.slice(0, maxCount)
+  if (sliced.length <= 2) return sliced
+  return sliced.slice(0, Math.floor(sliced.length / 2) * 2)
+}
+
 export default async function HomePage({ searchParams }: HomePageProps) {
   const userPromise = getCurrentUser()
   const categoriesPromise = getCachedCategories()
@@ -70,7 +76,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const needsCategoryStats = heroBanners.length === 0
 
   const fetchHomeData = (matchedCatId: number | null) => {
-    const homeCacheKey = `content:home:${matchedCatId ?? 'all'}:${needsCategoryStats ? 'cats' : 'banners'}`
+    const homeCacheKey = `content:home:v4:${matchedCatId ?? 'all'}:${needsCategoryStats ? 'cats' : 'banners'}`
     return getCachedOrCompute(homeCacheKey, 45_000, async () => {
       const matchedCategory = matchedCatId ? { id: matchedCatId } : undefined
       const baseWhere: Where = matchedCategory
@@ -112,14 +118,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         fetchGalleriesForList({
           where: baseWhere,
           sort: '-publishedAt',
-          limit: 16,
+          limit: 24,
           pagination: false,
           includeAuthor: true,
         }),
         fetchGalleriesForList({
           where: baseWhere,
           sort: '-viewCount',
-          limit: 8,
+          limit: 14,
           pagination: false,
         }),
         fetchArticlesForList({
@@ -225,61 +231,98 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           : undefined
       preloadPublicImage(heroSrc, {
         imageSrcSet: heroSrcSet,
-        imageSizes: heroSrcSet ? '(max-width: 1024px) 100vw, 58vw' : undefined,
+        imageSizes: heroSrcSet ? '(max-width: 1024px) 100vw, 50vw' : undefined,
       })
     }
   } else if (fallbackLeadArticle?.coverImage) {
     preloadArticleCardLcp(fallbackLeadArticle.coverImage, 'lead')
   }
 
-  // 右栏极简精选索引（仅桌面端展示，3条纯排版链接，零冗余装饰盒）
-  const heroPicks: { href: string; title: string; meta: string }[] = [
-    ...articles.slice(0, 2).map((a) => ({
-      href: `/articles/${encodeURIComponent(a.slug)}`,
-      title: a.title,
-      meta: extractCategories(a.categories)[0]?.name || '文章',
-    })),
-    ...latestVideos
-      .filter((v) => !leadVideo || v.id !== leadVideo.id)
-      .slice(0, 2)
-      .map((v) => ({
+  // 首屏右侧 2 张全画幅大人物特写（桌面端三联大画报，移动端双列满行）
+  type HeroCompanion = {
+    key: string
+    href: string
+    title: string
+    imageUrl: string | null
+    imageAlt: string
+    badge: string
+  }
+
+  const usedGalleryIds = new Set<number>()
+  if (fallbackLeadGallery) usedGalleryIds.add(fallbackLeadGallery.id)
+  const usedVideoIds = new Set<number>()
+  if (leadVideo) usedVideoIds.add(leadVideo.id)
+
+  const heroCompanions: HeroCompanion[] = []
+  for (const g of [...popularGalleries, ...latestGalleries]) {
+    if (heroCompanions.length >= 2) break
+    if (usedGalleryIds.has(g.id)) continue
+    const media = resolveGalleryLeadMedia(g)
+    const imgUrl = getMediaUrl(media, 'large') || getMediaUrl(media, 'card')
+    usedGalleryIds.add(g.id)
+    heroCompanions.push({
+      key: `hc-g-${g.id}`,
+      href: `/galleries/${encodeURIComponent(g.slug)}`,
+      title: g.title,
+      imageUrl: imgUrl,
+      imageAlt: getMediaAlt(media, g.title),
+      badge: `${g.imageCount ?? g.images?.length ?? 0}P`,
+    })
+  }
+  if (heroCompanions.length < 2) {
+    for (const v of [...popularVideos, ...latestVideos]) {
+      if (heroCompanions.length >= 2) break
+      if (usedVideoIds.has(v.id)) continue
+      const imgUrl = getMediaUrl(v.coverImage, 'large') || getMediaUrl(v.coverImage, 'card')
+      usedVideoIds.add(v.id)
+      heroCompanions.push({
+        key: `hc-v-${v.id}`,
         href: `/videos/${encodeURIComponent(v.slug)}`,
         title: v.title,
-        meta: v.duration || '视频',
-      })),
-    ...popularGalleries
-      .filter((g) => !fallbackLeadGallery || g.id !== fallbackLeadGallery.id)
-      .slice(0, 3)
-      .map((g) => ({
-        href: `/galleries/${encodeURIComponent(g.slug)}`,
-        title: g.title,
-        meta: `${g.imageCount ?? g.images?.length ?? 0}P`,
-      })),
-  ].slice(0, 3)
+        imageUrl: imgUrl,
+        imageAlt: getMediaAlt(v.coverImage, v.title),
+        badge: v.duration || '视频',
+      })
+    }
+  }
 
   const featuredVideos = popularVideos
     .filter((v) => !leadVideo || v.id !== leadVideo.id)
     .slice(0, 3)
 
-  const latestVideoGrid = latestVideos
-    .filter((v) => !leadVideo || v.id !== leadVideo.id)
-    .slice(0, 8)
+  const latestVideoGrid = trimToCompleteRow(
+    latestVideos.filter((v) => !leadVideo || v.id !== leadVideo.id),
+    8,
+  )
 
-  const hotGalleries = popularGalleries
-    .filter((g) => !fallbackLeadGallery || g.id !== fallbackLeadGallery.id)
-    .slice(0, 5)
+  // 热门写真：严格满行（8 套：桌面 4×2 满行，手机 2×4 满行，零孤立缺口）
+  const hotGalleryCandidates = popularGalleries.filter((g) => !usedGalleryIds.has(g.id))
+  const hotGalleries = trimToCompleteRow(
+    hotGalleryCandidates.length >= 4
+      ? hotGalleryCandidates
+      : popularGalleries.filter((g) => !fallbackLeadGallery || g.id !== fallbackLeadGallery.id),
+    8,
+  )
 
+  // 最新画廊：严格满行（16 套：桌面 4×4 满行，手机 2×8 满行，零缺口零空白）
   const hotGalleryIdSet = new Set(hotGalleries.map((g) => g.id))
-  const latestMasonryGalleries = latestGalleries
-    .filter((g) => !fallbackLeadGallery || g.id !== fallbackLeadGallery.id)
-    .filter((g) => !hotGalleryIdSet.has(g.id) || latestGalleries.length <= 8)
-    .slice(0, 15)
+  const latestGalleryCandidates = latestGalleries.filter(
+    (g) => !usedGalleryIds.has(g.id) && !hotGalleryIdSet.has(g.id),
+  )
+  const latestGalleryGrid = trimToCompleteRow(
+    latestGalleryCandidates.length >= 4
+      ? latestGalleryCandidates
+      : latestGalleries.filter((g) => !fallbackLeadGallery || g.id !== fallbackLeadGallery.id),
+    16,
+  )
 
   const leadArticle = articles[0] ?? null
   const sideArticles = articles.slice(1, 5)
-
   const hotTags = tagStats.filter((t) => t.total > 0).slice(0, 18)
-  const featuredCollections = categoryStats.filter((c) => c.total > 0).slice(0, 4)
+  const featuredCollections = trimToCompleteRow(
+    categoryStats.filter((c) => c.total > 0),
+    4,
+  )
 
   const serverUrl = getServerUrl()
   const sameAs = collectSocialSameAs(settings)
@@ -307,15 +350,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       : categories
 
   return (
-    <div className="space-y-10 sm:space-y-14">
+    <div className="space-y-8 sm:space-y-12">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify([websiteJsonLd, organizationJsonLd]).replace(/</g, '\\u003c') }}
       />
 
-      {/* 仅在站点存在有效分类时展示极简内联分类条，避免与导航栏重复 */}
       {visibleCategories.length > 0 && (
-        <div className="-mb-4">
+        <div className="-mb-3">
           <FilterBar
             basePath="/"
             categories={visibleCategories}
@@ -350,19 +392,19 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </h1>
           )}
 
-          {/* 首屏焦点：图文分离极简杂志布局（画面零遮挡，信息克制清晰） */}
+          {/* 首屏画报三联展示：满屏大人物画幅，零裁切、零缺口、底边轻盈字幕 */}
           {(leadVideo || fallbackLeadGallery) && (
             <section
               aria-label="精选内容"
-              className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10"
+              className="grid grid-cols-1 gap-2 sm:gap-3 lg:grid-cols-12"
             >
-              {/* 左侧 7 列：完整无遮挡的高清主视觉 */}
-              <div className="lg:col-span-7">
+              {/* 主推大画幅（桌面左 6 列，手机 3:4 大幅竖图） */}
+              <div className={heroCompanions.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'}>
                 {leadVideo ? (
                   <Link
                     prefetch={false}
                     href={`/videos/${encodeURIComponent(leadVideo.slug)}`}
-                    className="group relative block aspect-[16/10] w-full overflow-hidden rounded-[12px] sm:aspect-video"
+                    className="group relative block aspect-[4/3] w-full overflow-hidden rounded-[10px] sm:aspect-[16/10] lg:aspect-auto lg:h-[520px]"
                     style={{ backgroundColor: 'var(--surface-muted)' }}
                   >
                     {(() => {
@@ -378,7 +420,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         <img
                           src={src}
                           srcSet={srcSet}
-                          sizes={srcSet ? '(max-width: 1024px) 100vw, 58vw' : undefined}
+                          sizes={srcSet ? '(max-width: 1024px) 100vw, 50vw' : undefined}
                           alt={getMediaAlt(leadVideo.coverImage, leadVideo.title)}
                           loading="eager"
                           fetchPriority="high"
@@ -387,10 +429,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         />
                       )
                     })()}
-                    <div className="absolute left-3 top-3 flex items-center gap-1.5">
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
+                    <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
                       <AccessBadge doc={leadVideo} />
                       {leadVideo.quality && (
-                        <span className="glass-floating-dark rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                        <span className="rounded-[4px] bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-[4px]">
                           {leadVideo.quality}
                         </span>
                       )}
@@ -400,17 +443,27 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         <Play className="ml-0.5 h-5 w-5 fill-current" />
                       </span>
                     </div>
-                    {leadVideo.duration && (
-                      <span className="glass-floating-dark tabular-nums absolute bottom-3 right-3 rounded-full px-2.5 py-0.5 text-[11px] font-medium">
-                        {leadVideo.duration}
-                      </span>
-                    )}
+                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5 sm:p-5">
+                      <div className="min-w-0">
+                        <p className="text-[11px] text-white/75">
+                          {extractCategories(leadVideo.categories)[0]?.name || '精选视频'} · {formatDate(leadVideo.publishedAt || leadVideo.createdAt)}
+                        </p>
+                        <h1 className="mt-0.5 line-clamp-1 text-[17px] font-semibold tracking-tight text-white sm:text-[21px]">
+                          {leadVideo.title}
+                        </h1>
+                      </div>
+                      {leadVideo.duration && (
+                        <span className="tabular-nums shrink-0 rounded-[4px] bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[4px]">
+                          {leadVideo.duration}
+                        </span>
+                      )}
+                    </div>
                   </Link>
                 ) : fallbackLeadGallery ? (
                   <Link
                     prefetch={false}
                     href={`/galleries/${encodeURIComponent(fallbackLeadGallery.slug)}`}
-                    className="group relative block aspect-[4/3] w-full overflow-hidden rounded-[12px] sm:aspect-[16/10]"
+                    className="group relative block aspect-[3/4] w-full overflow-hidden rounded-[10px] sm:aspect-[4/5] lg:aspect-auto lg:h-[540px]"
                     style={{ backgroundColor: 'var(--surface-muted)' }}
                   >
                     {(() => {
@@ -426,7 +479,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         <img
                           src={src}
                           srcSet={srcSet}
-                          sizes={srcSet ? '(max-width: 1024px) 100vw, 58vw' : undefined}
+                          sizes={srcSet ? '(max-width: 1024px) 100vw, 50vw' : undefined}
                           alt={getMediaAlt(spotlightGalleryMedia, fallbackLeadGallery.title)}
                           loading="eager"
                           fetchPriority="high"
@@ -435,112 +488,65 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         />
                       )
                     })()}
-                    <div className="absolute left-3 top-3">
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+                    <div className="absolute left-2.5 top-2.5">
                       <AccessBadge doc={fallbackLeadGallery} />
                     </div>
-                    <span className="glass-floating-dark tabular-nums absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[11px] font-medium">
-                      {fallbackLeadGallery.imageCount ?? fallbackLeadGallery.images?.length ?? 0}P
-                    </span>
+                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5 sm:p-5">
+                      <div className="min-w-0">
+                        <p className="text-[11px] text-white/80">
+                          {extractCategories(fallbackLeadGallery.categories)[0]?.name ||
+                            (fallbackLeadGallery.galleryType === 'portrait' ? '高清写真' : '精选图集')}
+                        </p>
+                        <h1 className="mt-0.5 line-clamp-1 text-[17px] font-semibold tracking-tight text-white sm:text-[21px]">
+                          {fallbackLeadGallery.title}
+                        </h1>
+                      </div>
+                      <span className="tabular-nums shrink-0 rounded-[4px] bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[4px]">
+                        {fallbackLeadGallery.imageCount ?? fallbackLeadGallery.images?.length ?? 0}P
+                      </span>
+                    </div>
                   </Link>
                 ) : null}
               </div>
 
-              {/* 右侧 5 列：纯粹杂志排版信息 + 3 条极简精选链接 */}
-              <div className="flex flex-col justify-center space-y-5 lg:col-span-5">
-                {leadVideo ? (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                      <span className="font-medium" style={{ color: 'var(--text)' }}>
-                        {extractCategories(leadVideo.categories)[0]?.name || '精选视频'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{formatDate(leadVideo.publishedAt || leadVideo.createdAt)}</span>
-                    </div>
-                    <h1 className="text-[22px] font-semibold leading-[1.3] tracking-[-0.02em] sm:text-[26px]" style={{ color: 'var(--text)' }}>
-                      <Link prefetch={false} href={`/videos/${encodeURIComponent(leadVideo.slug)}`} className="transition-opacity hover:opacity-75">
-                        {leadVideo.title}
-                      </Link>
-                    </h1>
-                    {leadVideo.description && (
-                      <p className="line-clamp-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                        {leadVideo.description}
-                      </p>
-                    )}
-                    <div className="pt-1">
-                      <Link
-                        prefetch={false}
-                        href={`/videos/${encodeURIComponent(leadVideo.slug)}`}
-                        className="btn-primary h-9 rounded-full px-5 text-[13px]"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        <span>立即播放</span>
-                      </Link>
-                    </div>
-                  </div>
-                ) : fallbackLeadGallery ? (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                      <span className="font-medium" style={{ color: 'var(--text)' }}>
-                        {extractCategories(fallbackLeadGallery.categories)[0]?.name ||
-                          (fallbackLeadGallery.galleryType === 'portrait' ? '高清写真' : '精选图集')}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {fallbackLeadGallery.imageCount ?? fallbackLeadGallery.images?.length ?? 0}P
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {formatDate(fallbackLeadGallery.publishedAt || fallbackLeadGallery.createdAt)}
-                      </span>
-                    </div>
-                    <h1 className="text-[22px] font-semibold leading-[1.3] tracking-[-0.02em] sm:text-[26px]" style={{ color: 'var(--text)' }}>
-                      <Link prefetch={false} href={`/galleries/${encodeURIComponent(fallbackLeadGallery.slug)}`} className="transition-opacity hover:opacity-75">
-                        {fallbackLeadGallery.title}
-                      </Link>
-                    </h1>
-                    {fallbackLeadGallery.description && (
-                      <p className="line-clamp-2 text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                        {fallbackLeadGallery.description}
-                      </p>
-                    )}
-                    <div className="pt-1">
-                      <Link
-                        prefetch={false}
-                        href={`/galleries/${encodeURIComponent(fallbackLeadGallery.slug)}`}
-                        className="btn-primary h-9 rounded-full px-5 text-[13px]"
-                      >
-                        <span>浏览图集</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </div>
-                  </div>
-                ) : null}
-
-                {heroPicks.length > 0 && (
-                  <div className="hidden space-y-1 border-t pt-5 lg:block" style={{ borderColor: 'var(--border)' }}>
-                    {heroPicks.map((pick, idx) => (
-                      <Link
-                        key={`${pick.href}-${idx}`}
-                        prefetch={false}
-                        href={pick.href}
-                        className="group flex items-baseline justify-between gap-4 py-2 transition-opacity hover:opacity-70"
-                      >
-                        <span className="flex min-w-0 items-baseline gap-3">
-                          <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--text-faint)' }}>
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="truncate text-[14px] font-medium" style={{ color: 'var(--text)' }}>
-                            {pick.title}
-                          </span>
+              {/* 右侧 2 张高画幅人物特写（桌面右 6 列平分 3+3，手机双列满行） */}
+              {heroCompanions.length > 0 && (
+                <div
+                  className={`grid gap-2 sm:gap-3 lg:col-span-6 ${
+                    heroCompanions.length >= 2 ? 'grid-cols-2' : 'grid-cols-1'
+                  }`}
+                >
+                  {heroCompanions.map((item) => (
+                    <Link
+                      key={item.key}
+                      prefetch={false}
+                      href={item.href}
+                      className="group relative block aspect-[2/3] w-full overflow-hidden rounded-[10px] lg:aspect-auto lg:h-[540px]"
+                      style={{ backgroundColor: 'var(--surface-muted)' }}
+                    >
+                      {item.imageUrl && (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.imageAlt}
+                          loading="eager"
+                          decoding="async"
+                          className="media-zoom h-full w-full object-cover object-top"
+                        />
+                      )}
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 sm:p-4">
+                        <h2 className="min-w-0 line-clamp-1 text-[13px] font-medium text-white sm:text-[15px]">
+                          {item.title}
+                        </h2>
+                        <span className="tabular-nums shrink-0 rounded-[4px] bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-[4px]">
+                          {item.badge}
                         </span>
-                        <span className="tabular-nums shrink-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                          {pick.meta}
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
@@ -553,13 +559,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
           {/* 精选视频 */}
           {featuredVideos.length > 0 && (
-            <section className="space-y-5 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
+            <section className="space-y-4">
               <SectionHeader
                 title="精选视频"
                 href={`/videos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
                 actionLabel="全部视频"
               />
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
                 {featuredVideos.map((video) => (
                   <VideoCard
                     key={`feat-v-${video.id}`}
@@ -574,13 +580,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
           {/* 最新视频 */}
           {latestVideoGrid.length > 0 && (
-            <section className="cv-auto space-y-5 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
+            <section className="space-y-4">
               <SectionHeader
                 title="最新视频"
                 href={`/videos${categoryQuery}`}
                 actionLabel="查看更多"
               />
-              <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3.5 lg:grid-cols-4 lg:gap-4">
                 {latestVideoGrid.map((video) => (
                   <VideoCard key={`lat-v-${video.id}`} video={video} />
                 ))}
@@ -588,15 +594,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </section>
           )}
 
-          {/* 热门写真（极简无框 5 列画廊横展） */}
+          {/* 热门写真（4列桌面 / 2列手机，严格偶数满行，人物大画幅 2:3 展示） */}
           {hotGalleries.length > 0 && (
-            <section className="cv-auto space-y-5 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
+            <section className="space-y-3.5 sm:space-y-4">
               <SectionHeader
                 title="热门写真"
                 href={`/photosets${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
                 actionLabel="全部写真"
               />
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3.5 lg:gap-4">
                 {hotGalleries.map((gallery) => (
                   <GalleryCard key={`hot-g-${gallery.id}`} gallery={gallery} variant="portrait" />
                 ))}
@@ -604,28 +610,38 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </section>
           )}
 
-          {/* 最新画廊（自然画幅无框瀑布流） */}
-          {latestMasonryGalleries.length > 0 && (
-            <section className="cv-auto space-y-5 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
+          {/* 最新画廊（规整满行高画幅人像网格，彻底消除移动端留白断层） */}
+          {latestGalleryGrid.length > 0 && (
+            <section className="space-y-3.5 sm:space-y-4">
               <SectionHeader
                 title="最新画廊"
                 href={`/galleries${categoryQuery}`}
-                actionLabel="浏览全部"
+                actionLabel="全部图集"
               />
-              <MasonryGallery galleries={latestMasonryGalleries} keyPrefix="lat-g" />
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3.5 lg:gap-4">
+                {latestGalleryGrid.map((gallery) => (
+                  <GalleryCard key={`lat-g-${gallery.id}`} gallery={gallery} variant="portrait" />
+                ))}
+              </div>
+              <div className="pt-2 text-center">
+                <Link
+                  prefetch={false}
+                  href={`/galleries${categoryQuery}`}
+                  className="btn-outline h-9 rounded-full px-6 text-[13px]"
+                >
+                  <span>浏览全部画廊</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </section>
           )}
 
-          {/* 专题合集 / 策展横幅 */}
+          {/* 专题精选 */}
           {(heroBanners.length > 0 || featuredCollections.length > 0) && (
-            <section aria-label="编辑精选专题" className="cv-auto space-y-5 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
-              <SectionHeader
-                title="专题精选"
-                href="/explore"
-                actionLabel="探索广场"
-              />
+            <section aria-label="编辑精选专题" className="space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+              <SectionHeader title="专题精选" href="/explore" actionLabel="探索广场" />
               {heroBanners.length > 0 ? (
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {heroBanners.map((banner, idx) => {
                     const thumbUrl = getMediaUrl(banner.image, 'thumbnail')
                     const cardUrl = getMediaUrl(banner.image, 'card')
@@ -638,7 +654,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         className="group grid grid-cols-1 items-center gap-4 sm:grid-cols-12"
                       >
                         {bgUrl && (
-                          <div className="aspect-[16/10] overflow-hidden rounded-[10px] sm:col-span-5" style={{ backgroundColor: 'var(--surface-muted)' }}>
+                          <div className="aspect-[16/10] overflow-hidden rounded-[8px] sm:col-span-5" style={{ backgroundColor: 'var(--surface-muted)' }}>
                             <img
                               src={bgUrl}
                               alt={getMediaAlt(banner.image, banner.title)}
@@ -663,7 +679,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   })}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
                   {featuredCollections.map((col) => (
                     <Link
                       prefetch={false}
@@ -672,7 +688,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                       className="group block"
                     >
                       <div
-                        className="aspect-[16/10] w-full overflow-hidden rounded-[10px]"
+                        className="aspect-[16/10] w-full overflow-hidden rounded-[8px]"
                         style={{ backgroundColor: 'var(--surface-muted)' }}
                       >
                         {col.coverUrl ? (
@@ -689,7 +705,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                           </div>
                         )}
                       </div>
-                      <h3 className="mt-2.5 text-[15px] font-medium group-hover:opacity-75" style={{ color: 'var(--text)' }}>
+                      <h3 className="mt-2 text-[14px] font-medium group-hover:opacity-75" style={{ color: 'var(--text)' }}>
                         {col.name}
                       </h3>
                       <p className="tabular-nums mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
@@ -702,14 +718,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </section>
           )}
 
-          {/* 最新文章 */}
+          {/* 专栏文章 */}
           {leadArticle && (
-            <section className={`${fallbackLeadArticle ? '' : 'cv-auto '}space-y-5 border-t pt-10`} style={{ borderColor: 'var(--border)' }}>
-              <SectionHeader
-                title="专栏文章"
-                href={`/articles${categoryQuery}`}
-                actionLabel="全部文章"
-              />
+            <section className="space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+              <SectionHeader title="专栏文章" href={`/articles${categoryQuery}`} actionLabel="全部文章" />
               {sideArticles.length > 0 ? (
                 <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
                   <div className="lg:col-span-5">
@@ -739,7 +751,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
           {/* 热门标签与创作者 */}
           {(hotTags.length > 0 || recommendedCreators.length > 0) && (
-            <section className="cv-auto grid grid-cols-1 gap-10 border-t pt-10 lg:grid-cols-12" style={{ borderColor: 'var(--border)' }}>
+            <section className="grid grid-cols-1 gap-8 border-t pt-8 lg:grid-cols-12" style={{ borderColor: 'var(--border)' }}>
               {hotTags.length > 0 && (
                 <div className={`space-y-4 ${recommendedCreators.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
                   <SectionHeader title="热门标签" href="/tags" actionLabel="全部标签" />
@@ -783,7 +795,7 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
   if (recentHistory.length === 0) return null
 
   return (
-    <section aria-label="继续浏览" className="space-y-3 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+    <section aria-label="继续浏览" className="space-y-3 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[13px] font-medium" style={{ color: 'var(--text)' }}>
           <History className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
@@ -798,16 +810,16 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
           全部足迹 →
         </Link>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {recentHistory.map((item) => (
           <Link
             prefetch={false}
             key={item.key}
             href={item.href}
-            className="group flex items-center gap-3 rounded-[8px] bg-[var(--surface-subtle)] p-2 transition-colors hover:bg-[var(--surface-hover)]"
+            className="group flex items-center gap-2.5 rounded-[8px] bg-[var(--surface-subtle)] p-2 transition-colors hover:bg-[var(--surface-hover)]"
           >
             <div
-              className="h-11 w-16 shrink-0 overflow-hidden rounded-[6px]"
+              className="h-11 w-14 shrink-0 overflow-hidden rounded-[6px]"
               style={{ backgroundColor: 'var(--surface-muted)' }}
             >
               {item.coverUrl ? (
@@ -816,15 +828,15 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
                   alt={item.title}
                   loading="lazy"
                   decoding="async"
-                  className="media-zoom h-full w-full object-cover"
+                  className="media-zoom h-full w-full object-cover object-top"
                 />
               ) : null}
             </div>
             <div className="min-w-0 flex-1">
-              <span className="inline-block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="inline-block text-[10px]" style={{ color: 'var(--text-muted)' }}>
                 {item.badge}
               </span>
-              <p className="truncate text-[13px] font-medium leading-snug group-hover:opacity-75" style={{ color: 'var(--text)' }}>
+              <p className="truncate text-[12px] font-medium leading-snug group-hover:opacity-75" style={{ color: 'var(--text)' }}>
                 {item.title}
               </p>
             </div>

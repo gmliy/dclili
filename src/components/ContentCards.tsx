@@ -215,7 +215,7 @@ export function VideoCard({
 
   return (
     <div className="group relative">
-      <div className="absolute right-2 top-2 z-10 opacity-90 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+      <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
         <WatchLaterButton targetType="videos" targetId={video.id} />
       </div>
 
@@ -322,10 +322,10 @@ export function GalleryCard({
       ? `${intrinsicWidth} / ${intrinsicHeight}`
       : undefined
 
-  /* 极简无框视觉画廊卡片：让高清摄影作品本身成为绝对视觉主体 */
+  /* 极简无框高画幅摄影卡片：2:3 经典人像比例，人物主体饱满，移动端无遮挡图标 */
   return (
-    <div className="group relative break-inside-avoid">
-      <div className="absolute right-2 top-2 z-10 opacity-90 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+    <div className="group relative">
+      <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
         <WatchLaterButton targetType="galleries" targetId={gallery.id} />
       </div>
 
@@ -335,8 +335,8 @@ export function GalleryCard({
         className="block"
       >
         <div
-          className={`relative w-full overflow-hidden rounded-[10px] ${
-            isMasonry ? '' : isPortrait ? 'aspect-[3/4]' : 'aspect-[4/5]'
+          className={`relative w-full overflow-hidden rounded-[8px] ${
+            isMasonry ? '' : isPortrait ? 'aspect-[2/3]' : 'aspect-[3/4]'
           }`}
           style={{
             backgroundColor: 'var(--surface-muted)',
@@ -356,7 +356,7 @@ export function GalleryCard({
             />
           ) : (
             <div
-              className="flex aspect-[3/4] w-full items-center justify-center"
+              className="flex aspect-[2/3] w-full items-center justify-center"
               style={{ color: 'var(--text-muted)' }}
             >
               <Images className="h-8 w-8 opacity-35" />
@@ -368,14 +368,14 @@ export function GalleryCard({
           </div>
 
           {count > 0 && (
-            <span className="glass-floating-dark tabular-nums absolute bottom-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-medium">
+            <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-[4px]">
               {count}P
             </span>
           )}
         </div>
 
         <h3
-          className="mt-2 line-clamp-1 text-[13px] font-medium leading-snug transition-opacity group-hover:opacity-70"
+          className="mt-1.5 line-clamp-1 text-[13px] font-medium leading-snug transition-opacity group-hover:opacity-70"
           style={{ color: 'var(--text)' }}
         >
           {gallery.title}

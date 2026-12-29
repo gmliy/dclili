@@ -401,7 +401,7 @@ export function GalleryLightbox({
       {viewMode === 'stage' && activeItem ? (
         <div className="space-y-3">
           <div
-            className="relative flex min-h-[360px] items-center justify-center overflow-hidden rounded-[8px] border px-3 py-6 transition-colors sm:min-h-[540px] sm:px-14 sm:py-10"
+            className="relative flex min-h-[380px] items-center justify-center overflow-hidden rounded-[8px] border px-0 py-0 transition-colors sm:min-h-[560px] sm:px-10 sm:py-6"
             style={
               darkCanvas
                 ? { backgroundColor: '#111111', borderColor: '#262626' }

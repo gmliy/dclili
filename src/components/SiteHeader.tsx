@@ -310,7 +310,7 @@ export function SiteHeader({
           />
         ) : null}
 
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-[52px] max-w-[1600px] items-center justify-between gap-3 px-2.5 sm:px-4 md:h-14 lg:px-6">
           {/* 左侧极简品牌字标（无厚重方块底框） */}
           <Link
             prefetch={false}
