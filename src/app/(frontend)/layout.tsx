@@ -5,6 +5,7 @@ import React from 'react'
 
 import { BackToTopButton } from '@/components/BackToTopButton'
 import { MobileBottomNav } from '@/components/MobileBottomNav'
+import { NavigationProgress } from '@/components/NavigationProgress'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ANN_DISMISS_COOKIE, VIP_DISMISS_COOKIE, hashAnnouncementToken } from '@/lib/bannerDismiss'
@@ -231,6 +232,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
         ))}
       </head>
       <body data-turnstile-site-key={turnstileCfg.enabled ? turnstileCfg.siteKey : ""} className="flex min-h-[100svh] flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] antialiased md:pb-0">
+        <NavigationProgress />
         {umamiScriptUrl && umamiWebsiteId ? (
           <Script
             src={umamiScriptUrl}

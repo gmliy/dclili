@@ -68,7 +68,7 @@ const fetchVideoBySlug = cache(async (rawSlug: string): Promise<Video | null> =>
   if (!slug) return null
   return getCachedOrCompute(
     `content:detail:videos:${slug}`,
-    30_000,
+    180_000,
     async () => {
       const payload = await getPayloadClient()
       const res = await payload.find({
@@ -79,6 +79,7 @@ const fetchVideoBySlug = cache(async (rawSlug: string): Promise<Video | null> =>
         limit: 1,
         pagination: false,
         depth: 1,
+        overrideAccess: true,
       })
       const doc = (res.docs[0] as Video | undefined) ?? null
       if (doc && typeof doc.author === 'object' && doc.author) {
@@ -87,7 +88,7 @@ const fetchVideoBySlug = cache(async (rawSlug: string): Promise<Video | null> =>
       }
       return doc
     },
-    { staleWhileRevalidateMs: 60_000 },
+    { staleWhileRevalidateMs: 600_000 },
   )
 })
 

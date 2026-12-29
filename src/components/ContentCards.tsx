@@ -88,7 +88,7 @@ export function VideoCard({
       <Link
         prefetch={false}
         href={`/videos/${encodeURIComponent(video.slug)}`}
-        className="group flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+        className="group flex cursor-pointer items-start gap-3 py-3 transition-opacity active:opacity-70 first:pt-0 last:pb-0"
       >
         <div
           className="relative aspect-video w-36 shrink-0 overflow-hidden rounded-[8px] sm:w-40"
@@ -145,7 +145,7 @@ export function VideoCard({
       <Link
         prefetch={false}
         href={`/videos/${encodeURIComponent(video.slug)}`}
-        className="group block"
+        className="group block cursor-pointer transition-opacity active:opacity-75"
       >
         <div
           className="relative aspect-video w-full overflow-hidden rounded-[10px]"
@@ -190,7 +190,7 @@ export function VideoCard({
           </div>
         </div>
 
-        <div className="mt-2.5 space-y-1">
+        <div className="pt-2.5 pb-0.5 space-y-1">
           <h3
             className="line-clamp-2 text-[15px] font-medium leading-snug tracking-tight transition-opacity group-hover:opacity-75"
             style={{ color: 'var(--text)' }}
@@ -219,7 +219,11 @@ export function VideoCard({
         <WatchLaterButton targetType="videos" targetId={video.id} />
       </div>
 
-      <Link prefetch={false} href={`/videos/${encodeURIComponent(video.slug)}`} className="block">
+      <Link
+        prefetch={false}
+        href={`/videos/${encodeURIComponent(video.slug)}`}
+        className="block cursor-pointer transition-opacity active:opacity-75"
+      >
         <div
           className="relative aspect-video w-full overflow-hidden rounded-[10px]"
           style={{ backgroundColor: 'var(--surface-muted)' }}
@@ -263,7 +267,7 @@ export function VideoCard({
           </div>
         </div>
 
-        <div className="mt-2.5 space-y-1">
+        <div className="pt-2.5 pb-0.5 space-y-1">
           <h3
             className="line-clamp-2 text-[14px] font-medium leading-snug transition-opacity group-hover:opacity-75"
             style={{ color: 'var(--text)' }}
@@ -332,7 +336,7 @@ export function GalleryCard({
       <Link
         prefetch={false}
         href={`/galleries/${encodeURIComponent(gallery.slug)}`}
-        className="block"
+        className="block cursor-pointer transition-opacity active:opacity-75"
       >
         <div
           className={`relative w-full overflow-hidden rounded-[10px] ${
@@ -374,12 +378,14 @@ export function GalleryCard({
           )}
         </div>
 
-        <h3
-          className="mt-2 line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-70"
-          style={{ color: 'var(--text)' }}
-        >
-          {gallery.title}
-        </h3>
+        <div className="pt-2 pb-1">
+          <h3
+            className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-70"
+            style={{ color: 'var(--text)' }}
+          >
+            {gallery.title}
+          </h3>
+        </div>
       </Link>
     </div>
   )

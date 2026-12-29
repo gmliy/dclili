@@ -90,7 +90,7 @@ const fetchArticleBySlug = cache(async (rawSlug: string): Promise<Article | null
   if (!slug) return null
   return getCachedOrCompute(
     `content:detail:articles:${slug}`,
-    30_000,
+    180_000,
     async () => {
       const payload = await getPayloadClient()
       const res = await payload.find({
@@ -101,6 +101,7 @@ const fetchArticleBySlug = cache(async (rawSlug: string): Promise<Article | null
         limit: 1,
         pagination: false,
         depth: 1,
+        overrideAccess: true,
       })
       const doc = (res.docs[0] as Article | undefined) ?? null
       if (doc && typeof doc.author === 'object' && doc.author) {
@@ -109,7 +110,7 @@ const fetchArticleBySlug = cache(async (rawSlug: string): Promise<Article | null
       }
       return doc
     },
-    { staleWhileRevalidateMs: 60_000 },
+    { staleWhileRevalidateMs: 600_000 },
   )
 })
 

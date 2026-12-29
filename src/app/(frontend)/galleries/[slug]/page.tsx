@@ -25,6 +25,8 @@ import {
   extractTags,
   fetchGalleriesForList,
   formatDate,
+  getCachedCategories,
+  getCachedTags,
   getCurrentUser,
   getDisplayName,
   getMediaAlt,
@@ -73,9 +75,10 @@ const fetchGalleryBySlug = cache(async (rawSlug: string): Promise<Gallery | null
   if (!slug) return null
   return getCachedOrCompute(
     `content:detail:galleries:${slug}`,
-    30_000,
+    180_000,
     async () => {
       const payload = await getPayloadClient()
+      // 使用 depth: 0 避免 Payload 对 80~110 张关联 Media 执行超重嵌套 JOIN，改为单次窄字段批量补全
       const res = await payload.find({
         collection: 'galleries',
         where: {
@@ -83,16 +86,104 @@ const fetchGalleryBySlug = cache(async (rawSlug: string): Promise<Gallery | null
         },
         limit: 1,
         pagination: false,
-        depth: 1,
+        depth: 0,
+        overrideAccess: true,
       })
       const doc = (res.docs[0] as Gallery | undefined) ?? null
-      if (doc && typeof doc.author === 'object' && doc.author) {
-        const [hydratedAuthor] = await hydrateCreatorAvatars([doc.author as User])
-        if (hydratedAuthor) doc.author = hydratedAuthor
+      if (!doc) return null
+
+      const mediaIdSet = new Set<number>()
+      if (typeof doc.coverImage === 'number' && doc.coverImage > 0) {
+        mediaIdSet.add(doc.coverImage)
       }
+      if (Array.isArray(doc.images)) {
+        for (const entry of doc.images) {
+          if (typeof entry?.image === 'number' && entry.image > 0) {
+            mediaIdSet.add(entry.image)
+          }
+        }
+      }
+      const authorId = typeof doc.author === 'number' && doc.author > 0 ? doc.author : null
+      const mediaIds = Array.from(mediaIdSet)
+
+      const [mediaDocs, allCategories, allTags, rawAuthor] = await Promise.all([
+        mediaIds.length > 0
+          ? payload
+              .find({
+                collection: 'media',
+                where: { id: { in: mediaIds } },
+                limit: mediaIds.length,
+                pagination: false,
+                depth: 0,
+                select: {
+                  url: true,
+                  filename: true,
+                  alt: true,
+                  width: true,
+                  height: true,
+                  accessLevel: true,
+                  prefix: true,
+                  sizes: true,
+                } as never,
+                overrideAccess: true,
+              })
+              .then((r) => r.docs as Media[])
+          : Promise.resolve([] as Media[]),
+        getCachedCategories().catch(() => []),
+        getCachedTags().catch(() => []),
+        authorId
+          ? payload
+              .findByID({
+                collection: 'users',
+                id: authorId,
+                depth: 0,
+                overrideAccess: true,
+              })
+              .then((u) => u as User)
+              .catch(() => null)
+          : Promise.resolve(null),
+      ])
+
+      const mediaMap = new Map<number, Media>()
+      for (const m of mediaDocs) {
+        mediaMap.set(m.id, m)
+      }
+
+      if (typeof doc.coverImage === 'number') {
+        const hydratedCover = mediaMap.get(doc.coverImage)
+        if (hydratedCover) doc.coverImage = hydratedCover
+      }
+
+      if (Array.isArray(doc.images)) {
+        doc.images = doc.images.map((entry) => {
+          if (typeof entry?.image === 'number') {
+            const hydrated = mediaMap.get(entry.image)
+            if (hydrated) return { ...entry, image: hydrated }
+          }
+          return entry
+        })
+      }
+
+      if (Array.isArray(doc.categories) && allCategories.length > 0) {
+        const catMap = new Map(allCategories.map((c) => [c.id, c]))
+        doc.categories = doc.categories.map((c) =>
+          typeof c === 'number' ? (catMap.get(c) ?? c) : c,
+        )
+      }
+
+      if (Array.isArray(doc.tags) && allTags.length > 0) {
+        const tagMap = new Map(allTags.map((t) => [t.id, t]))
+        doc.tags = doc.tags.map((t) => (typeof t === 'number' ? (tagMap.get(t) ?? t) : t))
+      }
+
+      if (rawAuthor) {
+        const [hydratedAuthor] = await hydrateCreatorAvatars([rawAuthor])
+        doc.author = hydratedAuthor || rawAuthor
+      }
+
       return doc
     },
-    { staleWhileRevalidateMs: 60_000 },
+    { staleWhileRevalidateMs: 600_000 },
   )
 })
 
