@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Expand, Loader2, Moon, RotateCcw, Sun, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Expand, Loader2, Moon, RotateCcw, Sun, X, ZoomIn, ZoomOut } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -18,6 +18,9 @@ export type LightboxImageItem = {
   width?: number | null
   height?: number | null
 }
+
+const STREAM_INITIAL_COUNT = 8
+const STREAM_STEP_COUNT = 12
 
 export function GalleryLightbox({
   items,
@@ -69,10 +72,12 @@ export function GalleryLightbox({
   }
 
   const [viewMode, setViewMode] = useState<'stage' | 'stream'>('stage')
+  const [streamVisibleCount, setStreamVisibleCount] = useState(STREAM_INITIAL_COUNT)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const [zoomed, setZoomed] = useState(false)
   const [stageLoading, setStageLoading] = useState(false)
   const [fsLoading, setFsLoading] = useState(false)
+  const streamTopRef = useRef<HTMLDivElement | null>(null)
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
   const filmstripRef = useRef<HTMLDivElement | null>(null)
@@ -98,6 +103,7 @@ export function GalleryLightbox({
     setZoomed(false)
     setStageLoading(false)
     setFsLoading(false)
+    setStreamVisibleCount(STREAM_INITIAL_COUNT)
     if (!storageKey || items.length < 6) {
       setCurrentIndex(0)
       setRestoredFromIndex(null)
@@ -352,7 +358,10 @@ export function GalleryLightbox({
             <button
               type="button"
               aria-pressed={viewMode === 'stream'}
-              onClick={() => setViewMode('stream')}
+              onClick={() => {
+                setStreamVisibleCount(STREAM_INITIAL_COUNT)
+                setViewMode('stream')
+              }}
               className={`h-7 rounded-full px-2.5 text-[12px] font-medium transition-all ${
                 viewMode === 'stream' ? 'shadow-xs' : 'hover:text-[var(--text)]'
               }`}
@@ -628,58 +637,146 @@ export function GalleryLightbox({
           )}
         </div>
       ) : (
-        /* 模式二：沉浸长图连看流（移动端全宽无缝杂志画册，桌面端 2~3 列） */
-        <div
-          className={`-mx-2.5 grid grid-cols-1 gap-1.5 transition-colors sm:mx-0 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 ${
-            darkCanvas ? 'p-1.5 sm:rounded-[14px] sm:p-3' : ''
-          }`}
-          style={darkCanvas ? { backgroundColor: '#0e0e0e' } : undefined}
-        >
-          {items.map((item, idx) => (
-            <figure key={item.id} className="group">
-              <button
-                type="button"
-                onClick={() => {
-                  setRestoredFromIndex(null)
-                  setCurrentIndex(idx)
-                  setFsLoading(false)
-                  setFullscreenOpen(true)
-                }}
-                className="relative block w-full cursor-zoom-in overflow-hidden text-left sm:rounded-[10px]"
-                style={{ backgroundColor: darkCanvas ? '#1a1a1a' : 'var(--surface-muted)' }}
-                aria-label={`查看大图 ${idx + 1} / ${items.length}`}
-              >
-                <img
-                  src={hdStream ? item.largeUrl : item.thumbUrl}
-                  alt={item.alt}
-                  width={item.width ?? undefined}
-                  height={item.height ?? undefined}
-                  loading={idx < 4 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  className="media-zoom block h-auto w-full object-cover"
-                  style={
-                    item.width && item.height
-                      ? { aspectRatio: `${item.width} / ${item.height}` }
-                      : undefined
-                  }
-                />
-                <span className="glass-floating-dark tabular-nums pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-medium opacity-0 transition-opacity group-hover:opacity-100">
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-                <span className="glass-floating-dark pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100">
-                  <Expand className="h-3.5 w-3.5" />
-                </span>
-              </button>
-              {item.caption && (
-                <figcaption
-                  className="mt-1.5 px-2.5 text-xs leading-relaxed sm:px-0"
-                  style={{ color: darkCanvas ? '#b3b3b3' : 'var(--text-secondary)' }}
+        /* 模式二：按需分批展开长图流（首屏仅展示 8 张避免整页过长，支持分批加载/全部展开/收起） */
+        <div ref={streamTopRef} className="space-y-4">
+          {(() => {
+            const shownCount = Math.min(streamVisibleCount, items.length)
+            const visibleStreamItems = items.slice(0, shownCount)
+            const remaining = Math.max(0, items.length - shownCount)
+            const nextBatch = Math.min(STREAM_STEP_COUNT, remaining)
+            const streamProgress = items.length > 0 ? (shownCount / items.length) * 100 : 100
+
+            return (
+              <>
+                <div
+                  className={`-mx-2.5 grid grid-cols-1 gap-1.5 transition-colors sm:mx-0 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 ${
+                    darkCanvas ? 'p-1.5 sm:rounded-[14px] sm:p-3' : ''
+                  }`}
+                  style={darkCanvas ? { backgroundColor: '#0e0e0e' } : undefined}
                 >
-                  {item.caption}
-                </figcaption>
-              )}
-            </figure>
-          ))}
+                  {visibleStreamItems.map((item, idx) => (
+                    <figure key={item.id} className="group">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestoredFromIndex(null)
+                          setCurrentIndex(idx)
+                          setFsLoading(false)
+                          setFullscreenOpen(true)
+                        }}
+                        className="relative block w-full cursor-zoom-in overflow-hidden text-left sm:rounded-[10px]"
+                        style={{ backgroundColor: darkCanvas ? '#1a1a1a' : 'var(--surface-muted)' }}
+                        aria-label={`查看大图 ${idx + 1} / ${items.length}`}
+                      >
+                        <img
+                          src={hdStream ? item.largeUrl : item.thumbUrl}
+                          alt={item.alt}
+                          width={item.width ?? undefined}
+                          height={item.height ?? undefined}
+                          loading={idx < 4 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          className="media-zoom block h-auto w-full object-cover"
+                          style={
+                            item.width && item.height
+                              ? { aspectRatio: `${item.width} / ${item.height}` }
+                              : undefined
+                          }
+                        />
+                        <span className="glass-floating-dark tabular-nums pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-medium opacity-85 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span className="glass-floating-dark pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100">
+                          <Expand className="h-3.5 w-3.5" />
+                        </span>
+                      </button>
+                      {item.caption && (
+                        <figcaption
+                          className="mt-1.5 px-2.5 text-xs leading-relaxed sm:px-0"
+                          style={{ color: darkCanvas ? '#b3b3b3' : 'var(--text-secondary)' }}
+                        >
+                          {item.caption}
+                        </figcaption>
+                      )}
+                    </figure>
+                  ))}
+                </div>
+
+                {items.length > STREAM_INITIAL_COUNT && (
+                  <div
+                    className="space-y-3 rounded-[14px] border px-4 py-4 text-center"
+                    style={{
+                      backgroundColor: 'var(--surface-subtle)',
+                      borderColor: 'var(--border)',
+                    }}
+                  >
+                    <div className="mx-auto max-w-xs space-y-1.5">
+                      <p className="tabular-nums text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        已展示 {shownCount} / {items.length} 张
+                        {remaining > 0 ? ` · 还有 ${remaining} 张未展开` : ' · 已全部展开'}
+                      </p>
+                      <div
+                        className="h-[3px] w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: 'var(--border-strong)' }}
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300 ease-out"
+                          style={{
+                            width: `${streamProgress}%`,
+                            backgroundColor: 'var(--text)',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {remaining > 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setStreamVisibleCount((c) => Math.min(items.length, c + STREAM_STEP_COUNT))}
+                            className="btn-primary h-9 rounded-full px-4 text-[12.5px] font-medium"
+                          >
+                            <ChevronDown className="h-3.5 w-3.5" />
+                            <span className="tabular-nums">展开下 {nextBatch} 张</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setStreamVisibleCount(items.length)}
+                            className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                          >
+                            <span className="tabular-nums">展开全部 ({remaining})</span>
+                          </button>
+                        </>
+                      ) : null}
+
+                      {shownCount > STREAM_INITIAL_COUNT && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStreamVisibleCount(STREAM_INITIAL_COUNT)
+                            streamTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                          }}
+                          className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                        >
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          <span>收起长图</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('stage')}
+                        className="btn-ghost h-9 rounded-full px-3 text-[12px]"
+                      >
+                        切回单张
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )
+          })()}
         </div>
       )}
 

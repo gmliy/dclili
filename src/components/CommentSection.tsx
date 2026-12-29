@@ -3,7 +3,6 @@
 import { CornerDownRight, Crown, Loader2, MessageSquare, Send, ShieldCheck, Trash2, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 import { ReportButton } from '@/components/ReportButton'
@@ -14,6 +13,10 @@ import type { TargetCollection } from '@/payload-types'
 
 const TurnstileWidget = dynamic(
   () => import('@/components/TurnstileWidget').then((m) => m.TurnstileWidget),
+  { ssr: false },
+)
+const AuthPromptModal = dynamic(
+  () => import('@/components/AuthPromptModal').then((m) => m.AuthPromptModal),
   { ssr: false },
 )
 
@@ -65,7 +68,6 @@ export function CommentSection({
   currentUserId = null,
   isAdmin = false,
 }: CommentSectionProps) {
-  const pathname = usePathname()
   const [comments, setComments] = useState<CommentItem[]>(initialComments)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(initialHasMore)
@@ -81,6 +83,7 @@ export function CommentSection({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [mountTurnstile, setMountTurnstile] = useState(false)
+  const [authModalOpen, setAuthModalOpen] = useState(false)
   const sectionRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
@@ -473,14 +476,22 @@ export function CommentSection({
             <MessageSquare className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
             <span>登录后即可参与评论与互动</span>
           </div>
-          <Link
-            prefetch={false}
-            href={`/login?redirect=${encodeURIComponent(pathname || '/')}`}
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
             className="btn-outline h-8 rounded-full px-4 text-[12px] font-medium"
           >
             登录
-          </Link>
+          </button>
         </div>
+      )}
+
+      {authModalOpen && (
+        <AuthPromptModal
+          open={authModalOpen}
+          reason="generic"
+          onClose={() => setAuthModalOpen(false)}
+        />
       )}
 
       <div className="mt-5 space-y-4">

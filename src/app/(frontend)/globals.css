@@ -249,6 +249,37 @@ html[data-theme="dark"] {
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
   }
 
+  /* 高级通透毛玻璃弹窗（浅/深色独立调校，带顶部玻璃高光边） */
+  .glass-modal {
+    background-color: rgba(255, 255, 255, 0.76);
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    box-shadow:
+      0 24px 64px rgba(0, 0, 0, 0.16),
+      0 2px 10px rgba(0, 0, 0, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(26px) saturate(190%);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+  }
+
+  html[data-theme="dark"] .glass-modal {
+    background-color: rgba(22, 22, 24, 0.76);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow:
+      0 28px 72px rgba(0, 0, 0, 0.62),
+      0 2px 12px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+
+  .glass-inset {
+    background-color: rgba(17, 17, 17, 0.045);
+    border: 1px solid rgba(17, 17, 17, 0.07);
+  }
+
+  html[data-theme="dark"] .glass-inset {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
   .glass-floating-dark {
     background-color: rgba(17, 17, 17, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.14);

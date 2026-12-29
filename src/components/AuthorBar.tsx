@@ -1,9 +1,14 @@
 'use client'
 
 import { UserCheck, UserPlus } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+
+const AuthPromptModal = dynamic(
+  () => import('@/components/AuthPromptModal').then((m) => m.AuthPromptModal),
+  { ssr: false },
+)
 
 type AuthorBarProps = {
   authorId: number
@@ -28,24 +33,24 @@ export function AuthorBar({
   isLoggedIn,
   actionOnly = false,
 }: AuthorBarProps) {
-  const router = useRouter()
-  const pathname = usePathname()
-
+  const [loggedIn, setLoggedIn] = useState(isLoggedIn)
   const [following, setFollowing] = useState(initialFollowing)
   const [followersCount, setFollowersCount] = useState(initialFollowersCount)
   const [busy, setBusy] = useState(false)
+  const [authModalOpen, setAuthModalOpen] = useState(false)
+
+  useEffect(() => {
+    setLoggedIn(isLoggedIn)
+  }, [isLoggedIn])
 
   useEffect(() => {
     setFollowing(initialFollowing)
     setFollowersCount(initialFollowersCount)
+    setAuthModalOpen(false)
     setBusy(false)
   }, [authorId, initialFollowing, initialFollowersCount])
 
-  const toggleFollow = async () => {
-    if (!isLoggedIn) {
-      router.push(`/login?redirect=${encodeURIComponent(pathname || '/')}`)
-      return
-    }
+  const performToggleFollow = async () => {
     if (busy || isSelf) return
     setBusy(true)
     try {
@@ -55,7 +60,8 @@ export function AuthorBar({
         body: JSON.stringify({ authorId }),
       })
       if (res.status === 401) {
-        router.push(`/login?redirect=${encodeURIComponent(pathname || '/')}`)
+        setLoggedIn(false)
+        setAuthModalOpen(true)
         return
       }
       const data = (await res.json().catch(() => ({}))) as {
@@ -74,22 +80,45 @@ export function AuthorBar({
     }
   }
 
+  const toggleFollow = () => {
+    if (!loggedIn) {
+      setAuthModalOpen(true)
+      return
+    }
+    void performToggleFollow()
+  }
+
+  const authModal = authModalOpen ? (
+    <AuthPromptModal
+      open={authModalOpen}
+      reason="follow"
+      onClose={() => setAuthModalOpen(false)}
+      onAuthenticated={async () => {
+        setLoggedIn(true)
+        await performToggleFollow()
+      }}
+    />
+  ) : null
+
   if (actionOnly) {
     if (isSelf) return null
     return (
-      <button
-        type="button"
-        onClick={toggleFollow}
-        disabled={busy}
-        className={
-          following
-            ? 'btn-outline h-9 rounded-full px-4 text-[13px]'
-            : 'btn-primary h-9 rounded-full px-4 text-[13px]'
-        }
-      >
-        {following ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-        <span>{following ? '已关注' : '关注'}</span>
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={toggleFollow}
+          disabled={busy}
+          className={
+            following
+              ? 'btn-outline h-9 rounded-full px-4 text-[13px]'
+              : 'btn-primary h-9 rounded-full px-4 text-[13px]'
+          }
+        >
+          {following ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
+          <span>{following ? '已关注' : '关注'}</span>
+        </button>
+        {authModal}
+      </>
     )
   }
 
@@ -149,6 +178,7 @@ export function AuthorBar({
           <span>{following ? '已关注' : '关注'}</span>
         </button>
       )}
+      {authModal}
     </div>
   )
 }

@@ -2,13 +2,17 @@
 
 import { Bookmark, Heart, Share2 } from 'lucide-react'
 import dynamic from 'next/dynamic'
-import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
+import type { AuthPromptReason } from '@/components/AuthPromptModal'
 import { ReportButton } from '@/components/ReportButton'
 
 const ShareModal = dynamic(
   () => import('@/components/ShareModal').then((m) => m.ShareModal),
+  { ssr: false },
+)
+const AuthPromptModal = dynamic(
+  () => import('@/components/AuthPromptModal').then((m) => m.AuthPromptModal),
   { ssr: false },
 )
 import type { TargetCollection } from '@/payload-types'
@@ -42,14 +46,13 @@ export function EngagementBar({
   shareSiteName,
   shareTwitterHandle,
 }: EngagementBarProps) {
-  const router = useRouter()
-  const pathname = usePathname()
-
+  const [loggedIn, setLoggedIn] = useState(isLoggedIn)
   const [liked, setLiked] = useState(initialLiked)
   const [likeCount, setLikeCount] = useState(initialLikeCount)
   const [bookmarked, setBookmarked] = useState(initialBookmarked)
   const [bookmarkCount, setBookmarkCount] = useState(initialBookmarkCount)
   const [shareOpen, setShareOpen] = useState(false)
+  const [authPrompt, setAuthPrompt] = useState<AuthPromptReason | null>(null)
   const [busy, setBusy] = useState<'like' | 'bookmark' | null>(null)
   const [popTarget, setPopTarget] = useState<'like' | 'bookmark' | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -57,11 +60,16 @@ export function EngagementBar({
   const popTimer = useRef<number | null>(null)
 
   useEffect(() => {
+    setLoggedIn(isLoggedIn)
+  }, [isLoggedIn])
+
+  useEffect(() => {
     setLiked(initialLiked)
     setLikeCount(initialLikeCount)
     setBookmarked(initialBookmarked)
     setBookmarkCount(initialBookmarkCount)
     setShareOpen(false)
+    setAuthPrompt(null)
     setBusy(null)
   }, [targetType, targetId, initialLiked, initialLikeCount, initialBookmarked, initialBookmarkCount])
 
@@ -84,15 +92,7 @@ export function EngagementBar({
     }
   }, [])
 
-  const redirectToLogin = () => {
-    router.push(`/login?redirect=${encodeURIComponent(pathname || '/')}`)
-  }
-
-  const toggleLike = async () => {
-    if (!isLoggedIn) {
-      redirectToLogin()
-      return
-    }
+  const performToggleLike = async () => {
     if (busy) return
     setBusy('like')
     try {
@@ -102,7 +102,8 @@ export function EngagementBar({
         body: JSON.stringify({ targetType, targetId }),
       })
       if (res.status === 401) {
-        redirectToLogin()
+        setLoggedIn(false)
+        setAuthPrompt('like')
         return
       }
       const data = (await res.json().catch(() => ({}))) as {
@@ -128,11 +129,7 @@ export function EngagementBar({
     }
   }
 
-  const toggleBookmark = async () => {
-    if (!isLoggedIn) {
-      redirectToLogin()
-      return
-    }
+  const performToggleBookmark = async () => {
     if (busy) return
     setBusy('bookmark')
     try {
@@ -142,7 +139,8 @@ export function EngagementBar({
         body: JSON.stringify({ targetType, targetId }),
       })
       if (res.status === 401) {
-        redirectToLogin()
+        setLoggedIn(false)
+        setAuthPrompt('bookmark')
         return
       }
       const data = (await res.json().catch(() => ({}))) as {
@@ -169,6 +167,22 @@ export function EngagementBar({
     } finally {
       setBusy(null)
     }
+  }
+
+  const toggleLike = () => {
+    if (!loggedIn) {
+      setAuthPrompt('like')
+      return
+    }
+    void performToggleLike()
+  }
+
+  const toggleBookmark = () => {
+    if (!loggedIn) {
+      setAuthPrompt('bookmark')
+      return
+    }
+    void performToggleBookmark()
   }
 
   return (
@@ -243,6 +257,23 @@ export function EngagementBar({
           authorName={shareAuthorName}
           siteName={shareSiteName}
           twitterHandle={shareTwitterHandle}
+        />
+      )}
+
+      {authPrompt && (
+        <AuthPromptModal
+          open={Boolean(authPrompt)}
+          reason={authPrompt}
+          onClose={() => setAuthPrompt(null)}
+          onAuthenticated={async () => {
+            const pendingAction = authPrompt
+            setLoggedIn(true)
+            if (pendingAction === 'like') {
+              await performToggleLike()
+            } else if (pendingAction === 'bookmark') {
+              await performToggleBookmark()
+            }
+          }}
         />
       )}
 
