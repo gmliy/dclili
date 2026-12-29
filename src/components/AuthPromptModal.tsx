@@ -81,7 +81,7 @@ export function AuthPromptModal({
     window.addEventListener('keydown', onKeyDown)
     const focusTimer = window.setTimeout(() => {
       emailInputRef.current?.focus()
-    }, 60)
+    }, 80)
     return () => {
       window.clearTimeout(focusTimer)
       unlock()
@@ -127,7 +127,7 @@ export function AuthPromptModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[6px]"
       role="dialog"
       aria-modal="true"
       aria-label={meta.title}
@@ -135,18 +135,17 @@ export function AuthPromptModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="glass-modal animate-modal-in w-full max-w-[400px] overflow-hidden rounded-t-[26px] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-[22px] sm:pb-6">
-        {/* 移动端顶部抽屉指示条 */}
-        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-          <span className="h-1 w-9 rounded-full bg-[var(--text)]/15" />
-        </div>
-
-        {/* 弹窗头部 */}
-        <div className="flex items-start justify-between gap-3 px-5 pb-4 pt-4 sm:px-6 sm:pt-5">
+      <div className="modal-card animate-modal-spring w-full max-w-[388px] overflow-hidden rounded-[24px] p-5 sm:p-6">
+        {/* 纯净弹窗头部 */}
+        <div className="flex items-start justify-between gap-3 pb-4">
           <div className="flex items-center gap-3">
             <span
-              className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-              style={{ color: 'var(--text)' }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
             >
               {meta.icon === 'like' && <Heart className="h-4.5 w-4.5" />}
               {meta.icon === 'bookmark' && <Bookmark className="h-4.5 w-4.5" />}
@@ -157,7 +156,7 @@ export function AuthPromptModal({
               <h3 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
                 {meta.title}
               </h3>
-              <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 {meta.subtitle}
               </p>
             </div>
@@ -166,15 +165,15 @@ export function AuthPromptModal({
             type="button"
             onClick={onClose}
             aria-label="关闭登录弹窗"
-            className="glass-inset inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-75"
-            style={{ color: 'var(--text-secondary)' }}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:rotate-90 hover:bg-[var(--surface-hover)] active:scale-90"
+            style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* 快捷登录表单 */}
-        <form onSubmit={handleSubmit} className="space-y-3.5 px-5 sm:px-6">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="space-y-1.5">
             <FieldLabel htmlFor={emailId}>邮箱</FieldLabel>
             <Input
@@ -187,7 +186,7 @@ export function AuthPromptModal({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
-              className="rounded-[12px] bg-[var(--surface)]/80"
+              className="rounded-[12px]"
             />
           </div>
 
@@ -215,7 +214,7 @@ export function AuthPromptModal({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="请输入密码"
-              className="rounded-[12px] bg-[var(--surface)]/80"
+              className="rounded-[12px]"
             />
           </div>
 
@@ -237,7 +236,7 @@ export function AuthPromptModal({
 
         {/* 底部注册引导 */}
         <div
-          className="mt-4 flex items-center justify-center gap-1.5 px-5 text-[12.5px] sm:px-6"
+          className="mt-4 flex items-center justify-center gap-1.5 text-[12.5px]"
           style={{ color: 'var(--text-secondary)' }}
         >
           <span>还没有账号？</span>

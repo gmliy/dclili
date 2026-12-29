@@ -149,12 +149,18 @@ export async function generateMetadata({ params }: VideoDetailProps): Promise<Me
     ...extractCategories(video.categories).map((c) => c.name),
     ...extractTags(video.tags).map((t) => t.name),
   ]
+  const coverMediaObj =
+    typeof video.coverImage === 'object' && video.coverImage ? video.coverImage : null
+  const ogShareImage =
+    coverMediaObj && !isProtectedMediaDoc(coverMediaObj)
+      ? `${getServerUrl()}/og?type=videos&id=${video.id}`
+      : video.coverImage
   return buildPageMetadata({
     title: seoTitle,
     description: seoDesc,
     path: `/videos/${encodeURIComponent(video.slug)}`,
     keywords: video.seoKeywords?.trim() ? video.seoKeywords : autoKeywords.length > 0 ? autoKeywords : undefined,
-    image: video.coverImage,
+    image: ogShareImage,
     type: 'video.other',
     settings,
   })

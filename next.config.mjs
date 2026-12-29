@@ -5,6 +5,9 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // 确保 X/Twitter、微信、QQ、微博、Telegram、Discord 等所有社交爬虫都在 <head> 直接拿到完整 OG 卡片标签
+  htmlLimitedBots:
+    /Twitterbot|TelegramBot|WhatsApp|MicroMessenger|WeChat|Weibo|QQ\/|Discordbot|Slackbot|facebookexternalhit|Facebot|LinkedInBot|Applebot|Line|Kakao|Baiduspider|Googlebot|Bingbot|YandexBot|Sogou|360Spider|bot|crawler|spider/i,
   experimental: {
     optimizePackageImports: ['lucide-react'],
   },

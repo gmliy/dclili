@@ -1,7 +1,7 @@
 'use client'
 
-import { Check, Copy, Download, Image as ImageIcon, Link2, Loader2, Send, Share2, Sparkles, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, Copy, Download, FileText, Image as ImageIcon, Link2, Loader2, Send, Share2, X } from 'lucide-react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { trackEvent } from '@/lib/analytics'
@@ -39,6 +39,46 @@ const CHANNEL_LABEL: Record<ShareTargetType, string> = {
   series: '专题合集',
   creator: '创作者主页',
   site: '平台首页',
+}
+
+function XIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[15px] w-[15px] fill-current" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
+
+function TelegramIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[16px] w-[16px] fill-current" aria-hidden="true">
+      <path d="M21.94 4.66c.3-1.26-.46-1.76-1.58-1.33L2.88 10.12c-1.2.47-1.18 1.14-.22 1.44l4.48 1.4 10.4-6.56c.49-.3.94-.14.57.19l-8.42 7.6-.32 4.67c.47 0 .68-.22.94-.47l2.26-2.2 4.7 3.47c.86.48 1.48.23 1.7-.8l3.08-14.2z" />
+    </svg>
+  )
+}
+
+function WeiboIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[17px] w-[17px] fill-current" aria-hidden="true">
+      <path d="M10.098 20c-4.612 0-8.352-2.244-8.352-5.012 0-1.488 1.07-3.22 2.912-4.88 2.456-2.212 5.318-3.23 6.462-2.238.49.424.544 1.158.232 1.988-.09.242.192.346.41.258 1.682-.682 3.164-.736 3.748.036.382.504.336 1.24-.012 2.02-.106.238.07.34.334.416 1.744.502 2.756 1.54 2.756 2.846C18.588 17.756 14.71 20 10.098 20zm-.44-7.924c-2.662.262-4.672 1.75-4.49 3.324.184 1.574 2.49 2.64 5.152 2.378 2.662-.262 4.674-1.75 4.49-3.324-.184-1.574-2.49-2.64-5.152-2.378zm.82 4.198c-.848.132-1.622-.258-1.728-.872-.106-.614.494-1.22 1.342-1.352.848-.132 1.622.258 1.728.872.106.614-.494 1.22-1.342 1.352zM16.95 4.65c2.29-.446 4.498 1.076 4.94 3.404a4.28 4.28 0 0 1-.06 1.908.68.68 0 0 1-1.318-.326 2.9 2.9 0 0 0 .04-1.314c-.3-1.58-1.802-2.616-3.36-2.312a.68.68 0 1 1-.242-1.36zm-.196 2.556c1.044-.202 2.05.492 2.252 1.552a1.94 1.94 0 0 1-.028.87.64.64 0 0 1-1.242-.308.66.66 0 0 0 .01-.316c-.082-.43-.49-.712-.914-.63a.64.64 0 1 1-.078-1.168z" />
+    </svg>
+  )
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[16px] w-[16px] fill-current" aria-hidden="true">
+      <path d="M12.03 2C6.5 2 2 6.49 2 12.02c0 1.96.57 3.87 1.64 5.5L2 22l4.62-1.59a9.97 9.97 0 0 0 5.41 1.58h.01c5.52 0 10.01-4.49 10.01-10.02C22.05 6.49 17.56 2 12.03 2zm5.84 14.13c-.25.7-1.45 1.34-2.01 1.42-.52.08-1.18.11-1.91-.12-.44-.14-1.01-.33-1.74-.64-3.06-1.32-5.06-4.41-5.21-4.61-.15-.2-1.24-1.65-1.24-3.15 0-1.5.78-2.24 1.06-2.55.28-.3.61-.38.81-.38h.59c.19 0 .44-.07.69.53.25.6.86 2.1.94 2.25.07.15.12.33.02.53-.1.2-.15.33-.3.5-.15.18-.32.4-.46.53-.15.15-.31.32-.13.62.18.3.8 1.32 1.72 2.14 1.18 1.05 2.18 1.38 2.48 1.53.3.15.48.13.66-.08.18-.2.76-.89.96-1.2.2-.3.4-.25.68-.15.28.1 1.77.83 2.08.99.3.15.5.23.58.35.07.13.07.73-.18 1.43z" />
+    </svg>
+  )
+}
+
+function FacebookIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[16px] w-[16px] fill-current" aria-hidden="true">
+      <path d="M13.5 21v-7.6h2.55l.38-2.96H13.5V8.55c0-.86.24-1.44 1.47-1.44h1.57V4.46c-.27-.04-1.2-.12-2.29-.12-2.26 0-3.81 1.38-3.81 3.92v2.18H7.88v2.96h2.56V21h3.06z" />
+    </svg>
+  )
 }
 
 function drawRoundedRect(
@@ -154,15 +194,18 @@ export function ShareModal({
   const [copiedMode, setCopiedMode] = useState<'short' | 'full' | 'caption' | null>(null)
   const [copyFailed, setCopyFailed] = useState(false)
   const [posterDataUrl, setPosterDataUrl] = useState<string | null>(null)
+  const [posterSaved, setPosterSaved] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [canNativeShare, setCanNativeShare] = useState(false)
   const [canNativeShareFiles, setCanNativeShareFiles] = useState(false)
   const copyTimerRef = useRef<number | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
   const posterReqIdRef = useRef(0)
 
   useEffect(() => {
     if (!open) return
     setActiveTab('link')
+    setPosterSaved(false)
     const unlock = lockBodyScroll()
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -176,9 +219,8 @@ export function ShareModal({
 
   useEffect(() => {
     return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current)
-      }
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
     }
   }, [])
 
@@ -228,15 +270,12 @@ export function ShareModal({
       const displayChannel = CHANNEL_LABEL[targetType] || '内容'
       const displayAuthor = authorName?.trim() || ''
 
-      // 纯白极简杂志画布
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, W, H)
 
-      // 顶部品牌细线
       ctx.fillStyle = '#111111'
       ctx.fillRect(48, 48, W - 96, 5)
 
-      // 品牌名与频道胶囊
       ctx.fillStyle = '#111111'
       ctx.font = '700 30px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
       ctx.fillText(displaySite, 48, 106)
@@ -252,7 +291,6 @@ export function ShareModal({
       ctx.fillStyle = '#333333'
       ctx.fillText(displayChannel, W - 48 - badgeW + 18, 103)
 
-      // 封面图区域
       const imgX = 48
       const imgY = 148
       const imgW = W - 96
@@ -289,7 +327,6 @@ export function ShareModal({
       ctx.lineWidth = 2
       ctx.stroke()
 
-      // 标题
       ctx.fillStyle = '#111111'
       ctx.font = '700 38px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
       const titleLines = wrapTextLines(ctx, displayTitle, imgW, 3)
@@ -305,7 +342,6 @@ export function ShareModal({
         ctx.fillText(`创作者 · ${displayAuthor}`, 48, textY + 12)
       }
 
-      // 底部短链 + 二维码信息卡
       const footerY = H - 222
       ctx.strokeStyle = '#ececec'
       ctx.lineWidth = 1.5
@@ -384,7 +420,6 @@ export function ShareModal({
     }
   }, [shortUrl, siteName, title, targetType, authorName, coverUrl])
 
-  // 仅当切换到「分享海报」标签时按需生成，或打开时静默预生成
   useEffect(() => {
     if (open && shortUrl && !posterDataUrl && !generating) {
       void buildPoster()
@@ -449,6 +484,9 @@ export function ShareModal({
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
+    setPosterSaved(true)
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(() => setPosterSaved(false), 2000)
     trackEvent('share', { method: 'download_poster', content_type: targetType, item_id: String(targetId) })
   }
 
@@ -487,15 +525,19 @@ export function ShareModal({
   const displayChannel = CHANNEL_LABEL[targetType] || '精选内容'
 
   const absCoverUrl =
-    coverUrl &&
     typeof window !== 'undefined' &&
-    !coverUrl.includes('/site-api/media/signed/')
-      ? /^https?:\/\//i.test(coverUrl)
-        ? coverUrl
-        : coverUrl.startsWith('//')
-          ? `${window.location.protocol}${coverUrl}`
-          : `${window.location.origin}${coverUrl.startsWith('/') ? '' : '/'}${coverUrl}`
-      : ''
+    (targetType === 'galleries' || targetType === 'videos' || targetType === 'articles') &&
+    targetId > 0
+      ? `${window.location.origin}/og?type=${targetType}&id=${targetId}`
+      : coverUrl &&
+          typeof window !== 'undefined' &&
+          !coverUrl.includes('/site-api/media/signed/')
+        ? /^https?:\/\//i.test(coverUrl)
+          ? coverUrl
+          : coverUrl.startsWith('//')
+            ? `${window.location.protocol}${coverUrl}`
+            : `${window.location.origin}${coverUrl.startsWith('/') ? '' : '/'}${coverUrl}`
+        : ''
 
   const withUtm = (source: string) => {
     const sep = shortUrl.includes('?') ? '&' : '?'
@@ -509,40 +551,46 @@ export function ShareModal({
     .replace(/\/.*$/, '')
   const cleanTwitterVia = /^[A-Za-z0-9_]{2,64}$/.test(rawVia) ? rawVia : ''
 
-  const socialItems = shortUrl
+  const socialItems: Array<{
+    key: string
+    label: string
+    icon: React.ReactNode
+    href: string
+    method: string
+  }> = shortUrl
     ? [
         {
           key: 'x',
-          label: 'X / Twitter',
-          glyph: '𝕏',
+          label: 'X',
+          icon: <XIcon />,
           href: `https://x.com/intent/tweet?text=${encodeURIComponent(displayTitle)}&url=${encodeURIComponent(withUtm('x'))}${cleanTwitterVia ? `&via=${encodeURIComponent(cleanTwitterVia)}` : ''}`,
           method: 'x_twitter',
         },
         {
           key: 'telegram',
           label: 'Telegram',
-          glyph: 'TG',
+          icon: <TelegramIcon />,
           href: `https://t.me/share/url?url=${encodeURIComponent(withUtm('telegram'))}&text=${encodeURIComponent(displayTitle)}`,
           method: 'telegram',
         },
         {
           key: 'weibo',
           label: '微博',
-          glyph: '微',
+          icon: <WeiboIcon />,
           href: `https://service.weibo.com/share/share.php?url=${encodeURIComponent(withUtm('weibo'))}&title=${encodeURIComponent(displayTitle)}${absCoverUrl ? `&pic=${encodeURIComponent(absCoverUrl)}` : ''}`,
           method: 'weibo',
         },
         {
           key: 'whatsapp',
           label: 'WhatsApp',
-          glyph: 'WA',
+          icon: <WhatsAppIcon />,
           href: `https://api.whatsapp.com/send?text=${encodeURIComponent(`${displayTitle} ${withUtm('whatsapp')}`.trim())}`,
           method: 'whatsapp',
         },
         {
           key: 'facebook',
           label: 'Facebook',
-          glyph: 'f',
+          icon: <FacebookIcon />,
           href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(withUtm('facebook'))}`,
           method: 'facebook',
         },
@@ -551,7 +599,7 @@ export function ShareModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[6px]"
       role="dialog"
       aria-modal="true"
       aria-label="分享内容与海报"
@@ -559,135 +607,150 @@ export function ShareModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="glass-modal animate-modal-in flex max-h-[90svh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-[22px] sm:pb-5">
-        {/* 移动端顶部抽屉指示条 */}
-        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-          <span className="h-1 w-9 rounded-full bg-[var(--text)]/15" />
+      <div className="modal-card animate-modal-spring flex max-h-[86svh] w-full max-w-[392px] flex-col overflow-hidden rounded-[24px]">
+        {/* 极简一体化头部：封面缩略图 + 标题直呈，零多余嵌套盒子 */}
+        <div className="flex items-center gap-3 px-5 pb-4 pt-5">
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              alt={displayTitle}
+              width={42}
+              height={42}
+              loading="eager"
+              decoding="async"
+              className="h-[42px] w-[42px] shrink-0 rounded-[11px] border object-cover object-top"
+              style={{ borderColor: 'var(--border)' }}
+            />
+          ) : (
+            <span
+              className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[11px]"
+              style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+            >
+              <Share2 className="h-4.5 w-4.5" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-[14.5px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+              {displayTitle}
+            </h3>
+            <p className="mt-0.5 truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+              {displayChannel}
+              {authorName ? ` · ${authorName}` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭分享弹窗"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:rotate-90 hover:bg-[var(--surface-hover)] active:scale-90"
+            style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        {/* 弹窗顶栏 + 柔和分段切换器 */}
-        <div className="flex items-center justify-between gap-3 px-5 pb-3.5 pt-3.5 sm:px-6 sm:pt-5">
-          <div className="flex items-center gap-2">
-            <h3 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              分享
-            </h3>
+        {/* 丝滑滑动胶囊分段器（纯白主题 + 弹性位移动效） */}
+        <div className="px-5 pb-4">
+          <div
+            className="relative grid grid-cols-2 rounded-full p-1"
+            style={{ backgroundColor: 'var(--surface-subtle)' }}
+            role="tablist"
+            aria-label="分享方式切换"
+          >
             <span
-              className="glass-inset rounded-full px-2 py-0.5 text-[11px] font-medium"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {displayChannel}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div
-              className="glass-inset inline-flex items-center rounded-full p-[3px]"
-              role="tablist"
-              aria-label="分享方式切换"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'link'}
-                onClick={() => setActiveTab('link')}
-                className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-all ${
-                  activeTab === 'link' ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <Link2 className="h-3 w-3" />
-                <span>链接</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'poster'}
-                onClick={() => setActiveTab('poster')}
-                className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-all ${
-                  activeTab === 'poster' ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <ImageIcon className="h-3 w-3" />
-                <span>海报</span>
-              </button>
-            </div>
-
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{
+                backgroundColor: 'var(--surface)',
+                transform: activeTab === 'poster' ? 'translateX(100%)' : 'translateX(0%)',
+              }}
+            />
             <button
               type="button"
-              onClick={onClose}
-              aria-label="关闭分享弹窗"
-              className="glass-inset inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-75"
-              style={{ color: 'var(--text-secondary)' }}
+              role="tab"
+              aria-selected={activeTab === 'link'}
+              onClick={() => setActiveTab('link')}
+              className="relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-medium transition-colors"
+              style={{ color: activeTab === 'link' ? 'var(--text)' : 'var(--text-muted)' }}
             >
-              <X className="h-4 w-4" />
+              <Link2 className="h-3.5 w-3.5" />
+              <span>链接转发</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'poster'}
+              onClick={() => setActiveTab('poster')}
+              className="relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-medium transition-colors"
+              style={{ color: activeTab === 'poster' ? 'var(--text)' : 'var(--text-muted)' }}
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+              <span>精美海报</span>
             </button>
           </div>
         </div>
 
-        <div className="overflow-y-auto px-5 sm:px-6">
+        <div className="overflow-y-auto px-5 pb-5">
           {activeTab === 'link' ? (
-            <div className="space-y-4">
-              {/* 精致内容预览条 */}
-              <div className="glass-inset flex items-center gap-3 rounded-[16px] p-2.5">
-                {coverUrl ? (
-                  <img
-                    src={coverUrl}
-                    alt={displayTitle}
-                    width={48}
-                    height={48}
-                    loading="eager"
-                    decoding="async"
-                    className="h-12 w-12 shrink-0 rounded-[10px] object-cover object-top"
-                  />
-                ) : (
-                  <span
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px]"
-                    style={{ backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)' }}
-                  >
-                    <Share2 className="h-4.5 w-4.5" />
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-1 text-[13.5px] font-semibold" style={{ color: 'var(--text)' }}>
-                    {displayTitle}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                    {authorName ? `${authorName} · ` : ''}
-                    {siteName || 'DCLILI'}
-                  </p>
-                </div>
-              </div>
-
-              {/* 毛玻璃专属短链胶囊 */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    {isSiteShare ? '平台首页链接' : '永久专属短链'}
-                  </span>
-                  {showFullUrlButton && (
-                    <button
-                      type="button"
-                      onClick={() => void copyText(fullUrl, 'full')}
-                      className="text-[11.5px] font-medium transition-opacity hover:opacity-75"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {copiedMode === 'full' ? '已复制完整地址 ✓' : '复制完整地址'}
-                    </button>
-                  )}
-                </div>
-
-                <div className="glass-inset flex items-center gap-1.5 rounded-full p-1.5 pl-3.5">
-                  <Link2 className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[12px]" style={{ color: 'var(--text)' }}>
+            <div key="tab-link" className="animate-fade-in space-y-5">
+              {/* 聚焦短链复制区 + 波纹反馈特效 */}
+              <div className="space-y-2.5">
+                <div
+                  className="flex items-center gap-1.5 rounded-[14px] border p-1.5 pl-3.5 transition-colors focus-within:border-[var(--border-strong)]"
+                  style={{
+                    backgroundColor: 'var(--surface-subtle)',
+                    borderColor: 'var(--border)',
+                  }}
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]" style={{ color: 'var(--text)' }}>
                     {shortUrl}
                   </span>
                   <button
                     type="button"
                     onClick={() => void copyText(shortUrl, 'short')}
-                    className="btn-primary h-8 shrink-0 rounded-full px-3.5 text-[12px] font-medium"
+                    className={`btn-primary h-9 shrink-0 rounded-[10px] px-3.5 text-[12px] font-medium ${
+                      copiedMode === 'short' ? 'animate-copy-pulse' : ''
+                    }`}
                   >
-                    {copiedMode === 'short' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedMode === 'short' ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
                     <span>{copiedMode === 'short' ? '已复制' : '复制'}</span>
                   </button>
+                </div>
+
+                {/* 轻量辅助复制胶囊（文案 / 完整地址） */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void copyText(`${displayTitle} ${shortUrl}`.trim(), 'caption')}
+                    className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition-all hover:border-[var(--border-strong)] hover:text-[var(--text)] active:scale-95"
+                    style={{
+                      backgroundColor: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      color: copiedMode === 'caption' ? 'var(--text)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {copiedMode === 'caption' ? <Check className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
+                    <span>{copiedMode === 'caption' ? '已复制标题+短链' : '复制标题与短链'}</span>
+                  </button>
+                  {showFullUrlButton && (
+                    <button
+                      type="button"
+                      onClick={() => void copyText(fullUrl, 'full')}
+                      className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition-all hover:border-[var(--border-strong)] hover:text-[var(--text)] active:scale-95"
+                      style={{
+                        backgroundColor: 'var(--surface)',
+                        borderColor: 'var(--border)',
+                        color: copiedMode === 'full' ? 'var(--text)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {copiedMode === 'full' ? <Check className="h-3 w-3" /> : <Link2 className="h-3 w-3" />}
+                      <span>{copiedMode === 'full' ? '已复制完整链接' : '完整链接'}</span>
+                    </button>
+                  )}
                 </div>
 
                 {copyFailed && (
@@ -697,77 +760,59 @@ export function ShareModal({
                 )}
               </div>
 
-              {/* 社交与快捷操作毛玻璃宫格 */}
-              <div className="space-y-2">
-                <span className="block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  快速转发
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void copyText(`${displayTitle} ${shortUrl}`.trim(), 'caption')}
-                    className="glass-inset group flex flex-col items-center justify-center gap-1.5 rounded-[14px] px-2 py-3 text-center transition-all hover:bg-[var(--surface)]/80"
-                  >
-                    <span
-                      className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface)]/90 shadow-xs transition-transform group-hover:scale-105"
-                      style={{ color: 'var(--text)' }}
-                    >
-                      {copiedMode === 'caption' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    </span>
-                    <span className="text-[11.5px] font-medium" style={{ color: 'var(--text)' }}>
-                      {copiedMode === 'caption' ? '已复制文案' : '复制文案'}
-                    </span>
-                  </button>
-
-                  {socialItems.map((item) => (
+              {/* 简洁矢量品牌图标行（错峰入场 + 悬停微浮 + 按压弹性缩放） */}
+              {socialItems.length > 0 && (
+                <div className="grid grid-cols-5 gap-1.5 pt-0.5">
+                  {socialItems.map((item, idx) => (
                     <a
                       key={item.key}
                       href={item.href}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackEvent('share', { method: item.method, content_type: targetType, item_id: String(targetId) })}
-                      className="glass-inset group flex flex-col items-center justify-center gap-1.5 rounded-[14px] px-2 py-3 text-center transition-all hover:bg-[var(--surface)]/80"
+                      style={{ animationDelay: `${idx * 40}ms` }}
+                      className="animate-stagger-item group flex flex-col items-center gap-1.5 rounded-[12px] py-1.5 text-center transition-transform duration-200 hover:-translate-y-0.5 active:scale-90"
                     >
                       <span
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[12px] font-bold shadow-xs transition-transform group-hover:scale-105"
-                        style={{ color: 'var(--text)' }}
+                        className="flex h-11 w-11 items-center justify-center rounded-full border transition-all duration-200 group-hover:border-[var(--text)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-ink)] group-hover:shadow-sm"
+                        style={{
+                          backgroundColor: 'var(--surface-subtle)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text)',
+                        }}
                       >
-                        {item.glyph}
+                        {item.icon}
                       </span>
-                      <span className="text-[11.5px] font-medium" style={{ color: 'var(--text)' }}>
+                      <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                         {item.label}
                       </span>
                     </a>
                   ))}
                 </div>
-              </div>
+              )}
 
-              {/* 底部快捷切换海报 / 系统分享 */}
-              <div className="flex items-center gap-2 pt-0.5">
+              {/* 仅在设备支持系统分享时展示底部精简按钮 */}
+              {canNativeShare && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('poster')}
-                  className="btn-outline h-10 flex-1 rounded-full px-4 text-[12.5px] font-medium"
+                  onClick={() => void handleNativeShare()}
+                  className="btn-outline h-10 w-full rounded-full text-[13px] font-medium"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>生成二维码海报</span>
+                  <Send className="h-3.5 w-3.5" />
+                  <span>调用系统更多分享</span>
                 </button>
-                {canNativeShare && (
-                  <button
-                    type="button"
-                    onClick={() => void handleNativeShare()}
-                    className="btn-primary h-10 rounded-full px-4 text-[12.5px] font-medium"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>系统分享</span>
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           ) : (
-            /* 第二页签：毛玻璃海报预览与保存 */
-            <div className="space-y-3.5">
-              <div className="glass-inset flex min-h-[290px] items-center justify-center overflow-hidden rounded-[18px] p-3.5">
+            /* 第二分页：纯净海报展台 + 渐入动效 */
+            <div key="tab-poster" className="animate-fade-in space-y-3.5">
+              <div
+                className="flex min-h-[280px] items-center justify-center overflow-hidden rounded-[18px] border p-4"
+                style={{
+                  backgroundColor: 'var(--surface-subtle)',
+                  borderColor: 'var(--border)',
+                }}
+              >
                 {generating ? (
                   <div className="flex flex-col items-center gap-2.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <Loader2 className="h-5 w-5 animate-spin" />
@@ -779,7 +824,7 @@ export function ShareModal({
                     alt="分享海报预览"
                     loading="eager"
                     decoding="async"
-                    className="max-h-[46svh] w-auto rounded-[12px] shadow-lg"
+                    className="animate-poster-reveal max-h-[44svh] w-auto rounded-[12px] shadow-md transition-transform duration-300 hover:scale-[1.02]"
                   />
                 ) : (
                   <div className="flex flex-col items-center gap-2.5 text-center">
@@ -799,7 +844,7 @@ export function ShareModal({
 
               {posterDataUrl && !generating && (
                 <p className="text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  手机端可直接长按海报保存或转发给好友
+                  长按海报可直接保存或发给好友
                 </p>
               )}
 
@@ -808,16 +853,18 @@ export function ShareModal({
                   type="button"
                   disabled={!posterDataUrl || generating}
                   onClick={handleDownloadPoster}
-                  className="btn-primary h-10 flex-1 rounded-full px-4 text-[12.5px] font-medium disabled:opacity-50"
+                  className={`btn-primary h-10 flex-1 rounded-full px-4 text-[13px] font-medium disabled:opacity-50 ${
+                    posterSaved ? 'animate-copy-pulse' : ''
+                  }`}
                 >
-                  <Download className="h-4 w-4" />
-                  <span>保存高清海报</span>
+                  {posterSaved ? <Check className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+                  <span>{posterSaved ? '已开始保存' : '保存高清海报'}</span>
                 </button>
                 {canNativeShareFiles && posterDataUrl && !generating && (
                   <button
                     type="button"
                     onClick={() => void handleNativeSharePoster()}
-                    className="btn-outline h-10 rounded-full px-4 text-[12.5px] font-medium"
+                    className="btn-outline h-10 rounded-full px-4 text-[13px] font-medium"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     <span>转发</span>

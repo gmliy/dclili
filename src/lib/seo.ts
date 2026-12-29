@@ -283,6 +283,7 @@ export async function buildPageMetadata(options: {
     images: [
       {
         url: ogImage.url,
+        ...(ogImage.url.includes('/og?type=') ? { type: 'image/jpeg' } : {}),
         ...(ogImage.width ? { width: ogImage.width } : {}),
         ...(ogImage.height ? { height: ogImage.height } : {}),
         ...(ogImage.alt ? { alt: ogImage.alt } : {}),

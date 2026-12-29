@@ -162,6 +162,11 @@ export async function generateMetadata({ params }: GalleryDetailProps): Promise<
   const allowFallbackPreview = accessLevel === 'public' || Number(gallery.freePreviewCount ?? 2) > 0
   const coverMedia =
     gallery.coverImage || (allowFallbackPreview ? gallery.images?.[0]?.image : null)
+  const coverMediaObj = typeof coverMedia === 'object' && coverMedia ? (coverMedia as Media) : null
+  const ogShareImage =
+    coverMediaObj && !isProtectedMediaDoc(coverMediaObj)
+      ? `${getServerUrl()}/og?type=galleries&id=${gallery.id}`
+      : coverMedia
   const seoTitle = gallery.seoTitle?.trim() || gallery.title
   const seoDesc = gallery.seoDescription?.trim() || gallery.description || `浏览高清图集：${gallery.title}`
   const autoKeywords = [
@@ -173,7 +178,7 @@ export async function generateMetadata({ params }: GalleryDetailProps): Promise<
     description: seoDesc,
     path: `/galleries/${encodeURIComponent(gallery.slug)}`,
     keywords: gallery.seoKeywords?.trim() ? gallery.seoKeywords : autoKeywords.length > 0 ? autoKeywords : undefined,
-    image: coverMedia,
+    image: ogShareImage,
     ogSection: gallery.galleryType === 'portrait' ? 'photosets' : 'galleries',
     settings,
   })

@@ -99,28 +99,25 @@ export function ReportDialog({ targetType, targetId, onClose }: ReportDialogProp
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[6px]"
       role="dialog"
       aria-modal="true"
       aria-label="提交反馈或举报"
       onClick={onClose}
     >
       <div
-        className="glass-modal animate-modal-in max-h-[90svh] w-full max-w-md overflow-y-auto rounded-t-[26px] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-[22px] sm:p-6"
+        className="modal-card animate-modal-spring max-h-[86svh] w-full max-w-[400px] overflow-y-auto rounded-[24px] p-5 sm:p-6"
         style={{ color: 'var(--text)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex justify-center sm:hidden" aria-hidden="true">
-          <span className="h-1 w-9 rounded-full bg-[var(--text)]/15" />
-        </div>
         <div className="flex items-center justify-between gap-2 pb-3.5">
           <h3 className="text-[16px] font-semibold">反馈失效或举报内容</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭弹窗"
-            className="glass-inset flex h-8 w-8 items-center justify-center rounded-full transition-opacity hover:opacity-75"
-            style={{ color: 'var(--text-secondary)' }}
+            className="flex h-8 w-8 items-center justify-center rounded-full transition-all duration-200 hover:rotate-90 hover:bg-[var(--surface-hover)] active:scale-90"
+            style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
           >
             <X className="h-4 w-4" />
           </button>

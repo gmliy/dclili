@@ -179,12 +179,18 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
     ...metaCategories.map((c) => c.name),
     ...metaTags.map((t) => t.name),
   ]
+  const coverMediaObj =
+    typeof article.coverImage === 'object' && article.coverImage ? (article.coverImage as Media) : null
+  const ogShareImage =
+    coverMediaObj && !isProtectedMediaDoc(coverMediaObj)
+      ? `${getServerUrl()}/og?type=articles&id=${article.id}`
+      : article.coverImage
   return buildPageMetadata({
     title: seoTitle,
     description: seoDesc,
     path: `/articles/${encodeURIComponent(article.slug)}`,
     keywords: article.seoKeywords?.trim() ? article.seoKeywords : autoKeywords.length > 0 ? autoKeywords : undefined,
-    image: article.coverImage,
+    image: ogShareImage,
     type: 'article',
     publishedTime: article.publishedAt || article.createdAt,
     modifiedTime: article.updatedAt,
