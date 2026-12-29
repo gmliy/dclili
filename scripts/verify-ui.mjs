@@ -507,11 +507,19 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
 
     if (routePath === '/admin/globals/site-settings') {
-      const tabCount = await authPage.locator('.tabs-field__tab-button').count()
-      if (tabCount === 6) {
-        pass(`[${vpName}] /admin/globals/site-settings categorized tabs`, `tabCount=${tabCount}`)
+      const tabInfo = await authPage.evaluate(() => {
+        const tabs = document.querySelectorAll('.tabs-field__tab-button')
+        const wrap = document.querySelector('.tabs-field__content-wrap')
+        const rect = wrap ? wrap.getBoundingClientRect() : null
+        return {
+          tabCount: tabs.length,
+          left: rect ? Math.round(rect.left) : 0,
+        }
+      })
+      if (tabInfo.tabCount === 6 && tabInfo.left >= 12) {
+        pass(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, `tabCount=${tabInfo.tabCount}, left=${tabInfo.left}px`)
       } else {
-        fail(`[${vpName}] /admin/globals/site-settings categorized tabs`, `tabCount=${tabCount}`)
+        fail(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, JSON.stringify(tabInfo))
       }
       if (!isMobile) {
         await authPage.screenshot({

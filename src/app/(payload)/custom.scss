@@ -454,12 +454,17 @@
    * Payload Native Tabs Field (SiteSettings & SystemIntegrations Categorized UI)
    * -------------------------------------------------------------------------- */
   .tabs-field {
+    margin-top: 8px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
     min-width: 0;
     max-width: 100%;
   }
 
   .tabs-field__tabs-wrap {
     margin-bottom: 16px;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
     border-bottom: none !important;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -479,6 +484,11 @@
     border: 1px solid var(--dc-border);
     background-color: var(--dc-surface-subtle);
     min-width: max-content;
+
+    &::before,
+    &::after {
+      display: none !important;
+    }
   }
 
   .tabs-field__tab-button {
@@ -512,7 +522,7 @@
   }
 
   .tabs-field__content-wrap {
-    padding: 20px 22px;
+    padding: 20px 24px !important;
     border-radius: 12px;
     border: 1px solid var(--dc-border);
     background-color: var(--dc-surface);
