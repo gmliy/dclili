@@ -1,0 +1,58 @@
+name: Build & Verify dclili
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript type check
+        run: pnpm typecheck
+
+      - name: Next.js production build
+        env:
+          NODE_ENV: production
+          PAYLOAD_SECRET: ci-build-only-secret-key-not-for-runtime-123456
+          PAYLOAD_DB_PUSH: 'false'
+          DATABASE_URI: postgresql://postgres:postgres@127.0.0.1:5432/dclili
+          SERVER_URL: http://localhost:3000
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: pnpm build
+
+      - name: Package .next build output
+        run: tar --exclude='.next/cache' -czf next-build.tar.gz .next
+
+      - name: Upload .next build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build-${{ github.sha }}
+          path: next-build.tar.gz
+          retention-days: 7
