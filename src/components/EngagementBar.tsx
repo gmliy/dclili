@@ -172,23 +172,23 @@ export function EngagementBar({
   }
 
   return (
-    <div className="relative flex flex-wrap items-center gap-2">
+    <div className="relative flex items-center gap-1.5">
       <button
         type="button"
         onClick={toggleLike}
         disabled={busy === 'like'}
         aria-pressed={liked}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
+        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors disabled:opacity-60 sm:flex-initial sm:px-3.5 ${
           liked
-            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-            : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)] hover:border-[var(--border-strong)]'
+            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+            : 'bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
         }`}
       >
         <Heart
-          className={`h-4 w-4 ${liked ? 'fill-current' : ''} ${popTarget === 'like' ? 'animate-pop' : ''}`}
+          className={`h-4 w-4 shrink-0 ${liked ? 'fill-current' : ''} ${popTarget === 'like' ? 'animate-pop' : ''}`}
         />
         <span>{liked ? '已赞' : '点赞'}</span>
-        <span className="tabular-nums text-[12px] opacity-75">{likeCount}</span>
+        {likeCount > 0 && <span className="tabular-nums text-[12px] opacity-75">{likeCount}</span>}
       </button>
 
       <button
@@ -196,25 +196,25 @@ export function EngagementBar({
         onClick={toggleBookmark}
         disabled={busy === 'bookmark'}
         aria-pressed={bookmarked}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
+        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors disabled:opacity-60 sm:flex-initial sm:px-3.5 ${
           bookmarked
-            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-            : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text)] hover:border-[var(--border-strong)]'
+            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+            : 'bg-[var(--surface-subtle)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
         }`}
       >
         <Bookmark
-          className={`h-4 w-4 ${bookmarked ? 'fill-current' : ''} ${popTarget === 'bookmark' ? 'animate-pop' : ''}`}
+          className={`h-4 w-4 shrink-0 ${bookmarked ? 'fill-current' : ''} ${popTarget === 'bookmark' ? 'animate-pop' : ''}`}
         />
-        <span>{bookmarked ? '已收藏' : '收藏'}</span>
-        <span className="tabular-nums text-[12px] opacity-75">{bookmarkCount}</span>
+        <span>{bookmarked ? '已藏' : '收藏'}</span>
+        {bookmarkCount > 0 && <span className="tabular-nums text-[12px] opacity-75">{bookmarkCount}</span>}
       </button>
 
       <button
         type="button"
         onClick={() => setShareOpen(true)}
-        className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-[13px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)]"
+        className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[13px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] sm:flex-initial sm:px-3.5"
       >
-        <Share2 className="h-4 w-4" />
+        <Share2 className="h-4 w-4 shrink-0" />
         <span>分享</span>
       </button>
 
@@ -232,7 +232,7 @@ export function EngagementBar({
         />
       )}
 
-      <ReportButton targetType={targetType} targetId={targetId} />
+      <ReportButton targetType={targetType} targetId={targetId} iconOnlyOnMobile />
 
       {toast && (
         <div

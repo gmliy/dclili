@@ -292,12 +292,12 @@ export function GalleryLightbox({
   const counterText = `${String(safeIndex + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`
 
   return (
-    <div className="space-y-4">
-      {/* 顶部极简浏览模式与计数控制条 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+    <div className="space-y-3">
+      {/* 极简单行画廊工具栏（页码 + 模式 + 图标工具全部浓缩在一行） */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <span
-            className="tabular-nums text-xs font-medium tracking-[0.14em]"
+            className="tabular-nums text-[12px] font-medium tracking-[0.1em]"
             style={{ color: 'var(--text-secondary)' }}
           >
             {counterText}
@@ -307,17 +307,17 @@ export function GalleryLightbox({
             <button
               type="button"
               onClick={() => selectIndex(0)}
-              className="inline-flex min-h-9 items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] sm:min-h-7 sm:px-2 sm:py-0.5"
+              className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2 text-[11px] text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
             >
               <RotateCcw className="h-3 w-3" />
-              <span>已续看第 {restoredFromIndex + 1} 张 · 回到第 1 张</span>
+              <span>回第1张</span>
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div
-            className="inline-flex rounded-[6px] p-0.5"
+            className="inline-flex rounded-full p-0.5"
             style={{ backgroundColor: 'var(--surface-subtle)' }}
             role="group"
             aria-label="看图模式切换"
@@ -326,7 +326,7 @@ export function GalleryLightbox({
               type="button"
               aria-pressed={viewMode === 'stage'}
               onClick={() => setViewMode('stage')}
-              className="min-h-10 rounded-[5px] px-3 text-xs font-medium transition-colors sm:min-h-8"
+              className="h-7 rounded-full px-2.5 text-[12px] font-medium transition-colors"
               style={
                 viewMode === 'stage'
                   ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
@@ -339,7 +339,7 @@ export function GalleryLightbox({
               type="button"
               aria-pressed={viewMode === 'stream'}
               onClick={() => setViewMode('stream')}
-              className="min-h-10 rounded-[5px] px-3 text-xs font-medium transition-colors sm:min-h-8"
+              className="h-7 rounded-full px-2.5 text-[12px] font-medium transition-colors"
               style={
                 viewMode === 'stream'
                   ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
@@ -355,15 +355,16 @@ export function GalleryLightbox({
             aria-pressed={darkCanvas}
             onClick={toggleDarkCanvas}
             aria-label={darkCanvas ? '切换浅色画布' : '开启护眼暗色画布'}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-medium transition-colors sm:min-h-9"
+            title={darkCanvas ? '浅色画布' : '护眼暗色'}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors sm:w-auto sm:gap-1 sm:px-2.5"
             style={
               darkCanvas
-                ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                : { backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
+                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                : { backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }
             }
           >
             {darkCanvas ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{darkCanvas ? '浅色' : '护眼暗色'}</span>
+            <span className="hidden text-[12px] font-medium sm:inline">{darkCanvas ? '浅色' : '暗室'}</span>
           </button>
 
           <button
@@ -371,15 +372,16 @@ export function GalleryLightbox({
             aria-pressed={hdStream}
             onClick={toggleHdStream}
             aria-label={hdStream ? '切换流畅预览画质' : '开启高清大图模式'}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-medium transition-colors sm:min-h-9"
+            title={hdStream ? '原图高清' : '流畅画质'}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors sm:w-auto sm:gap-1 sm:px-2.5"
             style={
               hdStream
-                ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                : { backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
+                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                : { backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }
             }
           >
             <Aperture className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{hdStream ? '高清大图' : '流畅画质'}</span>
+            <span className="hidden text-[12px] font-medium sm:inline">{hdStream ? '原图' : '高清'}</span>
           </button>
 
           <button
@@ -389,23 +391,25 @@ export function GalleryLightbox({
               setFullscreenOpen(true)
             }}
             aria-label="进入全屏灯箱"
-            className="btn-outline min-h-10 px-3 text-xs sm:min-h-9"
+            title="全屏浏览"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:text-[var(--text)] sm:w-auto sm:gap-1 sm:px-2.5"
+            style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
           >
             <Expand className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">全屏</span>
+            <span className="hidden text-[12px] font-medium sm:inline">全屏</span>
           </button>
         </div>
       </div>
 
-      {/* 模式一：画廊展台 + 底部缩略图胶片条 */}
+      {/* 模式一：静态视口高度展台（彻底消除 iOS 上下滚动因 dvh 变化导致的画面伸缩变形） */}
       {viewMode === 'stage' && activeItem ? (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <div
-            className="relative flex min-h-[380px] items-center justify-center overflow-hidden rounded-[8px] border px-0 py-0 transition-colors sm:min-h-[560px] sm:px-10 sm:py-6"
+            className="relative flex min-h-[280px] items-center justify-center overflow-hidden rounded-[10px] touch-pan-y transition-colors sm:min-h-[540px] sm:px-10 sm:py-5"
             style={
               darkCanvas
-                ? { backgroundColor: '#111111', borderColor: '#262626' }
-                : { backgroundColor: 'var(--surface-subtle)', borderColor: 'transparent' }
+                ? { backgroundColor: '#111111' }
+                : { backgroundColor: 'var(--surface-subtle)' }
             }
             onTouchStart={(e) => {
               touchStartX.current = e.touches[0]?.clientX ?? null
@@ -470,7 +474,7 @@ export function GalleryLightbox({
                 decoding="async"
                 onLoad={() => setStageLoading(false)}
                 onError={() => setStageLoading(false)}
-                className={`mx-auto max-h-[72dvh] w-auto max-w-full rounded-[6px] object-contain select-none transition-opacity duration-200 ${
+                className={`mx-auto block h-auto max-h-[540px] w-auto max-w-full rounded-[8px] object-contain select-none transition-opacity duration-200 sm:max-h-[74svh] ${
                   stageLoading ? 'opacity-65' : 'opacity-100'
                 }`}
               />
@@ -498,7 +502,7 @@ export function GalleryLightbox({
           {items.length > 1 && (
             <div
               ref={filmstripRef}
-              className="flex items-center gap-2 overflow-x-auto p-1 no-scrollbar"
+              className="flex items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1 no-scrollbar"
               aria-label="图集缩略图切换"
             >
               {items.map((item, idx) => {
@@ -515,18 +519,18 @@ export function GalleryLightbox({
                     style={{
                       outline: isSelected ? '2px solid var(--text)' : '1px solid var(--border)',
                       outlineOffset: isSelected ? '1px' : '0px',
-                      opacity: isSelected ? 1 : 0.6,
+                      opacity: isSelected ? 1 : 0.55,
                     }}
                   >
                     <img
                       src={item.stripThumbUrl || item.thumbUrl}
                       alt={item.alt}
-                      width={64}
-                      height={80}
+                      width={52}
+                      height={68}
                       loading="lazy"
                       decoding="async"
                       fetchPriority="low"
-                      className="h-16 w-14 object-cover sm:h-20 sm:w-16"
+                      className="h-14 w-11 object-cover object-top sm:h-16 sm:w-12"
                     />
                   </button>
                 )
@@ -535,17 +539,17 @@ export function GalleryLightbox({
           )}
         </div>
       ) : (
-        /* 模式二：画册自然瀑布连看流 */
+        /* 模式二：规整无变形连看流（移动端单列满屏大图，桌面端 2~3 列） */
         <div
-          className={`columns-2 gap-3.5 transition-colors sm:columns-3 sm:gap-4 ${
-            darkCanvas ? 'rounded-[8px] border p-3 sm:p-4' : ''
+          className={`grid grid-cols-1 gap-2 transition-colors sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 ${
+            darkCanvas ? 'rounded-[10px] p-2 sm:p-3' : ''
           }`}
-          style={darkCanvas ? { backgroundColor: '#111111', borderColor: '#262626' } : undefined}
+          style={darkCanvas ? { backgroundColor: '#111111' } : undefined}
         >
           {items.map((item, idx) => (
             <figure
               key={item.id}
-              className="group mb-4 break-inside-avoid"
+              className="group"
             >
               <button
                 type="button"
@@ -685,7 +689,7 @@ export function GalleryLightbox({
               className={`select-none rounded-[4px] object-contain transition-opacity duration-200 ${
                 fsLoading ? 'opacity-60' : 'opacity-100'
               } ${
-                zoomed ? 'm-auto h-auto w-auto max-h-none max-w-none cursor-zoom-out' : 'h-auto w-auto max-h-[82dvh] max-w-full cursor-zoom-in'
+                zoomed ? 'm-auto h-auto w-auto max-h-none max-w-none cursor-zoom-out' : 'h-auto w-auto max-h-[82svh] max-w-full cursor-zoom-in'
               }`}
             />
 

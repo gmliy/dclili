@@ -230,7 +230,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
           </React.Fragment>
         ))}
       </head>
-      <body data-turnstile-site-key={turnstileCfg.enabled ? turnstileCfg.siteKey : ""} className="flex min-h-[100dvh] flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] antialiased md:pb-0">
+      <body data-turnstile-site-key={turnstileCfg.enabled ? turnstileCfg.siteKey : ""} className="flex min-h-[100svh] flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] antialiased md:pb-0">
         {umamiScriptUrl && umamiWebsiteId ? (
           <Script
             src={umamiScriptUrl}

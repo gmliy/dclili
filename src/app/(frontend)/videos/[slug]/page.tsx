@@ -1,4 +1,4 @@
-import { ArrowLeft, Calendar, Clock, Crown, Lock, Tag as TagIcon } from 'lucide-react'
+import { ArrowLeft, Calendar, Clock, Crown, Hash, Lock } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -17,6 +17,7 @@ import { fetchPrevNextItems } from '@/lib/prevNext'
 import { fetchSeriesContainingItem } from '@/lib/series'
 import { VipGateCard } from '@/components/VipGateCard'
 import { fetchApprovedCommentsPage } from '@/lib/comments'
+import { buildDetailTags } from '@/lib/contentTags'
 import {
   canAccessContent,
   extractCategories,
@@ -473,35 +474,36 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
               </p>
             )}
 
-            {(categories.length > 0 || tags.length > 0) && (
-              <div className="flex flex-wrap items-center gap-2 pt-2">
-                {categories.map((cat) => (
-                  <Link
-                    prefetch={false}
-                    key={cat.id}
-                    href={`/videos?category=${encodeURIComponent(cat.slug)}`}
-                    className="inline-flex min-h-8 items-center rounded-[4px] bg-[var(--surface-subtle)] px-3 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
-                  >
-                    {cat.name}
-                  </Link>
-                ))}
-                {tags.map((tag) => (
-                  <Link
-                    prefetch={false}
-                    key={tag.id}
-                    href={`/videos?tag=${encodeURIComponent(tag.slug)}`}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-[4px] border px-2.5 text-xs transition-colors hover:bg-[var(--surface-hover)]"
-                    style={{
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    <TagIcon className="h-3 w-3" />
-                    {tag.name}
-                  </Link>
-                ))}
-              </div>
-            )}
+            {(() => {
+              const videoTags = buildDetailTags({
+                categories,
+                tags,
+                seoKeywords: video.seoKeywords,
+                title: video.title,
+                channelLabel: '精选视频',
+                channelHref: '/videos',
+              })
+              if (videoTags.length === 0) return null
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1" aria-label="视频标签">
+                  {videoTags.map((item) => (
+                    <Link
+                      prefetch={false}
+                      key={item.key}
+                      href={item.href}
+                      className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] transition-colors ${
+                        item.kind === 'category'
+                          ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)] hover:opacity-85'
+                          : 'bg-[var(--surface-subtle)] text-[var(--text-body)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]'
+                      }`}
+                    >
+                      {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-60" />}
+                      <span>{item.label}</span>
+                    </Link>
+                  ))}
+                </div>
+              )
+            })()}
           </header>
 
           {!isVipUser && (

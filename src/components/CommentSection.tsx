@@ -397,11 +397,8 @@ export function CommentSection({
   return (
     <section
       ref={sectionRef}
-      className="cv-auto rounded-[8px] border p-5 sm:p-6"
-      style={{
-        backgroundColor: 'var(--surface)',
-        borderColor: 'var(--border)',
-      }}
+      className="border-t pt-6"
+      style={{ borderColor: 'var(--border)' }}
     >
       <h2 className="flex items-center gap-2 text-base font-semibold" style={{ color: 'var(--text)' }}>
         <MessageSquare className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />

@@ -1,4 +1,4 @@
-import { ArrowLeft, Calendar, Clock, Crown, Eye, Lock, Tag as TagIcon } from 'lucide-react'
+import { ArrowLeft, Calendar, Clock, Crown, Eye, Hash, Lock } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -19,6 +19,7 @@ import { fetchPrevNextItems } from '@/lib/prevNext'
 import { fetchSeriesContainingItem } from '@/lib/series'
 import { VipGateCard } from '@/components/VipGateCard'
 import { fetchApprovedCommentsPage } from '@/lib/comments'
+import { buildDetailTags } from '@/lib/contentTags'
 import {
   canAccessContent,
   extractCategories,
@@ -468,28 +469,40 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
           )}
 
           {/* 标签 */}
-          {tags.length > 0 && (
-            <div
-              className="flex flex-wrap items-center gap-2 border-t pt-6"
-              style={{ borderColor: 'var(--border)' }}
-            >
-              {tags.map((tag) => (
-                <Link
-                  prefetch={false}
-                  key={tag.id}
-                  href={`/articles?tag=${encodeURIComponent(tag.slug)}`}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-[4px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
-                  style={{
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  <TagIcon className="h-3 w-3" />
-                  {tag.name}
-                </Link>
-              ))}
-            </div>
-          )}
+          {(() => {
+            const articleTags = buildDetailTags({
+              categories,
+              tags,
+              seoKeywords: article.seoKeywords,
+              title: article.title,
+              channelLabel: '专栏文章',
+              channelHref: '/articles',
+            })
+            if (articleTags.length === 0) return null
+            return (
+              <div
+                className="flex flex-wrap items-center gap-1.5 border-t pt-5"
+                style={{ borderColor: 'var(--border)' }}
+                aria-label="文章标签"
+              >
+                {articleTags.map((item) => (
+                  <Link
+                    prefetch={false}
+                    key={item.key}
+                    href={item.href}
+                    className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] transition-colors ${
+                      item.kind === 'category'
+                        ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)] hover:opacity-85'
+                        : 'bg-[var(--surface-subtle)] text-[var(--text-body)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]'
+                    }`}
+                  >
+                    {item.kind !== 'category' && <Hash className="h-3 w-3 opacity-60" />}
+                    <span>{item.label}</span>
+                  </Link>
+                ))}
+              </div>
+            )
+          })()}
 
           {/* 点赞、收藏与分享 */}
           <div className="border-t pt-6" style={{ borderColor: 'var(--border)' }}>
