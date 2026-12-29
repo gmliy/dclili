@@ -1,7 +1,5 @@
 import Link from 'next/link'
 
-import { ThemeSegmentedControl } from '@/components/ThemeToggle'
-
 type SocialLinkItem = {
   label: string
   href: string
@@ -14,6 +12,15 @@ type SiteFooterProps = {
   socialLinks?: SocialLinkItem[]
 }
 
+const CORE_LINKS = [
+  { href: '/photosets', label: '写真' },
+  { href: '/galleries', label: '图集' },
+  { href: '/videos', label: '视频' },
+  { href: '/articles', label: '文章' },
+  { href: '/tags', label: '标签' },
+  { href: '/vip', label: 'VIP 会员' },
+] as const
+
 export function SiteFooter({
   siteName = 'DCLILI',
   footerText = '视频、高清写真与深度文章综合数字媒体平台',
@@ -24,165 +31,92 @@ export function SiteFooter({
 
   return (
     <footer
-      className="mt-14 border-t sm:mt-20"
+      className="mt-14 border-t sm:mt-16"
       style={{
         backgroundColor: 'var(--bg)',
         borderColor: 'var(--border)',
       }}
     >
-      <div className="mx-auto max-w-[1600px] px-3 py-8 sm:px-4 sm:py-10 lg:px-6 lg:py-12">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
-          {/* 品牌与简介 */}
-          <div className="space-y-2.5 md:col-span-5">
+      <div className="mx-auto max-w-[1600px] px-3 py-7 sm:px-4 sm:py-8 lg:px-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          {/* 极简品牌字标与一句话简介 */}
+          <div className="space-y-1">
             <Link
               prefetch={false}
               href="/"
-              className="inline-block text-[15px] font-semibold tracking-[0.16em] uppercase transition-opacity hover:opacity-80"
+              className="inline-block text-[14px] font-semibold tracking-[0.18em] uppercase transition-opacity hover:opacity-75"
               style={{ color: 'var(--text)' }}
             >
               {siteName}
             </Link>
-            <p className="max-w-sm text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {footerText}
-            </p>
-            <div className="pt-2">
-              <ThemeSegmentedControl compact />
-            </div>
+            {footerText ? (
+              <p className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                {footerText}
+              </p>
+            ) : null}
           </div>
 
-          {/* 频道导航 */}
-          <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 md:col-span-7">
-            <div className="space-y-2.5">
-              <h2 className="text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
-                内容频道
-              </h2>
-              <ul className="space-y-1.5 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-                <li>
-                  <Link prefetch={false} href="/videos" className="transition-colors hover:text-[var(--text)]">
-                    视频频道
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/photosets" className="transition-colors hover:text-[var(--text)]">
-                    高清写真
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/galleries" className="transition-colors hover:text-[var(--text)]">
-                    精选图集
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/articles" className="transition-colors hover:text-[var(--text)]">
-                    专栏文章
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-2.5">
-              <h2 className="text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
-                发现与社区
-              </h2>
-              <ul className="space-y-1.5 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-                <li>
-                  <Link prefetch={false} href="/explore" className="transition-colors hover:text-[var(--text)]">
-                    探索广场
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/series" className="transition-colors hover:text-[var(--text)]">
-                    专题合集
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/creators" className="transition-colors hover:text-[var(--text)]">
-                    创作者广场
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/categories" className="transition-colors hover:text-[var(--text)]">
-                    全部分类
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/tags" className="transition-colors hover:text-[var(--text)]">
-                    热门标签
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-2.5">
-              <h2 className="text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
-                会员与服务
-              </h2>
-              <ul className="space-y-1.5 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-                <li>
-                  <Link prefetch={false} href="/vip" className="transition-colors hover:text-[var(--text)]">
-                    VIP 会员中心
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/submit" className="transition-colors hover:text-[var(--text)]">
-                    创作者投稿
-                  </Link>
-                </li>
-                <li>
-                  <Link prefetch={false} href="/search" className="transition-colors hover:text-[var(--text)]">
-                    全站搜索
-                  </Link>
-                </li>
-                <li>
-                  <a href="/feed.xml" className="transition-colors hover:text-[var(--text)]">
-                    RSS 订阅
-                  </a>
-                </li>
-                {isAdmin && (
-                  <>
-                    <li>
-                      <Link href="/admin-tools" prefetch={false} className="font-medium transition-colors hover:underline" style={{ color: 'var(--text)' }}>
-                        运营工具箱
-                      </Link>
-                    </li>
-                    <li>
-                      <Link href="/admin" prefetch={false} className="font-medium transition-colors hover:underline" style={{ color: 'var(--text)' }}>
-                        管理后台
-                      </Link>
-                    </li>
-                  </>
-                )}
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* 底部版权 */}
-        <div
-          className="mt-8 flex flex-col items-start justify-between gap-3 border-t pt-6 text-[12px] sm:flex-row sm:items-center"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-        >
-          <p>© {year} {siteName}. All rights reserved.</p>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Link prefetch={false} href="/account" className="transition-colors hover:text-[var(--text)]">
-              个人中心
-            </Link>
-            <Link prefetch={false} href="/vip" className="transition-colors hover:text-[var(--text)]">
-              会员权益与说明
-            </Link>
-            {socialLinks.map((social) => (
-              <a
-                key={social.href}
-                href={social.href}
-                target="_blank"
-                rel="noopener noreferrer me"
+          {/* 精简核心导航（仅保留常用入口，去除冗余目录墙） */}
+          <nav
+            aria-label="页脚导航"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {CORE_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                prefetch={false}
+                href={item.href}
                 className="transition-colors hover:text-[var(--text)]"
               >
-                {social.label}
-              </a>
+                {item.label}
+              </Link>
             ))}
-          </div>
+            {isAdmin && (
+              <>
+                <Link
+                  href="/admin-tools"
+                  prefetch={false}
+                  className="font-medium transition-colors hover:text-[var(--text)]"
+                  style={{ color: 'var(--text)' }}
+                >
+                  运营工具
+                </Link>
+                <Link
+                  href="/admin"
+                  prefetch={false}
+                  className="font-medium transition-colors hover:text-[var(--text)]"
+                  style={{ color: 'var(--text)' }}
+                >
+                  后台
+                </Link>
+              </>
+            )}
+          </nav>
+        </div>
+
+        {/* 底部极简版权与社媒行 */}
+        <div
+          className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-5 text-[12px]"
+          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+        >
+          <p className="tabular-nums">© {year} {siteName}. All rights reserved.</p>
+
+          {socialLinks.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {socialLinks.map((social) => (
+                <a
+                  key={social.href}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer me"
+                  className="transition-colors hover:text-[var(--text)]"
+                >
+                  {social.label}
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </footer>
