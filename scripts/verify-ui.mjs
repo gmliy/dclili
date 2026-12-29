@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const pwEntry = process.env.PLAYWRIGHT_PATH
@@ -8,6 +10,9 @@ const { chromium } = await import(pwEntry)
 const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')
 const ADMIN_EMAIL = process.env.CI_ADMIN_EMAIL || 'ci-admin@dclili.local'
 const ADMIN_PASSWORD = process.env.CI_ADMIN_PASSWORD || 'CiAdminPass!2026'
+const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || '/tmp/ui-screenshots'
+
+fs.mkdirSync(SCREENSHOT_DIR, { recursive: true })
 
 const results = []
 let failures = 0
@@ -38,7 +43,6 @@ async function waitForServer(timeoutMs = 60_000) {
 }
 
 async function ensureAdminAndGetCookie() {
-  // Try logging in first
   const loginRes = await fetch(`${BASE_URL}/api/users/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -49,7 +53,6 @@ async function ensureAdminAndGetCookie() {
     if (json.token) return json.token
   }
 
-  // Register first admin user on fresh ephemeral CI database
   const regRes = await fetch(`${BASE_URL}/api/users/first-register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -64,7 +67,7 @@ async function ensureAdminAndGetCookie() {
   return regJson.token
 }
 
-async function checkSecurityHeaders(token) {
+async function checkSecurityHeadersAndApis(token) {
   const cookieHeader = `payload-token=${token}`
   const authGetHeaders = {
     Cookie: cookieHeader,
@@ -92,10 +95,8 @@ async function checkSecurityHeaders(token) {
     }
   }
 
-  // Stage 2 real API behavior checks
-  const cfgRes = await fetch(`${BASE_URL}/site-api/admin/site-config`, {
-    headers: authGetHeaders,
-  })
+  // Stage 2 API checks
+  const cfgRes = await fetch(`${BASE_URL}/site-api/admin/site-config`, { headers: authGetHeaders })
   const cfgJson = await cfgRes.json()
   if (cfgRes.ok && cfgJson.ok && cfgJson.basicConfig && typeof cfgJson.basicConfig.requireEmailVerification === 'boolean') {
     pass('API /site-api/admin/site-config GET', `requireEmailVerification=${cfgJson.basicConfig.requireEmailVerification}, emailConfigured=${cfgJson.basicConfig.emailConfigured}`)
@@ -103,14 +104,9 @@ async function checkSecurityHeaders(token) {
     fail('API /site-api/admin/site-config GET', `status=${cfgRes.status}`)
   }
 
-  // Guard: enabling requireEmailVerification without SMTP should return 400
   const guardRes = await fetch(`${BASE_URL}/site-api/admin/site-config`, {
     method: 'POST',
-    headers: {
-      Cookie: cookieHeader,
-      'Content-Type': 'application/json',
-      Origin: BASE_URL,
-    },
+    headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
     body: JSON.stringify({
       action: 'update_basic',
       siteName: 'DCLILI',
@@ -126,14 +122,9 @@ async function checkSecurityHeaders(token) {
     fail('API requireEmailVerification guard (no SMTP)', `expected 400, got ${guardRes.status}`)
   }
 
-  // SMTP verify_email action when unconfigured
   const smtpVerifyRes = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
     method: 'POST',
-    headers: {
-      Cookie: cookieHeader,
-      'Content-Type': 'application/json',
-      Origin: BASE_URL,
-    },
+    headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
     body: JSON.stringify({ action: 'verify_email' }),
   })
   const smtpVerifyJson = await smtpVerifyRes.json().catch(() => ({}))
@@ -143,13 +134,9 @@ async function checkSecurityHeaders(token) {
     fail('API /site-api/admin/integrations verify_email', `status=${smtpVerifyRes.status}`)
   }
 
-  // verify-email invalid token check
   const verifyRes = await fetch(`${BASE_URL}/site-api/auth/verify-email`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Origin: BASE_URL,
-    },
+    headers: { 'Content-Type': 'application/json', Origin: BASE_URL },
     body: JSON.stringify({ token: '0'.repeat(64) }),
   })
   const verifyCc = (verifyRes.headers.get('cache-control') || '').toLowerCase()
@@ -157,6 +144,69 @@ async function checkSecurityHeaders(token) {
     pass('API /site-api/auth/verify-email invalid token', `status=400, cache-control="${verifyCc}"`)
   } else {
     fail('API /site-api/auth/verify-email invalid token', `status=${verifyRes.status}, cc="${verifyCc}"`)
+  }
+}
+
+async function checkAdminDashboardLayoutIntegrity(page, label) {
+  const layout = await page.evaluate(() => {
+    const vw = window.innerWidth
+    const brandIcon = document.querySelector('.dc-admin-brand-icon')
+    const brandRect = brandIcon ? brandIcon.getBoundingClientRect() : null
+    const stepHome = document.querySelector('.step-nav__home')
+    const stepHomeRect = stepHome ? stepHome.getBoundingClientRect() : null
+    const themeBtn = document.querySelector('.app-header [data-theme-toggle="cycle"]')
+    const themeRect = themeBtn ? themeBtn.getBoundingClientRect() : null
+    const accountBtn = document.querySelector('.app-header__account')
+    const accountRect = accountBtn ? accountBtn.getBoundingClientRect() : null
+    const dashHero = document.querySelector('.dc-dash__hero')
+    const kpiCount = document.querySelectorAll('.dc-dash__kpi').length
+
+    const clippedCards = []
+    for (const card of document.querySelectorAll('.card, .dc-dash__kpi, .dc-dash__panel')) {
+      const r = card.getBoundingClientRect()
+      if (r.width > 0 && r.right > vw - 2) {
+        clippedCards.push({
+          cls: card.className,
+          right: Math.round(r.right),
+          vw,
+        })
+      }
+    }
+
+    return {
+      vw,
+      hasHero: Boolean(dashHero),
+      kpiCount,
+      brandWidth: brandRect ? Math.round(brandRect.width) : 0,
+      stepHomeWidth: stepHomeRect ? Math.round(stepHomeRect.width) : 0,
+      themeRight: themeRect ? Math.round(themeRect.right) : 0,
+      accountRight: accountRect ? Math.round(accountRect.right) : 0,
+      clippedCards,
+    }
+  })
+
+  if (layout.hasHero && layout.kpiCount >= 5) {
+    pass(`${label} executive dashboard overview`, `kpiCount=${layout.kpiCount}`)
+  } else {
+    fail(`${label} executive dashboard overview`, JSON.stringify(layout))
+  }
+
+  if (layout.brandWidth >= 22 && layout.stepHomeWidth >= 22) {
+    pass(`${label} brand icon unclipped`, `brand=${layout.brandWidth}px, home=${layout.stepHomeWidth}px`)
+  } else {
+    fail(`${label} brand icon unclipped`, `brand=${layout.brandWidth}px, home=${layout.stepHomeWidth}px`)
+  }
+
+  if (layout.themeRight > 0 && layout.themeRight <= layout.vw - 4 && layout.accountRight > 0 && layout.accountRight <= layout.vw - 4) {
+    pass(`${label} header actions & account inside viewport`, `themeRight=${layout.themeRight}, accountRight=${layout.accountRight}, vw=${layout.vw}`)
+  } else {
+    fail(`${label} header actions & account inside viewport`, `themeRight=${layout.themeRight}, accountRight=${layout.accountRight}, vw=${layout.vw}`)
+  }
+
+  if (layout.clippedCards.length === 0) {
+    pass(`${label} all dashboard cards inside viewport`, `vw=${layout.vw}`)
+  } else {
+    fail(`${label} all dashboard cards inside viewport`, JSON.stringify(layout.clippedCards.slice(0, 5)))
   }
 }
 
@@ -187,7 +237,6 @@ async function checkOverflowAndControls(page, label, isMobile) {
         smallInputs.push({
           tag: el.tagName,
           type: el.getAttribute('type') || '',
-          placeholder: el.getAttribute('placeholder') || '',
           fontSize: fs,
         })
       }
@@ -200,14 +249,7 @@ async function checkOverflowAndControls(page, label, isMobile) {
       }
     }
 
-    return {
-      innerWidth,
-      scrollWidth,
-      overflowPx,
-      visibleInputCount,
-      smallInputs,
-      clippedControls,
-    }
+    return { innerWidth, scrollWidth, overflowPx, visibleInputCount, smallInputs, clippedControls }
   }, isMobile)
 
   if (metrics.overflowPx === 0) {
@@ -223,7 +265,6 @@ async function checkOverflowAndControls(page, label, isMobile) {
       fail(`${label} mobile input font-size >= 16px`, JSON.stringify(metrics.smallInputs.slice(0, 5)))
     }
 
-    // Tap/focus first visible input and assert visualViewport.scale remains 1
     if (metrics.visibleInputCount > 0) {
       const firstInput = page
         .locator(
@@ -236,7 +277,7 @@ async function checkOverflowAndControls(page, label, isMobile) {
         if (scale === 1) {
           pass(`${label} focus zoom check`, `visualViewport.scale=${scale}`)
         } else {
-          fail(`${label} focus zoom check`, `visualViewport.scale=${scale} (expected 1)`)
+          fail(`${label} focus zoom check`, `visualViewport.scale=${scale}`)
         }
       } catch (err) {
         fail(`${label} focus zoom check`, err instanceof Error ? err.message : String(err))
@@ -253,13 +294,11 @@ async function checkOverflowAndControls(page, label, isMobile) {
 
 async function checkThreeStateThemeToggle(page, label) {
   const btn = page.locator('[data-theme-toggle="cycle"]:visible').first()
-  const count = await btn.count()
-  if (count === 0) {
+  if ((await btn.count()) === 0) {
     fail(`${label} theme toggle presence`, 'no visible [data-theme-toggle="cycle"] button found')
     return
   }
 
-  // Start cleanly from light to verify full light -> dark -> system -> light cycle
   await page.evaluate(() => {
     localStorage.setItem('dclili:theme', 'light')
     document.cookie = 'payload-theme=light; path=/; max-age=31536000; SameSite=Lax'
@@ -281,7 +320,6 @@ async function checkThreeStateThemeToggle(page, label) {
     fail(`${label} reload persistence (light)`, JSON.stringify(s0))
   }
 
-  // Click 1: light -> dark
   await btn.click()
   await page.waitForTimeout(150)
   const s1 = await readState()
@@ -291,7 +329,6 @@ async function checkThreeStateThemeToggle(page, label) {
     fail(`${label} cycle light -> dark`, JSON.stringify(s1))
   }
 
-  // Reload to verify dark persistence without falling back to light
   await page.reload({ waitUntil: 'networkidle' })
   const s1Reload = await readState()
   if (s1Reload.storage === 'dark' && s1Reload.dataTheme === 'dark') {
@@ -300,7 +337,6 @@ async function checkThreeStateThemeToggle(page, label) {
     fail(`${label} reload persistence (dark)`, JSON.stringify(s1Reload))
   }
 
-  // Click 2: dark -> system
   await btn.click()
   await page.waitForTimeout(150)
   const s2 = await readState()
@@ -310,7 +346,6 @@ async function checkThreeStateThemeToggle(page, label) {
     fail(`${label} cycle dark -> system`, JSON.stringify(s2))
   }
 
-  // Click 3: system -> light
   await btn.click()
   await page.waitForTimeout(150)
   const s3 = await readState()
@@ -327,16 +362,26 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
   // 1. Unauthenticated pages
   const anonCtx = await browser.newContext(contextOptions)
   const anonPage = await anonCtx.newPage()
+  const anonErrors = []
+  anonPage.on('pageerror', (err) => anonErrors.push(err.message))
 
-  for (const path of ['/admin/login', '/login', '/register', '/verify-email']) {
-    await anonPage.goto(`${BASE_URL}${path}`, { waitUntil: 'networkidle' })
-    await checkOverflowAndControls(anonPage, `[${vpName}] ${path}`, isMobile)
+  for (const routePath of ['/admin/login', '/login', '/register', '/verify-email']) {
+    const resp = await anonPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
+    if (resp && resp.status() >= 400) {
+      fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
+    }
+    await checkOverflowAndControls(anonPage, `[${vpName}] ${routePath}`, isMobile)
   }
   await anonPage.goto(`${BASE_URL}/admin/login`, { waitUntil: 'networkidle' })
   await checkThreeStateThemeToggle(anonPage, `[${vpName}] /admin/login`)
+  if (anonErrors.length === 0) {
+    pass(`[${vpName}] unauthenticated pages JS errors`, '0 pageerrors')
+  } else {
+    fail(`[${vpName}] unauthenticated pages JS errors`, anonErrors.join(' | '))
+  }
   await anonCtx.close()
 
-  // 2. Authenticated admin pages (/admin + /admin-tools)
+  // 2. Authenticated admin pages
   const authCtx = await browser.newContext(contextOptions)
   const urlObj = new URL(BASE_URL)
   await authCtx.addCookies([
@@ -350,29 +395,77 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     },
   ])
   const authPage = await authCtx.newPage()
+  const authErrors = []
+  authPage.on('pageerror', (err) => authErrors.push(err.message))
 
-  // Payload Native Admin Dashboard
+  // Dashboard (light screenshot + layout checks + dark screenshot + theme cycle)
   await authPage.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
+  await authPage.evaluate(() => {
+    localStorage.setItem('dclili:theme', 'light')
+    document.cookie = 'payload-theme=light; path=/; max-age=31536000; SameSite=Lax'
+  })
+  await authPage.reload({ waitUntil: 'networkidle' })
   await checkOverflowAndControls(authPage, `[${vpName}] /admin`, isMobile)
+  await checkAdminDashboardLayoutIntegrity(authPage, `[${vpName}] /admin`)
+  await authPage.screenshot({
+    path: path.join(SCREENSHOT_DIR, `admin-${isMobile ? 'mobile' : 'desktop'}-light.png`),
+    fullPage: false,
+  })
+
   await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin`)
+  if (!isMobile) {
+    await authPage.evaluate(() => {
+      localStorage.setItem('dclili:theme', 'dark')
+      document.cookie = 'payload-theme=dark; path=/; max-age=31536000; SameSite=Lax'
+    })
+    await authPage.reload({ waitUntil: 'networkidle' })
+    await authPage.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'admin-desktop-dark.png'),
+      fullPage: false,
+    })
+  }
 
-  // Payload Users Collection & Site Settings Global
-  await authPage.goto(`${BASE_URL}/admin/collections/users`, { waitUntil: 'networkidle' })
-  await checkOverflowAndControls(authPage, `[${vpName}] /admin/collections/users`, isMobile)
+  // All key Payload Admin collections & globals
+  const adminRoutes = [
+    '/admin/collections/users',
+    '/admin/collections/videos',
+    '/admin/collections/galleries',
+    '/admin/collections/articles',
+    '/admin/collections/media',
+    '/admin/collections/orders',
+    '/admin/collections/plans',
+    '/admin/collections/comments',
+    '/admin/collections/reports',
+    '/admin/globals/site-settings',
+    '/admin/globals/system-integrations',
+    '/admin/account',
+  ]
+  for (const routePath of adminRoutes) {
+    const resp = await authPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
+    if (resp && resp.status() >= 400) {
+      fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
+    }
+    await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
+  }
 
-  await authPage.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'networkidle' })
-  await checkOverflowAndControls(authPage, `[${vpName}] /admin/globals/site-settings`, isMobile)
-
-  // Admin Tools: Site Config tab & Integrations tab & Bulk Manage tab
+  // All Admin Tools tabs
+  const toolTabs = ['review', 'manage', 'analytics', 'bulk', 'vip', 'media', 'links', 'notify', 'integrations', 'audit']
+  for (const tab of toolTabs) {
+    const routePath = `/admin-tools?tab=${tab}`
+    const resp = await authPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
+    if (resp && resp.status() >= 400) {
+      fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
+    }
+    await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
+  }
   await authPage.goto(`${BASE_URL}/admin-tools?tab=notify`, { waitUntil: 'networkidle' })
-  await checkOverflowAndControls(authPage, `[${vpName}] /admin-tools?tab=notify`, isMobile)
   await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin-tools`)
 
-  await authPage.goto(`${BASE_URL}/admin-tools?tab=integrations`, { waitUntil: 'networkidle' })
-  await checkOverflowAndControls(authPage, `[${vpName}] /admin-tools?tab=integrations`, isMobile)
-
-  await authPage.goto(`${BASE_URL}/admin-tools?tab=manage`, { waitUntil: 'networkidle' })
-  await checkOverflowAndControls(authPage, `[${vpName}] /admin-tools?tab=manage`, isMobile)
+  if (authErrors.length === 0) {
+    pass(`[${vpName}] authenticated admin pages JS errors`, '0 pageerrors')
+  } else {
+    fail(`[${vpName}] authenticated admin pages JS errors`, authErrors.join(' | '))
+  }
 
   await authCtx.close()
 }
@@ -381,7 +474,7 @@ async function main() {
   console.log(`Waiting for ${BASE_URL}/site-api/health ...`)
   await waitForServer()
   const token = await ensureAdminAndGetCookie()
-  await checkSecurityHeaders(token)
+  await checkSecurityHeadersAndApis(token)
 
   const browser = await chromium.launch({ headless: true })
   try {

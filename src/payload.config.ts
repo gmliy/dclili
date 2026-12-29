@@ -64,6 +64,7 @@ export default buildConfig({
     },
     components: {
       actions: ['/components/payload/AdminHeaderActions#AdminHeaderActions'],
+      beforeDashboard: ['/components/payload/AdminDashboardOverview#AdminDashboardOverview'],
       beforeNavLinks: ['/components/payload/AdminNavLinks#AdminNavLinks'],
       providers: ['/components/payload/AdminThemeSyncProvider#AdminThemeSyncProvider'],
       graphics: {
@@ -112,9 +113,9 @@ export default buildConfig({
   db: postgresAdapter({
     pool: {
       connectionString: process.env.DATABASE_URI || '',
-      max: Number(process.env.PG_POOL_MAX || 10),
+      max: Number(process.env.PG_POOL_MAX || 20),
       idleTimeoutMillis: 20_000,
-      connectionTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 20_000,
     },
     push: process.env.PAYLOAD_DB_PUSH !== 'false',
   }),

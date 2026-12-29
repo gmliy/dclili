@@ -130,8 +130,17 @@ jobs:
           BASE_URL: http://127.0.0.1:3000
           PORT: '3000'
           PLAYWRIGHT_PATH: /tmp/pw-runner/node_modules/playwright/index.mjs
+          SCREENSHOT_DIR: /tmp/ui-screenshots
         run: |
           pnpm start > /tmp/next-server.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
           node scripts/verify-ui.mjs || (echo "=== Server Logs ===" && tail -n 100 /tmp/next-server.log && exit 1)
+
+      - name: Upload Playwright verification screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-${{ github.sha }}
+          path: /tmp/ui-screenshots
+          retention-days: 7
