@@ -208,7 +208,6 @@ html[data-theme="dark"] {
     line-break: strict;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1,

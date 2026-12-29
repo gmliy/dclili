@@ -258,8 +258,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const leadArticle = articles[0] ?? null
   const sideArticles = articles.slice(1, 5)
 
-  // 7. 编辑精选（用于首屏右侧）
-  const editorialPicks: { href: string; category: string; title: string }[] = [
+  // 7. 右侧特写与编辑精选（兼容纯视频、纯图集或混合内容站点，确保首屏右侧始终饱满平衡）
+  const sideSpotlightGallery = !fallbackLeadGallery
+    ? spotlightGallery
+    : (latestGalleries.find((g) => g.id !== fallbackLeadGallery.id) ??
+      popularGalleries.find((g) => g.id !== fallbackLeadGallery.id) ??
+      null)
+  const sideSpotlightMedia = resolveGalleryLeadMedia(sideSpotlightGallery)
+
+  const editorialPicks: { href: string; category: string; title: string; meta?: string }[] = [
     ...articles.slice(0, 2).map((a) => ({
       href: `/articles/${encodeURIComponent(a.slug)}`,
       category: extractCategories(a.categories)[0]?.name || '专栏文章',
@@ -270,7 +277,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       category: extractCategories(v.categories)[0]?.name || '精选影像',
       title: v.title,
     })),
-  ].slice(0, 3)
+    ...latestGalleries
+      .filter((g) => g.id !== fallbackLeadGallery?.id && g.id !== sideSpotlightGallery?.id)
+      .slice(0, 4)
+      .map((g) => ({
+        href: `/galleries/${encodeURIComponent(g.slug)}`,
+        category: extractCategories(g.categories)[0]?.name || (g.galleryType === 'portrait' ? '高清写真' : '精选图集'),
+        title: g.title,
+        meta: `${g.imageCount ?? g.images?.length ?? 0}P`,
+      })),
+  ].slice(0, 4)
 
   // 8. 热门标签（真实聚合数据）
   const hotTags = tagStats.filter((t) => t.total > 0).slice(0, 16)
@@ -317,6 +333,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             twitterHandle={settings.twitterHandle}
           />
         )
+        if (visibleCategories.length === 0) {
+          return (
+            <div className="-mb-6 flex items-center justify-end">
+              {shareBtn}
+            </div>
+          )
+        }
         return (
           <div className="-mb-4">
             <FilterBar
@@ -518,26 +541,25 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 className="flex flex-col justify-between gap-6 lg:col-span-4 lg:border-l lg:pl-8"
                 style={{ borderColor: 'var(--border)' }}
               >
-                {spotlightGallery && !fallbackLeadGallery && (
+                {sideSpotlightGallery && (
                   <Link
-      prefetch={false}
-                    href={`/galleries/${encodeURIComponent(spotlightGallery.slug)}`}
-                    className="group flex items-stretch gap-4 rounded-[8px] bg-[var(--surface-subtle)] p-3.5 transition-colors hover:bg-[var(--surface-hover)]"
+                    prefetch={false}
+                    href={`/galleries/${encodeURIComponent(sideSpotlightGallery.slug)}`}
+                    className="group flex items-stretch gap-4 rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3.5 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]"
                   >
                     <div
                       className="relative aspect-[3/4] w-24 shrink-0 overflow-hidden rounded-[6px] sm:w-28"
                       style={{ backgroundColor: 'var(--surface-muted)' }}
                     >
                       {(() => {
-                        // 3:4 竖版容器直接使用保留原始比例的 card（720×1080 inside），避免 3:2 横版 thumbnail 二次裁切主体
                         const src =
-                          getMediaUrl(spotlightGalleryMedia, 'card') ||
-                          getMediaUrl(spotlightGalleryMedia, 'thumbnail')
+                          getMediaUrl(sideSpotlightMedia, 'card') ||
+                          getMediaUrl(sideSpotlightMedia, 'thumbnail')
                         if (!src) return null
                         return (
                           <img
                             src={src}
-                            alt={getMediaAlt(spotlightGalleryMedia, spotlightGallery.title)}
+                            alt={getMediaAlt(sideSpotlightMedia, sideSpotlightGallery.title)}
                             loading="eager"
                             decoding="async"
                             className="media-zoom h-full w-full object-cover"
@@ -552,12 +574,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                           className="mt-1 line-clamp-2 text-[15px] font-semibold leading-snug"
                           style={{ color: 'var(--text)' }}
                         >
-                          {spotlightGallery.title}
+                          {sideSpotlightGallery.title}
                         </h2>
                       </div>
                       <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                        <span className="tabular-nums">{spotlightGallery.imageCount ?? spotlightGallery.images?.length ?? 0}P 高清写真</span>
-                        <AccessBadge doc={spotlightGallery} compact />
+                        <span className="tabular-nums">{sideSpotlightGallery.imageCount ?? sideSpotlightGallery.images?.length ?? 0}P 高清写真</span>
+                        <AccessBadge doc={sideSpotlightGallery} compact />
                       </div>
                     </div>
                   </Link>
@@ -569,21 +591,27 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
                       {editorialPicks.map((pick, idx) => (
                         <Link
-      prefetch={false}
+                          prefetch={false}
                           key={`${pick.href}-${idx}`}
                           href={pick.href}
-                          className="group flex items-start gap-3.5 py-3.5 first:pt-0 last:pb-0"
+                          className="group flex items-start gap-3.5 py-3 first:pt-0 last:pb-0"
                         >
                           <span
-                            className="tabular-nums mt-0.5 text-xs font-semibold"
+                            className="tabular-nums mt-0.5 text-[12px] font-semibold"
                             style={{ color: 'var(--text-muted)' }}
                           >
                             {String(idx + 1).padStart(2, '0')}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                              {pick.category}
-                            </span>
+                            <div className="flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                              <span>{pick.category}</span>
+                              {pick.meta && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>{pick.meta}</span>
+                                </>
+                              )}
+                            </div>
                             <h3
                               className="mt-0.5 line-clamp-2 text-[14px] font-medium leading-snug transition-opacity group-hover:opacity-70"
                               style={{ color: 'var(--text)' }}
