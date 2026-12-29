@@ -111,6 +111,15 @@ jobs:
           npm install --silent playwright
           npx playwright install chromium --with-deps
 
+      - name: Push Payload schema to ephemeral CI PostgreSQL
+        env:
+          NODE_ENV: development
+          PAYLOAD_SECRET: ci-verify-secret-key-not-for-production-987654
+          PAYLOAD_DB_PUSH: 'true'
+          DATABASE_URI: postgresql://postgres:postgres@127.0.0.1:5432/dclili
+          SERVER_URL: http://127.0.0.1:3000
+        run: pnpm payload run scripts/ci-push-schema.ts
+
       - name: Start server and run Playwright UI verification (iPhone + Desktop)
         env:
           NODE_ENV: production
