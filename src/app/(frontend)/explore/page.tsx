@@ -333,13 +333,13 @@ export default async function ExplorePage() {
           {/* 5. 热门标签 + 最新发布专栏 */}
           {(hotTags.length > 0 || latestArticles.length > 0) && (
             <section
-              className={`${hotVideos.length > 0 || hotGalleries.length > 0 ? 'cv-auto ' : ''}grid grid-cols-1 gap-6 lg:grid-cols-12`}
+              className={`${hotVideos.length > 0 || hotGalleries.length > 0 ? 'cv-auto ' : ''}grid grid-cols-1 gap-10 border-t pt-10 lg:grid-cols-12`}
+              style={{ borderColor: 'var(--border)' }}
             >
               {latestArticles.length > 0 && (
-                <div className={`card-surface p-5 sm:p-6 space-y-5 ${hotTags.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
+                <div className={`space-y-5 ${hotTags.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
                   <SectionHeader
                     title="最新专栏文章"
-                    subtitle="LATEST EDITORIAL"
                     href="/articles"
                     actionLabel="阅读全部"
                   />
@@ -359,9 +359,10 @@ export default async function ExplorePage() {
 
               {hotTags.length > 0 && (
                 <div
-                  className={`card-surface p-5 sm:p-6 space-y-5 ${
-                    latestArticles.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'
+                  className={`space-y-5 ${
+                    latestArticles.length > 0 ? 'lg:col-span-5 lg:border-l lg:pl-8' : 'lg:col-span-12'
                   }`}
+                  style={{ borderColor: 'var(--border)' }}
                 >
                   <SectionHeader
                     title="热门标签"

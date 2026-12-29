@@ -104,51 +104,27 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   if (!keyword) {
     return (
-      <div className="mx-auto max-w-3xl py-6 sm:py-10">
-        <div className="card-surface space-y-6 p-6 sm:p-8" style={{ boxShadow: 'var(--shadow-sm)' }}>
-          <div className="space-y-1.5">
-            <h1 className="page-title">全站搜索</h1>
-            <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
-              支持按标题、简介与标签检索视频、高清写真、图集与专栏文章。
-            </p>
-          </div>
+      <div className="mx-auto max-w-2xl space-y-7 py-10 sm:py-16">
+        <div className="space-y-1.5 text-center">
+          <h1 className="page-title">全站搜索</h1>
+          <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
+            按标题、简介或标签检索视频、写真、图集与文章
+          </p>
+        </div>
 
-          <InlineSearchForm keyword="" activeType={activeType} activeSort={activeSort} />
+        <InlineSearchForm keyword="" activeType={activeType} activeSort={activeSort} />
 
-          <div className="space-y-3 border-t pt-5" style={{ borderColor: 'var(--border)' }}>
-            <p className="text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>热门探索</p>
-            <div className="flex flex-wrap gap-2">
-              {hotKeywords.map((term) => (
-                <Link
-                  prefetch={false}
-                  key={term}
-                  href={`/search?q=${encodeURIComponent(term)}`}
-                  className="inline-flex h-8 items-center rounded-[7px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
-                >
-                  {term}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 border-t pt-5 sm:grid-cols-4" style={{ borderColor: 'var(--border)' }}>
-            {[
-              { href: '/videos', label: '视频频道' },
-              { href: '/photosets', label: '高清写真' },
-              { href: '/galleries', label: '精选图集' },
-              { href: '/articles', label: '专栏文章' },
-            ].map((ch) => (
-              <Link
-                key={ch.href}
-                prefetch={false}
-                href={ch.href}
-                className="flex h-10 items-center justify-between rounded-[8px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[13px] font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]"
-              >
-                <span>{ch.label}</span>
-                <ArrowRight className="h-3.5 w-3.5 opacity-55" />
-              </Link>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          {hotKeywords.map((term) => (
+            <Link
+              prefetch={false}
+              key={term}
+              href={`/search?q=${encodeURIComponent(term)}`}
+              className="inline-flex h-8 items-center rounded-full bg-[var(--surface-subtle)] px-3.5 text-[12px] text-[var(--text-body)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+            >
+              {term}
+            </Link>
+          ))}
         </div>
       </div>
     )
@@ -309,7 +285,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       <h1 className="sr-only">
         搜索“{keyword}”（共 {totalAll} 条结果）
       </h1>
-      <div className="card-surface space-y-4 p-4 sm:p-5">
+      <div className="space-y-4">
         <InlineSearchForm
           keyword={keyword}
           activeType={activeType}
@@ -319,7 +295,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
         {totalAll > 0 && (
           <div
-            className="flex flex-col justify-between gap-3 border-t pt-3.5 sm:flex-row sm:items-center"
+            className="flex flex-col justify-between gap-3 border-b pb-3 sm:flex-row sm:items-center"
             style={{ borderColor: 'var(--border)' }}
           >
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
@@ -330,9 +306,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                     prefetch={false}
                     key={tab.key}
                     href={buildHref(tab.key)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-3 text-[13px] transition-all ${
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] transition-colors ${
                       active
-                        ? 'font-medium shadow-[var(--shadow-xs)]'
+                        ? 'font-medium'
                         : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
                     }`}
                     style={
@@ -348,13 +324,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
               })}
             </div>
 
-            <div
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-[8px] border p-0.5"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-              }}
-            >
+            <div className="inline-flex shrink-0 items-center gap-1">
               {(
                 [
                   ['latest', '最新'],
@@ -367,14 +337,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                     prefetch={false}
                     key={key}
                     href={buildHref(activeType, key)}
-                    className={`inline-flex h-7 items-center rounded-[6px] px-2.5 text-[12px] transition-all ${
-                      active ? 'font-semibold shadow-[var(--shadow-xs)]' : 'font-normal hover:text-[var(--text)]'
+                    className={`inline-flex h-7 items-center rounded-full px-2.5 text-[13px] transition-colors ${
+                      active ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                     }`}
-                    style={
-                      active
-                        ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
-                        : { color: 'var(--text-secondary)' }
-                    }
                   >
                     {label}
                   </Link>

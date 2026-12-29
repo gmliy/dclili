@@ -24,9 +24,9 @@ export function SiteFooter({
 
   return (
     <footer
-      className="cv-auto mt-16 border-t sm:mt-20"
+      className="cv-auto mt-20 border-t sm:mt-24"
       style={{
-        backgroundColor: 'var(--surface)',
+        backgroundColor: 'var(--bg)',
         borderColor: 'var(--border)',
       }}
     >

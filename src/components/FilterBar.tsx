@@ -95,17 +95,18 @@ export function FilterBar({
         </Suspense>
       )}
 
-      {/* 结构化筛选控制卡：左侧分类胶囊条 + 右侧排序/权限分段器 */}
+      {/* 极简单行内联筛选条（无外框盒子，轻盈通透） */}
       <div
-        className="card-surface flex flex-col justify-between gap-2.5 px-3 py-2.5 md:flex-row md:items-center md:px-4"
+        className="flex flex-col justify-between gap-3 border-b pb-3 md:flex-row md:items-center"
+        style={{ borderColor: 'var(--border)' }}
       >
         {categories.length > 0 ? (
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto" aria-label="分类筛选">
+          <div className="no-scrollbar flex items-center gap-1 overflow-x-auto" aria-label="分类筛选">
             <Link
               prefetch={false}
               href={buildHref(undefined, activeTag, activeSort, activeAccess)}
               aria-current={!activeCategory ? 'true' : undefined}
-              className={`inline-flex h-8 shrink-0 items-center rounded-[6px] px-3 text-[13px] transition-colors ${
+              className={`inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[13px] transition-colors ${
                 !activeCategory
                   ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
@@ -121,7 +122,7 @@ export function FilterBar({
                   key={cat.id}
                   href={buildHref(cat.slug, activeTag, activeSort, activeAccess)}
                   aria-current={active ? 'true' : undefined}
-                  className={`inline-flex h-8 shrink-0 items-center rounded-[6px] px-3 text-[13px] transition-colors ${
+                  className={`inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[13px] transition-colors ${
                     active
                       ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
@@ -133,18 +134,13 @@ export function FilterBar({
             })}
           </div>
         ) : (
-          <div className="hidden text-[12px] font-medium md:block" style={{ color: 'var(--text-muted)' }}>
-            筛选与排序
-          </div>
+          <div className="hidden md:block" />
         )}
 
         {(showSort || showAccessFilter || rightSlot) && (
-          <div className="no-scrollbar flex shrink-0 items-center gap-2 overflow-x-auto">
+          <div className="no-scrollbar flex shrink-0 items-center gap-4 overflow-x-auto">
             {showSort && (
-              <div
-                className="inline-flex items-center rounded-[7px] border p-0.5"
-                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
-              >
+              <div className="inline-flex items-center gap-1" aria-label="排序方式">
                 {SORT_OPTIONS.map((opt) => {
                   const active = activeSort === opt.value
                   return (
@@ -159,10 +155,10 @@ export function FilterBar({
                         opt.value === 'latest' && activeSort !== 'latest',
                       )}
                       aria-current={active ? 'true' : undefined}
-                      className={`inline-flex h-7 shrink-0 items-center rounded-[5px] px-2.5 text-[12px] transition-all ${
+                      className={`inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[13px] transition-colors ${
                         active
-                          ? 'bg-[var(--surface)] font-semibold text-[var(--text)] shadow-[var(--shadow-xs)]'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
+                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
                     >
                       {opt.label}
@@ -172,11 +168,12 @@ export function FilterBar({
               </div>
             )}
 
+            {showSort && showAccessFilter && (
+              <span aria-hidden="true" className="h-3.5 w-px" style={{ backgroundColor: 'var(--border)' }} />
+            )}
+
             {showAccessFilter && (
-              <div
-                className="inline-flex items-center rounded-[7px] border p-0.5"
-                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
-              >
+              <div className="inline-flex items-center gap-1" aria-label="权限筛选">
                 {ACCESS_OPTIONS.map((opt) => {
                   const active = activeAccess === opt.value
                   return (
@@ -185,10 +182,10 @@ export function FilterBar({
                       key={opt.value}
                       href={buildHref(activeCategory, activeTag, activeSort, opt.value)}
                       aria-current={active ? 'true' : undefined}
-                      className={`inline-flex h-7 shrink-0 items-center rounded-[5px] px-2.5 text-[12px] transition-all ${
+                      className={`inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[13px] transition-colors ${
                         active
-                          ? 'bg-[var(--surface)] font-semibold text-[var(--text)] shadow-[var(--shadow-xs)]'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
+                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                       }`}
                     >
                       {opt.label}

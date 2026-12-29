@@ -27,14 +27,15 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
-      className={`${border ? 'card-surface px-5 py-5 sm:px-6 sm:py-6' : ''} space-y-3 ${className}`}
+      className={`${border ? 'border-b pb-5' : ''} space-y-2.5 ${className}`}
+      style={border ? { borderColor: 'var(--border)' } : undefined}
     >
       {backHref && (
         <div>
           <Link
             prefetch={false}
             href={backHref}
-            className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 -ml-2 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+            className="inline-flex h-7 items-center gap-1.5 text-[13px] transition-colors hover:text-[var(--text)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -44,7 +45,7 @@ export function PageHeader({
       )}
 
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="min-w-0 space-y-1.5">
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="page-title">{title}</h1>
             {badge}
@@ -57,16 +58,9 @@ export function PageHeader({
         </div>
 
         {(actions || meta) && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
             {meta && (
-              <div
-                className="inline-flex h-8 items-center rounded-[6px] border px-2.5 text-[12px] font-medium"
-                style={{
-                  borderColor: 'var(--border)',
-                  backgroundColor: 'var(--surface-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
+              <div className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
                 {meta}
               </div>
             )}

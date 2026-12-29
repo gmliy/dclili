@@ -382,22 +382,19 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
         <Link
           prefetch={false}
           href={backHref}
-          className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-medium shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text)]"
-          style={{ color: 'var(--text-secondary)' }}
+          className="inline-flex h-8 items-center gap-1.5 text-[13px] transition-colors hover:text-[var(--text)]"
+          style={{ color: 'var(--text-muted)' }}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>{backLabel}</span>
         </Link>
       </div>
 
-      {/* 70% / 30% 画廊展台与策展信息侧栏 */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-7">
-        {/* 左侧 8 列：纯白/炭灰画廊展台卡片 */}
-        <div className="space-y-5 lg:col-span-8">
+      {/* 极简画廊展台与策展信息分栏（无多层嵌套套娃框） */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
+        <div className="space-y-6 lg:col-span-8">
           {visibleItems.length > 0 && (
-            <div className="card-surface p-3 sm:p-4">
-              <GalleryLightbox key={gallery.id} items={visibleItems} galleryId={gallery.id} />
-            </div>
+            <GalleryLightbox key={gallery.id} items={visibleItems} galleryId={gallery.id} />
           )}
 
           {!access.allowed && (
@@ -428,9 +425,9 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
           )}
         </div>
 
-        {/* 右侧 4 列：独立浮层信息卡片 + 相关写真卡片 */}
-        <aside className="space-y-5 lg:col-span-4">
-          <div className="card-surface space-y-4 p-5">
+        {/* 右侧 4 列：极简策展信息侧栏 */}
+        <aside className="space-y-8 lg:col-span-4 lg:border-l lg:pl-8" style={{ borderColor: 'var(--border)' }}>
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
               <AccessBadge doc={gallery} />
               <span className="tabular-nums inline-flex items-center gap-1">
@@ -612,7 +609,7 @@ async function StreamedRelatedGalleries({
   const relatedGalleries = await fetchRelatedGalleries(galleryId, currentGalleryType, categoryIds)
   if (relatedGalleries.length === 0) return null
   return (
-    <div className="cv-auto card-surface space-y-4 p-5">
+    <div className="cv-auto space-y-4 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
       <div className="flex items-baseline justify-between">
         <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
           {currentGalleryType === 'portrait' ? '相关写真' : '相关图集'}

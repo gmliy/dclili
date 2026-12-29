@@ -4,7 +4,6 @@ import {
   Bell,
   ChevronDown,
   Compass,
-  Crown,
   FolderOpen,
   Hash,
   Layers,
@@ -311,33 +310,22 @@ export function SiteHeader({
           />
         ) : null}
 
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6 md:h-16 lg:px-8">
-          {/* 左侧品牌标识 */}
+        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          {/* 左侧极简品牌字标（无厚重方块底框） */}
           <Link
             prefetch={false}
             href="/"
-            className="group flex h-9 min-w-0 shrink-0 items-center gap-2.5 transition-opacity hover:opacity-80"
+            className="flex h-9 min-w-0 shrink-0 items-center transition-opacity hover:opacity-75"
             style={{ color: 'var(--text)' }}
           >
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[12px] font-bold tracking-wider shadow-[var(--shadow-xs)]"
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-            >
-              {monogram}
-            </span>
-            <span className="truncate text-[15px] font-semibold tracking-[0.14em] uppercase sm:text-[16px]">
+            <span className="truncate text-[16px] font-semibold tracking-[0.18em] uppercase">
               {siteName}
             </span>
           </Link>
 
-          {/* 中央分段胶囊主导航（现代高质感悬浮导航槽） */}
+          {/* 极简文字主导航（无多余外框托盘，简洁舒展） */}
           <nav
-            className="hidden items-center gap-0.5 rounded-[10px] border p-1 md:flex"
-            style={{
-              backgroundColor: 'var(--surface-subtle)',
-              borderColor: 'var(--border)',
-            }}
+            className="hidden items-center gap-1 md:flex"
             aria-label="主导航"
           >
             {navItems.map((item, idx) => {
@@ -347,10 +335,10 @@ export function SiteHeader({
                 children?.some((c) => !/^https?:\/\//i.test(c.href) && isActive(c.href)),
               )
               const active = (!isExternal && isActive(item.href)) || childActive
-              const commonClass = `relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[7px] px-3 text-[13px] transition-all lg:px-3.5 ${
+              const commonClass = `relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors ${
                 active
-                  ? 'bg-[var(--surface)] font-semibold text-[var(--text)] shadow-[var(--shadow-xs)]'
-                  : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text)]'
+                  ? 'font-semibold text-[var(--text)]'
+                  : 'font-normal text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
               }`
 
               const triggerNode =
@@ -433,10 +421,10 @@ export function SiteHeader({
                   prefetch={false}
                   href="/explore"
                   aria-current={exploreActive ? 'page' : undefined}
-                  className={`relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[7px] px-3 text-[13px] transition-all lg:px-3.5 ${
+                  className={`relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors ${
                     exploreActive
-                      ? 'bg-[var(--surface)] font-semibold text-[var(--text)] shadow-[var(--shadow-xs)]'
-                      : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text)]'
+                      ? 'font-semibold text-[var(--text)]'
+                      : 'font-normal text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
                   }`}
                 >
                   <span>发现</span>
@@ -531,43 +519,29 @@ export function SiteHeader({
             )}
           </nav>
 
-          {/* 右侧功能区：稳定比例，不挤压变形 */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          {/* 右侧极简功能区：搜索 + 主题切换 + 账号入口（去除顶部冗余 VIP 按钮） */}
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={openSearchOverlay}
               aria-label="打开全局搜索"
               title="搜索 (⌘K)"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] border border-transparent text-[13px] transition-colors hover:bg-[var(--surface-subtle)] lg:w-[210px] lg:justify-between lg:border-[var(--border)] lg:bg-[var(--surface-subtle)] lg:px-3 lg:hover:border-[var(--border-strong)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] text-[13px] transition-colors hover:bg-[var(--surface-subtle)] lg:w-[190px] lg:justify-between lg:bg-[var(--surface-subtle)] lg:px-3 lg:hover:bg-[var(--surface-muted)]"
               style={{ color: 'var(--text-muted)' }}
             >
               <span className="inline-flex min-w-0 items-center gap-2">
-                <Search className="h-[17px] w-[17px] shrink-0" style={{ color: 'var(--text-secondary)' }} strokeWidth={1.8} />
-                <span className="hidden truncate lg:inline">搜索内容...</span>
+                <Search className="h-[16px] w-[16px] shrink-0" style={{ color: 'var(--text-secondary)' }} strokeWidth={1.75} />
+                <span className="hidden truncate text-[12px] lg:inline">搜索...</span>
               </span>
               <kbd
-                className="hidden shrink-0 rounded-[4px] border bg-[var(--surface)] px-1.5 py-0.5 font-sans text-[11px] font-medium xl:inline"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                className="hidden shrink-0 font-sans text-[11px] font-normal opacity-60 xl:inline"
+                style={{ color: 'var(--text-muted)' }}
               >
                 ⌘K
               </kbd>
             </button>
 
             <ThemeToggle />
-
-            <Link
-              prefetch={false}
-              href="/vip"
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[6px] border px-2.5 text-[12px] font-semibold tracking-wide transition-colors hover:opacity-85"
-              style={{
-                backgroundColor: 'var(--vip)',
-                borderColor: 'var(--vip)',
-                color: 'var(--vip-ink)',
-              }}
-            >
-              <Crown className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>VIP</span>
-            </Link>
 
             {user ? (
               <div className="flex items-center gap-1">
@@ -649,19 +623,10 @@ export function SiteHeader({
                 </div>
               </div>
             ) : (
-              <div className="hidden items-center gap-1.5 sm:flex">
+              <div className="hidden items-center gap-1 sm:flex">
                 <Link prefetch={false} href="/login" className="btn-primary h-8 px-3.5 text-[13px]">
                   登录
                 </Link>
-                {allowRegistration && (
-                  <Link
-                    prefetch={false}
-                    href="/register"
-                    className="btn-secondary hidden h-8 px-3 text-[13px] lg:inline-flex"
-                  >
-                    注册
-                  </Link>
-                )}
               </div>
             )}
 

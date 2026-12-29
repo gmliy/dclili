@@ -112,15 +112,9 @@ export function TagsExplorerClient({
         }
       />
 
-      {/* 频道切换 + 建筑感标签索引 */}
-      <section className="card-surface space-y-5 p-5 sm:p-6">
-        <div
-          className="inline-flex flex-wrap items-center gap-1 rounded-[9px] border p-1"
-          style={{
-            backgroundColor: 'var(--surface-subtle)',
-            borderColor: 'var(--border)',
-          }}
-        >
+      {/* 频道切换 + 极简标签索引 */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               ['all', '全部'],
@@ -135,13 +129,13 @@ export function TagsExplorerClient({
                 key={k}
                 type="button"
                 onClick={() => setChannel(k)}
-                className={`h-8 rounded-[7px] px-3 text-[13px] transition-all ${
-                  active ? 'font-semibold shadow-[var(--shadow-xs)]' : 'font-normal hover:text-[var(--text)]'
+                className={`h-8 rounded-full px-3.5 text-[13px] transition-colors ${
+                  active ? 'font-medium' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
                 }`}
                 style={
                   active
-                    ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
-                    : { color: 'var(--text-secondary)' }
+                    ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                    : undefined
                 }
               >
                 {l}
@@ -161,13 +155,11 @@ export function TagsExplorerClient({
                 key={t.id}
                 prefetch={false}
                 href={`/tags/${encodeURIComponent(t.slug)}`}
-                className="group inline-flex h-9 items-center gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[13px] text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+                className="group inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3.5 text-[13px] text-[var(--text-body)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
               >
                 <Hash className="h-3.5 w-3.5 opacity-55" />
                 <span className="font-medium">{t.name}</span>
-                <span
-                  className="rounded-[4px] bg-[var(--surface)] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-[var(--text-muted)] transition-colors group-hover:bg-[var(--accent-badge-hover)] group-hover:text-current"
-                >
+                <span className="text-[11px] tabular-nums opacity-65">
                   {activeNum(t)}
                 </span>
               </Link>

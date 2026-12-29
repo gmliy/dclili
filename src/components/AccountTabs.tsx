@@ -56,7 +56,8 @@ export function AccountTabs({
         <div
           role="tablist"
           aria-label="个人中心分区"
-          className="card-surface no-scrollbar flex items-center gap-1.5 overflow-x-auto p-1.5 lg:sticky lg:top-24 lg:flex-col lg:items-stretch lg:gap-1 lg:p-2"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b pb-3 lg:sticky lg:top-20 lg:flex-col lg:items-stretch lg:gap-1 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-5"
+          style={{ borderColor: 'var(--border)' }}
         >
           {tabs.map((tab) => {
             const Icon = tab.icon

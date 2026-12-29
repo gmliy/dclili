@@ -15,12 +15,11 @@ export function EmptyState({
   actionHref = '/',
 }: EmptyStateProps) {
   return (
-    <div className="card-surface flex flex-col items-center justify-center px-6 py-14 text-center">
+    <div className="flex flex-col items-center justify-center rounded-[12px] bg-[var(--surface-subtle)] px-6 py-16 text-center">
       <div
-        className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-[10px] border"
+        className="mb-3.5 flex h-10 w-10 items-center justify-center rounded-full"
         style={{
-          backgroundColor: 'var(--surface-subtle)',
-          borderColor: 'var(--border)',
+          backgroundColor: 'var(--bg)',
           color: 'var(--text-muted)',
         }}
       >

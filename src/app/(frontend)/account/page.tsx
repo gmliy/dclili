@@ -446,8 +446,8 @@ export default async function AccountPage({
         </div>
       )}
 
-      {/* 编辑风会员工作台顶栏卡片 */}
-      <header className="card-surface space-y-6 p-5 sm:p-6">
+      {/* 极简会员工作台顶栏 */}
+      <header className="space-y-6 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
             {initialAvatarUrl ? (

@@ -66,7 +66,8 @@ export function VipRedeemCard({ isLoggedIn }: VipRedeemCardProps) {
   return (
     <section
       id="redeem"
-      className="card-surface p-5 sm:p-6"
+      className="rounded-[10px] border p-5 sm:p-6"
+      style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
     >
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div className="space-y-1">

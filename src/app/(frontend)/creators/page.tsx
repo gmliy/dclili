@@ -262,13 +262,7 @@ export default async function CreatorsPage({ searchParams }: CreatorsPageProps) 
         }
       />
 
-      <div
-        className="inline-flex flex-wrap items-center gap-1 rounded-[10px] border p-1 shadow-[var(--shadow-xs)]"
-        style={{
-          backgroundColor: 'var(--surface)',
-          borderColor: 'var(--border)',
-        }}
-      >
+      <div className="flex flex-wrap items-center gap-1.5">
         {sortTabs.map((tab) => {
           const active = tab.key === activeSort
           return (
@@ -277,18 +271,13 @@ export default async function CreatorsPage({ searchParams }: CreatorsPageProps) 
               prefetch={false}
               href={tab.href}
               aria-current={active ? 'page' : undefined}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-[13px] font-medium transition-all ${
-                active ? 'shadow-[var(--shadow-xs)]' : 'hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors ${
+                active ? 'font-medium' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
               }`}
               style={
                 active
-                  ? {
-                      backgroundColor: 'var(--accent)',
-                      color: 'var(--accent-ink)',
-                    }
-                  : {
-                      color: 'var(--text-secondary)',
-                    }
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                  : undefined
               }
             >
               {tab.icon}

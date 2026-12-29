@@ -6,46 +6,46 @@
  * White-first monochrome grayscale palette with independent dark theme
  * ============================================================================ */
 :root {
-  /* 表面与背景：微灰画布 + 纯白精致卡片层级（类似 Apple / Linear / Stripe） */
-  --bg: #f7f7f8;
-  --bg-subtle: #f1f1f3;
+  /* 纯净极简白色视觉体系（Apple / Cosmos / Vercel 风格） */
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
   --surface: #ffffff;
-  --surface-subtle: #f4f4f6;
-  --surface-muted: #ebebee;
+  --surface-subtle: #f5f5f5;
+  --surface-muted: #efefef;
   --surface-soft: #fafafa;
-  --surface-hover: #ededf0;
-  --surface-active: #e4e4e7;
+  --surface-hover: #efefef;
+  --surface-active: #e6e6e6;
 
-  /* 边框与分割线 */
-  --border: #e6e6e9;
-  --border-subtle: #efefef;
-  --border-strong: #d1d1d6;
-  --border-focus: #171717;
+  /* 极细发丝线边框 */
+  --border: #ebebeb;
+  --border-subtle: #f3f3f3;
+  --border-strong: #d4d4d4;
+  --border-focus: #111111;
 
-  /* 文字层级 */
-  --text: #141416;
-  --text-body: #323238;
-  --text-secondary: #63636b;
-  --text-muted: #75757e;
-  --text-faint: #9e9ea7;
+  /* 高对比精致灰度文字 */
+  --text: #111111;
+  --text-body: #333333;
+  --text-secondary: #666666;
+  --text-muted: #8a8a8a;
+  --text-faint: #adadad;
 
-  /* 主次按钮与强调操作（纯粹黑白灰） */
-  --accent: #141416;
-  --accent-hover: #2c2c30;
-  --accent-active: #09090b;
+  /* 主次按钮（纯黑白灰） */
+  --accent: #111111;
+  --accent-hover: #2b2b2b;
+  --accent-active: #000000;
   --accent-ink: #ffffff;
-  --accent-soft: #ececef;
-  --accent-badge-hover: rgba(255, 255, 255, 0.16);
-  --btn-secondary-bg: #ededf0;
-  --btn-secondary-text: #141416;
-  --btn-secondary-hover: #e2e2e7;
+  --accent-soft: #f2f2f2;
+  --accent-badge-hover: rgba(255, 255, 255, 0.18);
+  --btn-secondary-bg: #f3f3f3;
+  --btn-secondary-text: #111111;
+  --btn-secondary-hover: #e8e8e8;
 
-  /* VIP 专属标识（克制黑曜石与铂金灰） */
-  --vip: #141416;
+  /* VIP 标识（极简黑曜石） */
+  --vip: #111111;
   --vip-ink: #ffffff;
-  --vip-text: #141416;
-  --vip-soft: #f2f2f4;
-  --vip-border: #d4d4d8;
+  --vip-text: #111111;
+  --vip-soft: #f5f5f5;
+  --vip-border: #dcdcdc;
 
   /* 语义状态色 */
   --success: #15803d;
@@ -61,15 +61,15 @@
   --info-soft: #eff6ff;
   --info-border: #bfdbfe;
 
-  --focus-ring: #141416;
-  --focus-ring-shadow: rgba(20, 20, 22, 0.1);
+  --focus-ring: #111111;
+  --focus-ring-shadow: rgba(17, 17, 17, 0.08);
 
-  /* 毛玻璃体系（浅色模式） */
-  --glass-bg: rgba(247, 247, 248, 0.8);
-  --glass-bg-strong: rgba(255, 255, 255, 0.9);
-  --glass-border: rgba(20, 20, 22, 0.08);
-  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
-  --glass-blur: 16px;
+  /* 克制毛玻璃体系（浅色模式） */
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-bg-strong: rgba(255, 255, 255, 0.94);
+  --glass-border: rgba(0, 0, 0, 0.07);
+  --glass-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --glass-blur: 14px;
 
   /* 间距变量体系（4px 基准） */
   --spacing-1: 4px;
@@ -82,7 +82,7 @@
   --spacing-10: 40px;
   --spacing-12: 48px;
 
-  /* 克制现代圆角体系 */
+  /* 精致克制圆角 */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -90,64 +90,64 @@
   --radius-xl: 16px;
   --radius-photo: 10px;
 
-  /* 轻盈自然阴影体系 */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 12px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.04), 0 12px 28px rgba(0, 0, 0, 0.06);
+  /* 极轻阴影 */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.1);
 
   /* 动画时长与缓动 */
   --dur-btn: 140ms;
   --dur-menu: 180ms;
   --dur-modal: 220ms;
-  --dur-page: 240ms;
+  --dur-page: 220ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* 布局尺寸 */
   --container-max: 1400px;
   --header-height-mobile: 56px;
-  --header-height-desktop: 64px;
+  --header-height-desktop: 60px;
 }
 
-/* 独立设计的深色模式语义 Token（深曜石画布 + 分层炭灰卡片） */
+/* 独立设计的深色模式（纯粹暗黑 + 柔和炭灰层级） */
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0b0b0c;
-  --bg-subtle: #111113;
-  --surface: #151517;
-  --surface-subtle: #1d1d20;
-  --surface-muted: #26262a;
-  --surface-soft: #131315;
-  --surface-hover: #27272b;
-  --surface-active: #323237;
+  --bg: #0a0a0a;
+  --bg-subtle: #111111;
+  --surface: #121212;
+  --surface-subtle: #181818;
+  --surface-muted: #222222;
+  --surface-soft: #111111;
+  --surface-hover: #242424;
+  --surface-active: #2e2e2e;
 
-  --border: #26262a;
-  --border-subtle: #1f1f23;
-  --border-strong: #3a3a40;
+  --border: #222222;
+  --border-subtle: #1a1a1a;
+  --border-strong: #343434;
   --border-focus: #f5f5f5;
 
-  --text: #f4f4f6;
-  --text-body: #d4d4d8;
-  --text-secondary: #a1a1aa;
-  --text-muted: #8b8b94;
-  --text-faint: #66666e;
+  --text: #f5f5f5;
+  --text-body: #d4d4d4;
+  --text-secondary: #9a9a9a;
+  --text-muted: #787878;
+  --text-faint: #555555;
 
-  --accent: #f4f4f6;
-  --accent-hover: #e0e0e4;
-  --accent-active: #d4d4d8;
-  --accent-ink: #111113;
-  --accent-soft: #242428;
-  --accent-badge-hover: rgba(17, 17, 19, 0.14);
-  --btn-secondary-bg: #1f1f23;
-  --btn-secondary-text: #f4f4f6;
-  --btn-secondary-hover: #2a2a30;
+  --accent: #f5f5f5;
+  --accent-hover: #dedede;
+  --accent-active: #cccccc;
+  --accent-ink: #0a0a0a;
+  --accent-soft: #1f1f1f;
+  --accent-badge-hover: rgba(10, 10, 10, 0.14);
+  --btn-secondary-bg: #1c1c1c;
+  --btn-secondary-text: #f5f5f5;
+  --btn-secondary-hover: #262626;
 
-  --vip: #f4f4f6;
-  --vip-ink: #111113;
-  --vip-text: #f4f4f6;
-  --vip-soft: #1c1c20;
-  --vip-border: #3a3a40;
+  --vip: #f5f5f5;
+  --vip-ink: #0a0a0a;
+  --vip-text: #f5f5f5;
+  --vip-soft: #181818;
+  --vip-border: #333333;
 
   --success: #4ade80;
   --success-soft: rgba(34, 197, 94, 0.12);
@@ -162,20 +162,20 @@ html[data-theme="dark"] {
   --info-soft: rgba(96, 165, 250, 0.12);
   --info-border: rgba(96, 165, 250, 0.3);
 
-  --focus-ring: #f4f4f6;
-  --focus-ring-shadow: rgba(244, 244, 246, 0.16);
+  --focus-ring: #f5f5f5;
+  --focus-ring-shadow: rgba(245, 245, 245, 0.14);
 
-  /* 毛玻璃体系（深色模式独立调校） */
-  --glass-bg: rgba(11, 11, 12, 0.78);
-  --glass-bg-strong: rgba(21, 21, 23, 0.9);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
-  --glass-blur: 16px;
+  /* 毛玻璃体系（深色模式） */
+  --glass-bg: rgba(10, 10, 10, 0.82);
+  --glass-bg-strong: rgba(18, 18, 18, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --glass-blur: 14px;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.36);
-  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.62);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 18px 46px rgba(0, 0, 0, 0.6);
 }
 
 @theme inline {

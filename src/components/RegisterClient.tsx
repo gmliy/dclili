@@ -1,6 +1,5 @@
 'use client'
 
-import { Bookmark, Film, Images } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -71,143 +70,96 @@ function RegisterForm() {
   }
 
   return (
-    <div className="mx-auto max-w-[820px] py-6 sm:py-12">
-      <div className="card-surface grid grid-cols-1 overflow-hidden md:grid-cols-12" style={{ boxShadow: 'var(--shadow-md)' }}>
-        {/* 左侧黑曜石品牌展示面板（桌面端显示） */}
-        <div className="hidden flex-col justify-between bg-[#141416] p-8 text-white md:col-span-5 md:flex">
-          <div className="space-y-3">
-            <span className="inline-block text-[14px] font-semibold tracking-[0.2em] uppercase text-white/95">
-              DCLILI
-            </span>
-            <h2 className="text-[20px] font-semibold leading-snug tracking-[-0.02em] text-white">
-              创建你的专属内容空间
-            </h2>
-            <p className="text-[13px] leading-relaxed text-white/65">
-              免费加入平台，即刻解锁评论互动、分类收藏、创作者关注与投稿发布。
-            </p>
-          </div>
-
-          <ul className="space-y-3.5 text-[13px] text-white/80">
-            <li className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-white/10">
-                <Film className="h-3.5 w-3.5" />
-              </span>
-              <span>订阅喜爱的创作者，第一时间获取新作</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-white/10">
-                <Images className="h-3.5 w-3.5" />
-              </span>
-              <span>创建自定义收藏夹，随时回看高清图集</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-white/10">
-                <Bookmark className="h-3.5 w-3.5" />
-              </span>
-              <span>随时升级 VIP 或使用卡密解锁全站内容</span>
-            </li>
-          </ul>
-
-          <p className="text-[11px] text-white/45">
-            注册即表示同意平台基本社区规范
-          </p>
-        </div>
-
-        {/* 右侧注册表单面板 */}
-        <div className="p-6 sm:p-8 md:col-span-7 md:p-9">
-          <div className="mb-6 space-y-1.5">
-            <h1 className="text-[22px] font-semibold tracking-tight sm:text-[24px]" style={{ color: 'var(--text)' }}>
-              注册新账号
-            </h1>
-            <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              填写下方信息完成注册，全程仅需数十秒
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="reg-nickname" hint="选填">
-                昵称
-              </FieldLabel>
-              <Input
-                id="reg-nickname"
-                type="text"
-                controlSize="lg"
-                maxLength={32}
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="希望如何称呼你"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="reg-email">邮箱地址</FieldLabel>
-              <Input
-                id="reg-email"
-                type="email"
-                controlSize="lg"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="reg-password" hint="至少 8 位">
-                  设置密码
-                </FieldLabel>
-                <PasswordInput
-                  id="reg-password"
-                  controlSize="lg"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="至少 8 位密码"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <FieldLabel htmlFor="reg-confirm">确认密码</FieldLabel>
-                <PasswordInput
-                  id="reg-confirm"
-                  controlSize="lg"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="再次输入密码"
-                />
-              </div>
-            </div>
-
-            <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
-
-            {error && <FormAlert tone="error">{error}</FormAlert>}
-
-            <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting}>
-              {submitting ? '注册中...' : '立即注册'}
-            </Button>
-          </form>
-
-          <p className="mt-6 border-t pt-5 text-center text-[13px]" style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}>
-            已有账号？{' '}
-            <Link
-              prefetch={false}
-              href={`/login?redirect=${encodeURIComponent(redirect)}`}
-              className="font-semibold underline underline-offset-4 transition-opacity hover:opacity-80"
-              style={{ color: 'var(--text)' }}
-            >
-              直接登录
-            </Link>
-          </p>
-        </div>
+    <div className="mx-auto max-w-[360px] py-10 sm:py-16">
+      <div className="mb-8 space-y-1.5 text-center">
+        <h1 className="text-[22px] font-semibold tracking-tight sm:text-[24px]" style={{ color: 'var(--text)' }}>
+          注册账号
+        </h1>
+        <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+          创建账号以同步收藏、足迹与关注
+        </p>
       </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="reg-nickname" hint="选填">
+            昵称
+          </FieldLabel>
+          <Input
+            id="reg-nickname"
+            type="text"
+            controlSize="lg"
+            maxLength={32}
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            placeholder="希望如何称呼你"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="reg-email">邮箱</FieldLabel>
+          <Input
+            id="reg-email"
+            type="email"
+            controlSize="lg"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@example.com"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="reg-password" hint="至少 8 位">
+            设置密码
+          </FieldLabel>
+          <PasswordInput
+            id="reg-password"
+            controlSize="lg"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="请输入至少 8 位密码"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="reg-confirm">确认密码</FieldLabel>
+          <PasswordInput
+            id="reg-confirm"
+            controlSize="lg"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="再次输入密码"
+          />
+        </div>
+
+        <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
+
+        {error && <FormAlert tone="error">{error}</FormAlert>}
+
+        <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting}>
+          {submitting ? '注册中...' : '注册'}
+        </Button>
+      </form>
+
+      <p className="mt-6 text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+        已有账号？{' '}
+        <Link
+          prefetch={false}
+          href={`/login?redirect=${encodeURIComponent(redirect)}`}
+          className="font-medium underline underline-offset-4 transition-opacity hover:opacity-75"
+          style={{ color: 'var(--text)' }}
+        >
+          直接登录
+        </Link>
+      </p>
     </div>
   )
 }

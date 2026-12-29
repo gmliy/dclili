@@ -16,11 +16,11 @@ export function SectionHeader({
   actionLabel = '查看全部',
 }: SectionHeaderProps) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0 space-y-1">
+    <div className="flex items-baseline justify-between gap-3">
+      <div className="min-w-0 space-y-0.5">
         <h2 className="section-title">{title}</h2>
         {description && (
-          <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
             {description}
           </p>
         )}
@@ -30,7 +30,7 @@ export function SectionHeader({
         <Link
           prefetch={false}
           href={href}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--text-secondary)] shadow-[var(--shadow-xs)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+          className="inline-flex shrink-0 items-center gap-1 text-[13px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text)]"
         >
           <span>{actionLabel}</span>
           <ArrowRight className="h-3.5 w-3.5" />
