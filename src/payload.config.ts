@@ -62,6 +62,15 @@ export default buildConfig({
     importMap: {
       baseDir: path.resolve(dirname),
     },
+    components: {
+      actions: ['/components/payload/AdminHeaderActions#AdminHeaderActions'],
+      beforeNavLinks: ['/components/payload/AdminNavLinks#AdminNavLinks'],
+      providers: ['/components/payload/AdminThemeSyncProvider#AdminThemeSyncProvider'],
+      graphics: {
+        Icon: '/components/payload/AdminBrand#AdminIcon',
+        Logo: '/components/payload/AdminBrand#AdminLogo',
+      },
+    },
     meta: {
       titleSuffix: ' - dclili 管理后台',
     },

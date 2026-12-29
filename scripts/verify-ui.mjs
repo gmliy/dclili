@@ -1,0 +1,423 @@
+import { pathToFileURL } from 'node:url'
+
+const pwEntry = process.env.PLAYWRIGHT_PATH
+  ? pathToFileURL(process.env.PLAYWRIGHT_PATH).href
+  : 'playwright'
+const { chromium } = await import(pwEntry)
+
+const BASE_URL = (process.env.BASE_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')
+const ADMIN_EMAIL = process.env.CI_ADMIN_EMAIL || 'ci-admin@dclili.local'
+const ADMIN_PASSWORD = process.env.CI_ADMIN_PASSWORD || 'CiAdminPass!2026'
+
+const results = []
+let failures = 0
+
+function pass(name, detail = '') {
+  results.push({ ok: true, name, detail })
+  console.log(`PASS | ${name}${detail ? ` — ${detail}` : ''}`)
+}
+
+function fail(name, detail = '') {
+  failures += 1
+  results.push({ ok: false, name, detail })
+  console.error(`FAIL | ${name}${detail ? ` — ${detail}` : ''}`)
+}
+
+async function waitForServer(timeoutMs = 60_000) {
+  const start = Date.now()
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${BASE_URL}/site-api/health`)
+      if (res.ok) return
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  throw new Error(`Server at ${BASE_URL} did not become healthy within ${timeoutMs}ms`)
+}
+
+async function ensureAdminAndGetCookie() {
+  // Try logging in first
+  const loginRes = await fetch(`${BASE_URL}/api/users/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+  })
+  if (loginRes.ok) {
+    const json = await loginRes.json()
+    if (json.token) return json.token
+  }
+
+  // Register first admin user on fresh ephemeral CI database
+  const regRes = await fetch(`${BASE_URL}/api/users/first-register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+  })
+  if (!regRes.ok) {
+    const txt = await regRes.text().catch(() => '')
+    throw new Error(`Failed to register CI admin user (${regRes.status}): ${txt}`)
+  }
+  const regJson = await regRes.json()
+  if (!regJson.token) throw new Error('No token returned from first-register')
+  return regJson.token
+}
+
+async function checkSecurityHeaders(token) {
+  const cookieHeader = `payload-token=${token}`
+  const routes = [
+    '/admin/login',
+    '/admin',
+    '/admin-tools',
+    '/verify-email',
+    '/site-api/admin/site-config',
+    '/site-api/admin/integrations',
+  ]
+  for (const route of routes) {
+    const res = await fetch(`${BASE_URL}${route}`, {
+      headers: { Cookie: cookieHeader },
+      redirect: 'manual',
+    })
+    const cc = (res.headers.get('cache-control') || '').toLowerCase()
+    if (cc.includes('private') && cc.includes('no-store')) {
+      pass(`Header Cache-Control ${route}`, `status=${res.status}, cache-control="${cc}"`)
+    } else {
+      fail(`Header Cache-Control ${route}`, `status=${res.status}, cache-control="${cc}"`)
+    }
+  }
+
+  // Stage 2 real API behavior checks
+  const cfgRes = await fetch(`${BASE_URL}/site-api/admin/site-config`, {
+    headers: { Cookie: cookieHeader },
+  })
+  const cfgJson = await cfgRes.json()
+  if (cfgRes.ok && cfgJson.ok && cfgJson.basicConfig && typeof cfgJson.basicConfig.requireEmailVerification === 'boolean') {
+    pass('API /site-api/admin/site-config GET', `requireEmailVerification=${cfgJson.basicConfig.requireEmailVerification}, emailConfigured=${cfgJson.basicConfig.emailConfigured}`)
+  } else {
+    fail('API /site-api/admin/site-config GET', `status=${cfgRes.status}`)
+  }
+
+  // Guard: enabling requireEmailVerification without SMTP should return 400
+  const guardRes = await fetch(`${BASE_URL}/site-api/admin/site-config`, {
+    method: 'POST',
+    headers: {
+      Cookie: cookieHeader,
+      'Content-Type': 'application/json',
+      Origin: BASE_URL,
+    },
+    body: JSON.stringify({
+      action: 'update_basic',
+      siteName: 'DCLILI',
+      logoText: 'DC',
+      allowRegistration: true,
+      requireEmailVerification: true,
+      commentRequireApproval: false,
+    }),
+  })
+  if (guardRes.status === 400) {
+    pass('API requireEmailVerification guard (no SMTP)', 'correctly rejected with HTTP 400')
+  } else {
+    fail('API requireEmailVerification guard (no SMTP)', `expected 400, got ${guardRes.status}`)
+  }
+
+  // SMTP verify_email action when unconfigured
+  const smtpVerifyRes = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+    method: 'POST',
+    headers: {
+      Cookie: cookieHeader,
+      'Content-Type': 'application/json',
+      Origin: BASE_URL,
+    },
+    body: JSON.stringify({ action: 'verify_email' }),
+  })
+  const smtpVerifyJson = await smtpVerifyRes.json().catch(() => ({}))
+  if (smtpVerifyRes.status === 400 && smtpVerifyJson.ok === false) {
+    pass('API /site-api/admin/integrations verify_email', `message="${smtpVerifyJson.message || smtpVerifyJson.error}"`)
+  } else {
+    fail('API /site-api/admin/integrations verify_email', `status=${smtpVerifyRes.status}`)
+  }
+
+  // verify-email invalid token check
+  const verifyRes = await fetch(`${BASE_URL}/site-api/auth/verify-email`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: BASE_URL,
+    },
+    body: JSON.stringify({ token: '0'.repeat(64) }),
+  })
+  const verifyCc = (verifyRes.headers.get('cache-control') || '').toLowerCase()
+  if (verifyRes.status === 400 && verifyCc.includes('no-store')) {
+    pass('API /site-api/auth/verify-email invalid token', `status=400, cache-control="${verifyCc}"`)
+  } else {
+    fail('API /site-api/auth/verify-email invalid token', `status=${verifyRes.status}, cc="${verifyCc}"`)
+  }
+}
+
+async function checkOverflowAndControls(page, label, isMobile) {
+  const metrics = await page.evaluate((mobile) => {
+    const innerWidth = window.innerWidth
+    const scrollWidth = document.documentElement.scrollWidth
+    const overflowPx = Math.max(0, scrollWidth - innerWidth)
+
+    const inputs = Array.from(
+      document.querySelectorAll(
+        'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]), textarea, select',
+      ),
+    )
+    const smallInputs = []
+    const clippedControls = []
+    let visibleInputCount = 0
+
+    for (const el of inputs) {
+      const rect = el.getBoundingClientRect()
+      const style = window.getComputedStyle(el)
+      if (rect.width <= 0 || rect.height <= 0 || style.visibility === 'hidden' || style.display === 'none') {
+        continue
+      }
+      visibleInputCount += 1
+      const fs = parseFloat(style.fontSize)
+      if (mobile && fs < 16) {
+        smallInputs.push({
+          tag: el.tagName,
+          type: el.getAttribute('type') || '',
+          placeholder: el.getAttribute('placeholder') || '',
+          fontSize: fs,
+        })
+      }
+      if (rect.right > innerWidth + 2) {
+        clippedControls.push({
+          tag: el.tagName,
+          right: Math.round(rect.right),
+          innerWidth,
+        })
+      }
+    }
+
+    return {
+      innerWidth,
+      scrollWidth,
+      overflowPx,
+      visibleInputCount,
+      smallInputs,
+      clippedControls,
+    }
+  }, isMobile)
+
+  if (metrics.overflowPx === 0) {
+    pass(`${label} horizontal overflow`, `scrollWidth=${metrics.scrollWidth} <= innerWidth=${metrics.innerWidth}`)
+  } else {
+    fail(`${label} horizontal overflow`, `overflow=${metrics.overflowPx}px (scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth})`)
+  }
+
+  if (isMobile) {
+    if (metrics.smallInputs.length === 0) {
+      pass(`${label} mobile input font-size >= 16px`, `checked ${metrics.visibleInputCount} visible inputs`)
+    } else {
+      fail(`${label} mobile input font-size >= 16px`, JSON.stringify(metrics.smallInputs.slice(0, 5)))
+    }
+
+    // Tap/focus first visible input and assert visualViewport.scale remains 1
+    if (metrics.visibleInputCount > 0) {
+      const firstInput = page
+        .locator(
+          'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]):visible, textarea:visible, select:visible',
+        )
+        .first()
+      try {
+        await firstInput.focus({ timeout: 3000 })
+        const scale = await page.evaluate(() => window.visualViewport?.scale ?? 1)
+        if (scale === 1) {
+          pass(`${label} focus zoom check`, `visualViewport.scale=${scale}`)
+        } else {
+          fail(`${label} focus zoom check`, `visualViewport.scale=${scale} (expected 1)`)
+        }
+      } catch (err) {
+        fail(`${label} focus zoom check`, err instanceof Error ? err.message : String(err))
+      }
+    }
+  }
+
+  if (metrics.clippedControls.length === 0) {
+    pass(`${label} control bounds`, 'all visible inputs within viewport width')
+  } else {
+    fail(`${label} control bounds`, JSON.stringify(metrics.clippedControls.slice(0, 5)))
+  }
+}
+
+async function checkThreeStateThemeToggle(page, label) {
+  const btn = page.locator('[data-theme-toggle="cycle"]:visible').first()
+  const count = await btn.count()
+  if (count === 0) {
+    fail(`${label} theme toggle presence`, 'no visible [data-theme-toggle="cycle"] button found')
+    return
+  }
+
+  // Start cleanly from light to verify full light -> dark -> system -> light cycle
+  await page.evaluate(() => {
+    localStorage.setItem('dclili:theme', 'light')
+    document.cookie = 'payload-theme=light; path=/; max-age=31536000; SameSite=Lax'
+  })
+  await page.reload({ waitUntil: 'networkidle' })
+
+  const readState = async () =>
+    page.evaluate(() => ({
+      storage: localStorage.getItem('dclili:theme'),
+      dataTheme: document.documentElement.getAttribute('data-theme'),
+      dataThemePref: document.documentElement.getAttribute('data-theme-pref'),
+      menuCount: document.querySelectorAll('[role="menu"][aria-label*="主题"]').length,
+    }))
+
+  const s0 = await readState()
+  if (s0.storage === 'light' && s0.dataTheme === 'light') {
+    pass(`${label} reload persistence (light)`, JSON.stringify(s0))
+  } else {
+    fail(`${label} reload persistence (light)`, JSON.stringify(s0))
+  }
+
+  // Click 1: light -> dark
+  await btn.click()
+  await page.waitForTimeout(150)
+  const s1 = await readState()
+  if (s1.storage === 'dark' && s1.dataTheme === 'dark' && s1.menuCount === 0) {
+    pass(`${label} cycle light -> dark`, JSON.stringify(s1))
+  } else {
+    fail(`${label} cycle light -> dark`, JSON.stringify(s1))
+  }
+
+  // Reload to verify dark persistence without falling back to light
+  await page.reload({ waitUntil: 'networkidle' })
+  const s1Reload = await readState()
+  if (s1Reload.storage === 'dark' && s1Reload.dataTheme === 'dark') {
+    pass(`${label} reload persistence (dark)`, JSON.stringify(s1Reload))
+  } else {
+    fail(`${label} reload persistence (dark)`, JSON.stringify(s1Reload))
+  }
+
+  // Click 2: dark -> system
+  await btn.click()
+  await page.waitForTimeout(150)
+  const s2 = await readState()
+  if (s2.storage === 'system' && s2.menuCount === 0) {
+    pass(`${label} cycle dark -> system`, JSON.stringify(s2))
+  } else {
+    fail(`${label} cycle dark -> system`, JSON.stringify(s2))
+  }
+
+  // Click 3: system -> light
+  await btn.click()
+  await page.waitForTimeout(150)
+  const s3 = await readState()
+  if (s3.storage === 'light' && s3.dataTheme === 'light' && s3.menuCount === 0) {
+    pass(`${label} cycle system -> light`, JSON.stringify(s3))
+  } else {
+    fail(`${label} cycle system -> light`, JSON.stringify(s3))
+  }
+}
+
+async function runViewportSuite(browser, token, vpName, contextOptions, isMobile) {
+  console.log(`\n=== Running Playwright Suite: ${vpName} (${contextOptions.viewport.width}x${contextOptions.viewport.height}) ===`)
+
+  // 1. Unauthenticated pages
+  const anonCtx = await browser.newContext(contextOptions)
+  const anonPage = await anonCtx.newPage()
+
+  for (const path of ['/admin/login', '/login', '/register', '/verify-email']) {
+    await anonPage.goto(`${BASE_URL}${path}`, { waitUntil: 'networkidle' })
+    await checkOverflowAndControls(anonPage, `[${vpName}] ${path}`, isMobile)
+  }
+  await anonPage.goto(`${BASE_URL}/admin/login`, { waitUntil: 'networkidle' })
+  await checkThreeStateThemeToggle(anonPage, `[${vpName}] /admin/login`)
+  await anonCtx.close()
+
+  // 2. Authenticated admin pages (/admin + /admin-tools)
+  const authCtx = await browser.newContext(contextOptions)
+  const urlObj = new URL(BASE_URL)
+  await authCtx.addCookies([
+    {
+      name: 'payload-token',
+      value: token,
+      domain: urlObj.hostname,
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Lax',
+    },
+  ])
+  const authPage = await authCtx.newPage()
+
+  // Payload Native Admin Dashboard
+  await authPage.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
+  await checkOverflowAndControls(authPage, `[${vpName}] /admin`, isMobile)
+  await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin`)
+
+  // Payload Users Collection & Site Settings Global
+  await authPage.goto(`${BASE_URL}/admin/collections/users`, { waitUntil: 'networkidle' })
+  await checkOverflowAndControls(authPage, `[${vpName}] /admin/collections/users`, isMobile)
+
+  await authPage.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'networkidle' })
+  await checkOverflowAndControls(authPage, `[${vpName}] /admin/globals/site-settings`, isMobile)
+
+  // Admin Tools: Site Config tab & Integrations tab & Bulk Manage tab
+  await authPage.goto(`${BASE_URL}/admin-tools?tab=notify`, { waitUntil: 'networkidle' })
+  await checkOverflowAndControls(authPage, `[${vpName}] /admin-tools?tab=notify`, isMobile)
+  await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin-tools`)
+
+  await authPage.goto(`${BASE_URL}/admin-tools?tab=integrations`, { waitUntil: 'networkidle' })
+  await checkOverflowAndControls(authPage, `[${vpName}] /admin-tools?tab=integrations`, isMobile)
+
+  await authPage.goto(`${BASE_URL}/admin-tools?tab=manage`, { waitUntil: 'networkidle' })
+  await checkOverflowAndControls(authPage, `[${vpName}] /admin-tools?tab=manage`, isMobile)
+
+  await authCtx.close()
+}
+
+async function main() {
+  console.log(`Waiting for ${BASE_URL}/site-api/health ...`)
+  await waitForServer()
+  const token = await ensureAdminAndGetCookie()
+  await checkSecurityHeaders(token)
+
+  const browser = await chromium.launch({ headless: true })
+  try {
+    await runViewportSuite(
+      browser,
+      token,
+      'iPhone-Mobile',
+      {
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+      },
+      true,
+    )
+
+    await runViewportSuite(
+      browser,
+      token,
+      'Desktop',
+      {
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 1,
+        isMobile: false,
+        hasTouch: false,
+      },
+      false,
+    )
+  } finally {
+    await browser.close()
+  }
+
+  console.log(`\n=== Summary: ${results.length - failures}/${results.length} passed, ${failures} failed ===`)
+  if (failures > 0) {
+    process.exit(1)
+  }
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

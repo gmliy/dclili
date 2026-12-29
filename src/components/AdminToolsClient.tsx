@@ -1032,7 +1032,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-clip">
       {/* 顶部标题栏 */}
       <div className="flex flex-col justify-between gap-4 border-b pb-5 sm:flex-row sm:items-center" style={{ borderColor: 'var(--border)' }}>
         <div className="space-y-1">
@@ -1194,7 +1194,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </>
             )
             const cardCls =
-              'block w-full rounded-[6px] border p-3.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
+              'block w-full min-w-0 rounded-[8px] border p-3.5 text-left transition-[border-color,background-color,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:scale-[0.99]'
             const cardSty = { borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }
             if (card.href) {
               return (
@@ -1228,11 +1228,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         </div>
       )}
 
-      {/* 功能标签导航 */}
+      {/* 功能标签导航（吸顶克制毛玻璃） */}
       <div
         role="tablist"
         aria-label="后台运营功能导航"
-        className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b pb-3"
+        className="glass-bar no-scrollbar sticky top-[52px] z-30 -mx-2.5 flex items-center gap-1.5 overflow-x-auto border-y px-2.5 py-2.5 sm:-mx-4 sm:px-4 md:top-14 lg:-mx-6 lg:px-6"
         style={{ borderColor: 'var(--border)' }}
       >
         {tabs.map((tab) => {
@@ -1244,7 +1244,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               role="tab"
               aria-selected={active}
               onClick={() => switchTab(tab.key)}
-              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[6px] px-3.5 text-xs font-medium transition-colors sm:min-h-9"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[7px] px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] sm:min-h-9"
               style={{
                 backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
                 color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
@@ -1556,11 +1556,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
               />
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <select
                   value={galleryType}
                   onChange={(e) => setGalleryType(e.target.value as 'portrait' | 'photo')}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-10 min-w-0 rounded-[6px] border px-3 text-base sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="portrait">人像写真（3:4 竖图）</option>
@@ -1797,11 +1797,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
               />
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <select
                   value={videoLevel}
                   onChange={(e) => setVideoLevel(e.target.value as 'public' | 'login' | 'vip')}
-                  className="h-10 rounded-[6px] border px-2 text-base sm:text-xs"
+                  className="h-10 min-w-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="public">完全公开</option>
@@ -2104,11 +2104,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
                 导出卡密 / 按批次作废
               </h2>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <select
                   value={exportStatus}
                   onChange={(e) => setExportStatus(e.target.value)}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-10 min-w-0 rounded-[6px] border px-3 text-base sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="unused">仅未使用</option>

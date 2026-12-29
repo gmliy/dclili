@@ -56,3 +56,73 @@ jobs:
           name: next-build-${{ github.sha }}
           path: next-build.tar.gz
           retention-days: 7
+
+  ui-verify:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: dclili
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download .next build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: next-build-${{ github.sha }}
+          path: .
+
+      - name: Extract .next build
+        run: tar -xzf next-build.tar.gz && rm -f next-build.tar.gz
+
+      - name: Install Playwright & Chromium (isolated CI dir)
+        run: |
+          mkdir -p /tmp/pw-runner
+          cd /tmp/pw-runner
+          npm init -y >/dev/null 2>&1
+          npm install --silent playwright
+          npx playwright install chromium --with-deps
+
+      - name: Start server and run Playwright UI verification (iPhone + Desktop)
+        env:
+          NODE_ENV: production
+          PAYLOAD_SECRET: ci-verify-secret-key-not-for-production-987654
+          PAYLOAD_DB_PUSH: 'true'
+          DATABASE_URI: postgresql://postgres:postgres@127.0.0.1:5432/dclili
+          SERVER_URL: http://127.0.0.1:3000
+          BASE_URL: http://127.0.0.1:3000
+          PORT: '3000'
+          PLAYWRIGHT_PATH: /tmp/pw-runner/node_modules/playwright/index.mjs
+        run: |
+          pnpm start > /tmp/next-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          node scripts/verify-ui.mjs || (echo "=== Server Logs ===" && tail -n 100 /tmp/next-server.log && exit 1)

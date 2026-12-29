@@ -193,6 +193,8 @@ html[data-theme="dark"] {
     background-color: var(--bg);
     color: var(--text);
     color-scheme: light;
+    overflow-x: clip;
+    max-width: 100%;
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
   }
@@ -653,7 +655,7 @@ html[data-theme="dark"] {
     animation: dclili-shimmer-slide 1.5s ease-in-out infinite;
   }
 
-  /* 主题切换三态图标零闪烁显隐规则 */
+  /* 主题切换三态图标零闪烁显隐规则与微交互 */
   .theme-pref-icon-light,
   .theme-pref-icon-dark,
   .theme-pref-icon-system {
@@ -662,15 +664,18 @@ html[data-theme="dark"] {
 
   html[data-theme-pref="light"] .theme-pref-icon-light {
     display: block;
+    animation: dclili-theme-icon-in 180ms var(--ease-standard) both;
   }
 
   html[data-theme-pref="dark"] .theme-pref-icon-dark {
     display: block;
+    animation: dclili-theme-icon-in 180ms var(--ease-standard) both;
   }
 
   html[data-theme-pref="system"] .theme-pref-icon-system,
   html:not([data-theme-pref]) .theme-pref-icon-system {
     display: block;
+    animation: dclili-theme-icon-in 180ms var(--ease-standard) both;
   }
 
   /* Lexical 富文本文章阅读排版（精致数字杂志排版，最佳阅读宽度） */
@@ -976,11 +981,29 @@ html[data-theme="dark"] {
   }
 }
 
-/* 移动端表单输入框强制不低于 16px，防止 iOS Safari 聚焦自动放大，桌面端保留设计系统字号 */
-@media (max-width: 767px) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+@keyframes dclili-theme-icon-in {
+  from {
+    opacity: 0;
+    transform: scale(0.84) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* 移动端与触屏设备输入框/下拉框/搜索框强制不低于 16px，彻底消除 iOS Safari 点击聚焦自动放大 */
+@media (max-width: 767px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
   textarea,
-  select {
-    font-size: 16px;
+  select,
+  .ui-input,
+  .ui-input-sm,
+  .ui-input-lg,
+  .ui-select,
+  .ui-select-sm,
+  .ui-select-lg,
+  .ui-textarea {
+    font-size: 16px !important;
   }
 }

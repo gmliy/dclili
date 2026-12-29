@@ -1,16 +1,27 @@
 'use client'
 
-import { Check, Monitor, Moon, Sun } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Monitor, Moon, Sun } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 
 import {
   THEME_CHANGE_EVENT,
   THEME_STORAGE_KEY,
   type ThemePreference,
   applyThemeToDom,
+  cycleThemePreference,
   getStoredThemePreference,
   setThemePreference,
+  syncPayloadThemeCookie,
 } from '@/lib/theme'
+
+const THEME_META: Record<
+  ThemePreference,
+  { label: string; shortLabel: string; nextLabel: string }
+> = {
+  light: { label: '浅色模式', shortLabel: '浅色', nextLabel: '深色模式' },
+  dark: { label: '深色模式', shortLabel: '深色', nextLabel: '跟随系统' },
+  system: { label: '跟随系统', shortLabel: '系统', nextLabel: '浅色模式' },
+}
 
 const THEME_OPTIONS: Array<{
   value: ThemePreference
@@ -30,6 +41,7 @@ function useThemeSync() {
     const sync = () => {
       const stored = getStoredThemePreference()
       applyThemeToDom(stored)
+      syncPayloadThemeCookie(stored)
       setPreference(stored)
     }
 
@@ -71,85 +83,39 @@ function useThemeSync() {
     setPreference(next)
   }, [])
 
-  return { preference, selectTheme }
+  const cycleTheme = useCallback(() => {
+    const current = getStoredThemePreference()
+    const next = cycleThemePreference(current)
+    setThemePreference(next)
+    setPreference(next)
+  }, [])
+
+  return { preference, selectTheme, cycleTheme }
 }
 
+/**
+ * 顶部单图标一键三态循环切换按钮：浅色 → 深色 → 跟随系统
+ * 无下拉菜单，点击即切，图标与 localStorage / payload-theme Cookie 同步持久化。
+ */
 export function ThemeToggle() {
-  const { preference, selectTheme } = useThemeSync()
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
+  const { preference, cycleTheme } = useThemeSync()
+  const meta = THEME_META[preference]
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-label="切换外观主题"
-        aria-expanded={open}
-        aria-haspopup="menu"
-        title="外观主题（浅色 / 深色 / 跟随系统）"
-        className="flex h-9 w-9 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--surface-subtle)]"
-        style={{ color: 'var(--text)' }}
-      >
-        <Sun className="theme-pref-icon-light h-[18px] w-[18px]" strokeWidth={1.75} />
-        <Moon className="theme-pref-icon-dark h-[18px] w-[18px]" strokeWidth={1.75} />
-        <Monitor className="theme-pref-icon-system h-[18px] w-[18px]" strokeWidth={1.75} />
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          aria-label="外观主题选择"
-          className="glass-panel animate-dropdown-in absolute right-0 top-full z-50 mt-2 w-40 rounded-[10px] p-1"
-        >
-          {THEME_OPTIONS.map((opt) => {
-            const Icon = opt.icon
-            const active = preference === opt.value
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={active}
-                onClick={() => {
-                  selectTheme(opt.value)
-                  setOpen(false)
-                }}
-                className={`flex h-9 w-full items-center justify-between gap-2 rounded-[6px] px-2.5 text-[13px] transition-colors ${
-                  active
-                    ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Icon className="h-4 w-4 opacity-80" strokeWidth={1.75} />
-                  <span>{opt.label}</span>
-                </span>
-                {active && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      onClick={cycleTheme}
+      data-theme-toggle="cycle"
+      data-theme-current={preference}
+      aria-label={`当前外观：${meta.label}，点击切换至${meta.nextLabel}`}
+      title={`${meta.label}（点击切换至${meta.nextLabel}）`}
+      className="theme-cycle-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] transition-[background-color,transform] duration-150 ease-out hover:bg-[var(--surface-subtle)] active:scale-95"
+      style={{ color: 'var(--text)' }}
+    >
+      <Sun className="theme-pref-icon-light h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+      <Moon className="theme-pref-icon-dark h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+      <Monitor className="theme-pref-icon-system h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+    </button>
   )
 }
 
