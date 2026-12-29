@@ -16,6 +16,8 @@ export interface User {
   role: 'admin' | 'vip' | 'member'
   vipExpiresAt?: string | null
   followersCount?: number | null
+  emailVerified?: boolean | null
+  emailVerifiedAt?: string | null
   sessionVersion?: number | null
   email: string
   updatedAt: string
@@ -344,6 +346,7 @@ export interface SiteSetting {
   hotSearchKeywords?: string | null
   footerText?: string | null
   allowRegistration?: boolean | null
+  requireEmailVerification?: boolean | null
   commentRequireApproval?: boolean | null
   seoDefaultImage?: (number | null) | Media
   seoDefaultKeywords?: string | null

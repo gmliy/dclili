@@ -45,7 +45,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/(admin-tools|account|notifications|following|submit|vip|login|register|forgot-password|reset-password)',
+        source: '/(admin-tools|account|notifications|following|submit|vip|login|register|forgot-password|reset-password|verify-email)',
         headers: [
           { key: 'Cache-Control', value: 'private, no-store' },
         ],

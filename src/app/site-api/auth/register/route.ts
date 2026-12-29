@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 
 import { shouldUseSecureCookie } from '@/lib/cookies'
+import { isEmailConfigured } from '@/lib/email'
+import { issueAndSendVerificationEmail } from '@/lib/emailVerification'
 import { withLock } from '@/lib/lock'
 import { getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
@@ -33,12 +35,17 @@ export async function POST(request: Request) {
       )
     }
 
+    const requireEmailVerification = settings.requireEmailVerification === true
+    if (requireEmailVerification && !(await isEmailConfigured())) {
+      return NextResponse.json(
+        { error: '站点已开启注册邮箱验证，但尚未配置发信服务（SMTP / Resend），请联系管理员' },
+        { status: 503, headers: NO_STORE_HEADERS },
+      )
+    }
+
     const rawBody = await request.json().catch(() => null)
-
     if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
-
       return NextResponse.json({ error: '请求体格式无效' }, { status: 400, headers: NO_STORE_HEADERS })
-
     }
 
     const body = rawBody as {
@@ -104,25 +111,62 @@ export async function POST(request: Request) {
       })
 
       if (existing.docs.length > 0) {
-        return { duplicate: true as const }
+        return { duplicate: true as const, userId: null }
       }
 
-      await payload.create({
+      const newUser = await payload.create({
         collection: 'users',
         data: {
           email,
           password,
           nickname: (nickname || email.split('@')[0]).slice(0, 32),
           role: 'member',
+          emailVerified: !requireEmailVerification,
+          ...(requireEmailVerification ? {} : { emailVerifiedAt: new Date().toISOString() }),
         } as unknown as Omit<User, 'id' | 'createdAt' | 'updatedAt'>,
         context: { fromPublicRegister: true },
         overrideAccess: true,
       })
-      return { duplicate: false as const }
+      return { duplicate: false as const, userId: newUser.id }
     })
 
-    if (created.duplicate) {
+    if (created.duplicate || created.userId === null) {
       return NextResponse.json({ error: '该邮箱已被注册，请直接登录' }, { status: 409, headers: NO_STORE_HEADERS })
+    }
+
+    if (requireEmailVerification) {
+      try {
+        await issueAndSendVerificationEmail({
+          payload,
+          userId: created.userId,
+          email,
+          siteName: settings.siteName || 'DCLILI',
+        })
+      } catch (mailErr) {
+        console.error('[register] send verification email failed:', mailErr)
+        // 验证邮件发送失败时回滚刚创建的未激活账号，避免邮箱被占坑
+        await payload
+          .delete({
+            collection: 'users',
+            id: created.userId,
+            overrideAccess: true,
+          })
+          .catch(() => null)
+        return NextResponse.json(
+          { error: '验证邮件发送失败，请检查邮箱地址或稍后重试' },
+          { status: 502, headers: NO_STORE_HEADERS },
+        )
+      }
+
+      return NextResponse.json(
+        {
+          ok: true,
+          requiresEmailVerification: true,
+          email,
+          message: '注册成功！验证邮件已发送至你的邮箱，请在 24 小时内点击链接完成验证后再登录。',
+        },
+        { headers: NO_STORE_HEADERS },
+      )
     }
 
     const loginResult = await payload.login({
@@ -134,6 +178,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json(
       {
         ok: true,
+        requiresEmailVerification: false,
         user: {
           id: loggedInUser?.id,
           email: loggedInUser?.email,
@@ -141,7 +186,7 @@ export async function POST(request: Request) {
           role: loggedInUser?.role ?? 'member',
         },
       },
-      { headers: { 'Cache-Control': 'private, no-store' } },
+      { headers: NO_STORE_HEADERS },
     )
 
     if (loginResult.token) {

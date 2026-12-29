@@ -8,6 +8,7 @@ import {
   invalidateCreatorProfileCache,
   invalidateTaxonomyStatsCache,
 } from '../lib/runtimeCache'
+import { escapeHtml } from '../lib/security'
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -18,7 +19,7 @@ export const Users: CollectionConfig = {
   admin: {
     useAsTitle: 'email',
     group: '系统管理',
-    defaultColumns: ['email', 'nickname', 'role', 'vipExpiresAt', 'createdAt'],
+    defaultColumns: ['email', 'nickname', 'role', 'emailVerified', 'vipExpiresAt', 'createdAt'],
   },
   indexes: [
     { fields: ['role', 'vipExpiresAt'] },
@@ -27,6 +28,36 @@ export const Users: CollectionConfig = {
     tokenExpiration: 60 * 60 * 24 * 7, // 7 天登录态
     maxLoginAttempts: 10,
     lockTime: 15 * 60 * 1000, // 连续输错 10 次锁定 15 分钟，防止 /admin 与 /api/users/login 暴力撞库
+    forgotPassword: {
+      generateEmailSubject: () => '重置你的 dclili 管理后台登录密码',
+      generateEmailHTML: (args) => {
+        const token = args?.token || ''
+        const serverUrl = (
+          process.env.SERVER_URL ||
+          process.env.NEXT_PUBLIC_SERVER_URL ||
+          'http://localhost:3000'
+        ).replace(/\/+$/, '')
+        const resetUrl = `${serverUrl}/admin/reset/${encodeURIComponent(token)}`
+        const safeUrl = escapeHtml(resetUrl)
+        return `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; max-width: 520px; margin: 0 auto; padding: 28px 24px; color: #111111; background: #ffffff; border: 1px solid #ebebeb; border-radius: 10px;">
+            <p style="margin: 0 0 8px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #737373;">DCLILI ADMIN</p>
+            <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 600; color: #111111;">重置登录密码</h2>
+            <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.7; color: #404040;">
+              我们收到了你的密码重置请求，请点击下方按钮设置新密码：
+            </p>
+            <p style="margin: 24px 0;">
+              <a href="${safeUrl}" style="display: inline-block; background: #111111; color: #ffffff; text-decoration: none; padding: 11px 22px; border-radius: 6px; font-size: 14px; font-weight: 500;">
+                立即重置密码
+              </a>
+            </p>
+            <p style="margin: 0 0 8px; font-size: 12px; color: #737373;">如果按钮无法点击，请复制以下链接到浏览器打开：</p>
+            <p style="margin: 0 0 20px; font-size: 12px; line-height: 1.6; word-break: break-all; color: #525252;">${safeUrl}</p>
+            <p style="margin: 0; font-size: 12px; color: #8a8a8a;">如非本人操作，请忽略此邮件。</p>
+          </div>
+        `
+      },
+    },
   },
   access: {
     read: isAdminOrSelf,
@@ -88,6 +119,15 @@ export const Users: CollectionConfig = {
           if (typeof nextData.password === 'string' && nextData.password.length > 0) {
             const prevVersion = Number((originalDoc as { sessionVersion?: number } | undefined)?.sessionVersion ?? 0)
             nextData.sessionVersion = (Number.isFinite(prevVersion) ? prevVersion : 0) + 1
+          }
+          // 管理员手动勾选已验证时自动补全验证时间并清理旧令牌
+          const prevVerified = (originalDoc as { emailVerified?: boolean | null } | undefined)?.emailVerified
+          if (nextData.emailVerified === true && prevVerified === false) {
+            if (!nextData.emailVerifiedAt) {
+              nextData.emailVerifiedAt = new Date().toISOString()
+            }
+            nextData.emailVerifyTokenHash = null
+            nextData.emailVerifyExpiresAt = null
           }
           return nextData
         }
@@ -212,6 +252,54 @@ export const Users: CollectionConfig = {
       admin: {
         readOnly: true,
         position: 'sidebar',
+      },
+    },
+    {
+      name: 'emailVerified',
+      label: '邮箱已验证',
+      type: 'checkbox',
+      defaultValue: true,
+      access: {
+        update: isAdminField,
+      },
+      admin: {
+        position: 'sidebar',
+        description: '开启「注册需验证邮箱」后，新注册用户需点击验证邮件链接才会变为已验证；管理员可在此手动切换',
+      },
+    },
+    {
+      name: 'emailVerifiedAt',
+      label: '邮箱验证时间',
+      type: 'date',
+      access: {
+        update: isAdminField,
+      },
+      admin: {
+        readOnly: true,
+        position: 'sidebar',
+        date: {
+          pickerAppearance: 'dayAndTime',
+        },
+      },
+    },
+    {
+      name: 'emailVerifyTokenHash',
+      label: '邮箱验证令牌哈希',
+      type: 'text',
+      hidden: true,
+      access: {
+        read: () => false,
+        update: () => false,
+      },
+    },
+    {
+      name: 'emailVerifyExpiresAt',
+      label: '邮箱验证令牌过期时间',
+      type: 'date',
+      hidden: true,
+      access: {
+        read: () => false,
+        update: () => false,
       },
     },
     {

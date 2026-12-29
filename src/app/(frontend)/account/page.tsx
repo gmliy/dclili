@@ -488,10 +488,30 @@ export default async function AccountPage({
                   {user.role === 'admin' ? '管理员' : vipActive ? 'VIP 会员' : '普通会员'}
                 </span>
               </div>
-              <p className="mt-1 truncate text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
-                {user.email}
-                {vipActive && user.vipExpiresAt ? ` · VIP 有效期至 ${formatDateTime(user.vipExpiresAt)}` : ''}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+                  {user.email}
+                  {vipActive && user.vipExpiresAt ? ` · VIP 有效期至 ${formatDateTime(user.vipExpiresAt)}` : ''}
+                </p>
+                <span
+                  className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 text-[11px] font-medium"
+                  style={
+                    user.emailVerified !== false
+                      ? {
+                          backgroundColor: 'var(--success-soft)',
+                          borderColor: 'var(--success-border)',
+                          color: 'var(--success)',
+                        }
+                      : {
+                          backgroundColor: 'var(--warning-soft)',
+                          borderColor: 'var(--warning-border)',
+                          color: 'var(--warning)',
+                        }
+                  }
+                >
+                  {user.emailVerified !== false ? '邮箱已验证' : '邮箱未验证'}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -599,6 +619,8 @@ export default async function AccountPage({
             initialBio={user.bio || ''}
             initialAvatarUrl={initialAvatarUrl}
             displayName={displayName}
+            email={user.email}
+            emailVerified={user.emailVerified !== false}
             role={user.role}
             isVipActive={vipActive}
             vipExpiresAtText={user.vipExpiresAt ? formatDateTime(user.vipExpiresAt) : null}

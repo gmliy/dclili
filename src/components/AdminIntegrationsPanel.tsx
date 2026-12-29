@@ -2,6 +2,7 @@
 
 import {
   Check,
+  CheckCircle2,
   Cloud,
   Copy,
   CreditCard,
@@ -14,6 +15,19 @@ import {
   Trash2,
 } from 'lucide-react'
 import React, { useCallback, useEffect, useState } from 'react'
+
+const SMTP_PRESETS: Array<{
+  label: string
+  host: string
+  port: number
+  secure: 'auto' | 'true' | 'false'
+}> = [
+  { label: 'QQ 邮箱', host: 'smtp.qq.com', port: 465, secure: 'true' },
+  { label: '163 邮箱', host: 'smtp.163.com', port: 465, secure: 'true' },
+  { label: 'Gmail', host: 'smtp.gmail.com', port: 465, secure: 'true' },
+  { label: '阿里企业邮', host: 'smtp.qiye.aliyun.com', port: 465, secure: 'true' },
+  { label: 'Outlook / 365', host: 'smtp.office365.com', port: 587, secure: 'false' },
+]
 
 type SecretKey =
   | 'resendApiKey'
@@ -109,6 +123,7 @@ export function AdminIntegrationsPanel({
   const [data, setData] = useState<IntegrationResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [verifyingEmail, setVerifyingEmail] = useState(false)
   const [testingEmail, setTestingEmail] = useState(false)
   const [testingS3, setTestingS3] = useState(false)
   const [testTo, setTestTo] = useState('')
@@ -117,6 +132,14 @@ export function AdminIntegrationsPanel({
   const [values, setValues] = useState<IntegrationResponse['values'] | null>(null)
   const [secretInputs, setSecretInputs] = useState<Record<SecretKey, string>>(EMPTY_SECRETS)
   const [clearSecrets, setClearSecrets] = useState<SecretKey[]>([])
+
+  const hasUnsavedChanges = Boolean(
+    data &&
+      values &&
+      (JSON.stringify(values) !== JSON.stringify(data.values) ||
+        clearSecrets.length > 0 ||
+        Object.values(secretInputs).some((v) => v.trim().length > 0)),
+  )
 
   const loadConfig = useCallback(async (signal?: AbortSignal) => {
     setLoading(true)
@@ -148,9 +171,8 @@ export function AdminIntegrationsPanel({
     return () => controller.abort()
   }, [loadConfig])
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!values || saving) return
+  const saveConfigInternal = async (silentOk = false): Promise<boolean> => {
+    if (!values) return false
     setSaving(true)
     try {
       const res = await fetch('/site-api/admin/integrations', {
@@ -169,22 +191,66 @@ export function AdminIntegrationsPanel({
       }
       if (!res.ok || !json.ok) {
         onMessage('err', json.error || '保存失败')
-        return
+        return false
       }
       setData(json)
       setValues(json.values)
       setSecretInputs(EMPTY_SECRETS)
       setClearSecrets([])
-      onMessage('ok', json.message || '配置已保存')
+      if (!silentOk) {
+        onMessage('ok', json.message || '配置已保存')
+      }
+      return true
     } catch {
       onMessage('err', '网络异常，保存失败')
+      return false
     } finally {
       setSaving(false)
     }
   }
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!values || saving) return
+    await saveConfigInternal(false)
+  }
+
+  const handleVerifyEmail = async () => {
+    if (verifyingEmail || saving) return
+    if (hasUnsavedChanges) {
+      const saved = await saveConfigInternal(true)
+      if (!saved) return
+    }
+    setVerifyingEmail(true)
+    try {
+      const res = await fetch('/site-api/admin/integrations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_email' }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !json.ok) {
+        onMessage('err', json.error || json.message || '发信连接校验失败')
+        return
+      }
+      onMessage('ok', json.message || '发信连接验证通过')
+    } catch {
+      onMessage('err', '网络异常，发信连接校验失败')
+    } finally {
+      setVerifyingEmail(false)
+    }
+  }
+
   const handleTestEmail = async () => {
-    if (testingEmail) return
+    if (testingEmail || saving) return
+    if (hasUnsavedChanges) {
+      const saved = await saveConfigInternal(true)
+      if (!saved) return
+    }
     setTestingEmail(true)
     try {
       const res = await fetch('/site-api/admin/integrations', {
@@ -308,7 +374,7 @@ export function AdminIntegrationsPanel({
                 ? `留空保持已加密密钥 (${meta.masked})，输入新值则覆盖`
                 : placeholder
           }
-          className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none disabled:opacity-50"
+          className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none disabled:opacity-50 sm:text-sm"
           style={inputStyle}
         />
       </div>
@@ -391,6 +457,32 @@ export function AdminIntegrationsPanel({
           </label>
         </div>
 
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span style={{ color: 'var(--text-muted)' }}>常用 SMTP 预设：</span>
+          {SMTP_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() =>
+                setValues((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        smtpHost: preset.host,
+                        smtpPort: preset.port,
+                        smtpSecure: preset.secure,
+                      }
+                    : prev,
+                )
+              }
+              className="rounded-[5px] border px-2 py-1 transition-colors hover:bg-[var(--surface-hover)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -401,7 +493,7 @@ export function AdminIntegrationsPanel({
               value={values.smtpFrom}
               onChange={(e) => setValues({ ...values, smtpFrom: e.target.value })}
               placeholder="例如：DCLILI <noreply@dclili.com>"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -415,11 +507,11 @@ export function AdminIntegrationsPanel({
               value={values.smtpHost}
               onChange={(e) => setValues({ ...values, smtpHost: e.target.value })}
               placeholder="例如：smtp.qq.com / smtp.gmail.com"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 SMTP 端口
@@ -428,7 +520,7 @@ export function AdminIntegrationsPanel({
                 type="number"
                 value={values.smtpPort}
                 onChange={(e) => setValues({ ...values, smtpPort: Number(e.target.value) || 465 })}
-                className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+                className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
                 style={inputStyle}
               />
             </div>
@@ -441,7 +533,7 @@ export function AdminIntegrationsPanel({
                 onChange={(e) =>
                   setValues({ ...values, smtpSecure: e.target.value as 'auto' | 'true' | 'false' })
                 }
-                className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+                className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
                 style={inputStyle}
               >
                 <option value="auto">自动（465 开 SSL）</option>
@@ -459,7 +551,7 @@ export function AdminIntegrationsPanel({
               value={values.smtpUser}
               onChange={(e) => setValues({ ...values, smtpUser: e.target.value })}
               placeholder="例如：noreply@dclili.com"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -467,7 +559,7 @@ export function AdminIntegrationsPanel({
         </div>
 
         <div
-          className="flex flex-wrap items-center gap-2 border-t pt-3"
+          className="flex flex-col gap-2 border-t pt-3 sm:flex-row sm:flex-wrap sm:items-center"
           style={{ borderColor: 'var(--border)' }}
         >
           <input
@@ -475,19 +567,31 @@ export function AdminIntegrationsPanel({
             value={testTo}
             onChange={(e) => setTestTo(e.target.value)}
             placeholder="测试收件邮箱（留空则发至当前管理员邮箱）"
-            className="h-9 min-w-[240px] flex-1 rounded-[6px] border px-3 text-xs focus:outline-none"
+            className="h-10 w-full min-w-0 flex-1 rounded-[6px] border px-3 text-base focus:outline-none sm:h-9 sm:text-xs"
             style={inputStyle}
           />
-          <button
-            type="button"
-            onClick={handleTestEmail}
-            disabled={testingEmail}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
-            style={inputStyle}
-          >
-            {testingEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-            <span>{testingEmail ? '发送中...' : '保存后发送测试邮件'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleVerifyEmail}
+              disabled={verifyingEmail || saving}
+              className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50 sm:flex-initial"
+              style={inputStyle}
+            >
+              {verifyingEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+              <span>{verifyingEmail ? '校验中...' : hasUnsavedChanges ? '保存并验证连接' : '验证 SMTP/API 连接'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleTestEmail}
+              disabled={testingEmail || saving}
+              className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-initial"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+            >
+              {testingEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              <span>{testingEmail ? '发送中...' : hasUnsavedChanges ? '保存并发送测试邮件' : '发送测试邮件'}</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -575,7 +679,7 @@ export function AdminIntegrationsPanel({
                 value={values.epayApiUrl}
                 onChange={(e) => setValues({ ...values, epayApiUrl: e.target.value })}
                 placeholder="https://pay.example.com"
-                className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+                className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
                 style={inputStyle}
               />
             </div>
@@ -588,7 +692,7 @@ export function AdminIntegrationsPanel({
                 value={values.epayPid}
                 onChange={(e) => setValues({ ...values, epayPid: e.target.value })}
                 placeholder="例如：1001"
-                className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+                className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
                 style={inputStyle}
               />
             </div>
@@ -633,7 +737,7 @@ export function AdminIntegrationsPanel({
               value={values.turnstileSiteKey}
               onChange={(e) => setValues({ ...values, turnstileSiteKey: e.target.value })}
               placeholder="0x4AAAAAAA..."
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -687,7 +791,7 @@ export function AdminIntegrationsPanel({
               value={values.s3Bucket}
               onChange={(e) => setValues({ ...values, s3Bucket: e.target.value })}
               placeholder="例如：dclili-media"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -700,7 +804,7 @@ export function AdminIntegrationsPanel({
               value={values.s3Region}
               onChange={(e) => setValues({ ...values, s3Region: e.target.value })}
               placeholder="auto / us-east-1"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -713,7 +817,7 @@ export function AdminIntegrationsPanel({
               value={values.s3Endpoint}
               onChange={(e) => setValues({ ...values, s3Endpoint: e.target.value })}
               placeholder="https://<account>.r2.cloudflarestorage.com"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -729,7 +833,7 @@ export function AdminIntegrationsPanel({
               value={values.s3AccessKeyId}
               onChange={(e) => setValues({ ...values, s3AccessKeyId: e.target.value })}
               placeholder="输入 Access Key ID"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -746,7 +850,7 @@ export function AdminIntegrationsPanel({
               value={values.s3PublicUrl}
               onChange={(e) => setValues({ ...values, s3PublicUrl: e.target.value })}
               placeholder="例如：https://cdn.dclili.com"
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>
@@ -760,7 +864,7 @@ export function AdminIntegrationsPanel({
               max={86400}
               value={values.s3SignedUrlTtl}
               onChange={(e) => setValues({ ...values, s3SignedUrlTtl: Number(e.target.value) || 900 })}
-              className="h-10 w-full rounded-[6px] border px-3 text-sm focus:outline-none"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base focus:outline-none sm:text-sm"
               style={inputStyle}
             />
           </div>

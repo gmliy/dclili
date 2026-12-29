@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import React, { Suspense, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { FieldLabel, FormAlert, Input, PasswordInput } from '@/components/ui/FormControls'
@@ -30,9 +30,24 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null)
+  const [resending, setResending] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
+  const [resendNotice, setResendNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [resendCooldown])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setUnverifiedEmail(null)
+    setResendNotice(null)
     setSubmitting(true)
     try {
       const res = await fetch('/site-api/auth/login', {
@@ -40,8 +55,16 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, turnstileToken }),
       })
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        code?: string
+        email?: string
+        error?: string
+      }
       if (!res.ok || !data.ok) {
+        if (data.code === 'EMAIL_NOT_VERIFIED') {
+          setUnverifiedEmail(data.email || email.trim().toLowerCase())
+        }
         setError(data.error || '登录失败，请检查邮箱和密码')
         setResetSignal((n) => n + 1)
         return
@@ -54,6 +77,36 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       setResetSignal((n) => n + 1)
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const handleResendVerification = async () => {
+    if (!unverifiedEmail || resending || resendCooldown > 0) return
+    setResending(true)
+    setResendNotice(null)
+    try {
+      const res = await fetch('/site-api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: unverifiedEmail, turnstileToken }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok) {
+        setResendNotice({ type: 'err', text: data.error || '重发验证邮件失败，请稍后重试' })
+        setResetSignal((n) => n + 1)
+        return
+      }
+      setResendNotice({ type: 'ok', text: data.message || '验证邮件已重新发送，请查收邮箱。' })
+      setResendCooldown(60)
+      setResetSignal((n) => n + 1)
+    } catch {
+      setResendNotice({ type: 'err', text: '网络异常，请稍后重试' })
+    } finally {
+      setResending(false)
     }
   }
 
@@ -112,6 +165,29 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
         <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
 
         {error && <FormAlert tone="error">{error}</FormAlert>}
+
+        {unverifiedEmail && (
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              fullWidth
+              loading={resending}
+              disabled={resendCooldown > 0}
+              onClick={handleResendVerification}
+            >
+              {resendCooldown > 0
+                ? `${resendCooldown}s 后可重发验证邮件`
+                : '重新发送验证邮件'}
+            </Button>
+            {resendNotice && (
+              <FormAlert tone={resendNotice.type === 'ok' ? 'success' : 'error'}>
+                {resendNotice.text}
+              </FormAlert>
+            )}
+          </div>
+        )}
 
         <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting}>
           {submitting ? '登录中...' : '登录'}

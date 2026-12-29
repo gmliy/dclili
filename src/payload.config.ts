@@ -35,6 +35,7 @@ import { Videos } from './collections/Videos'
 import { ViewHistory } from './collections/ViewHistory'
 import { SiteSettings } from './globals/SiteSettings'
 import { SystemIntegrations } from './globals/SystemIntegrations'
+import { createPayloadEmailAdapter } from './lib/email'
 import { getBootS3Config } from './lib/s3Presign'
 
 const filename = fileURLToPath(import.meta.url)
@@ -92,6 +93,7 @@ export default buildConfig({
     SearchLogs,
   ],
   globals: [SiteSettings, SystemIntegrations],
+  email: createPayloadEmailAdapter(),
   editor: lexicalEditor(),
   secret: payloadSecret,
   typescript: {

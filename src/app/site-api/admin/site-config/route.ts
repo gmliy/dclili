@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 
 import { recordAdminAudit } from '@/lib/auditLog'
 import { notifyIndexNow } from '@/lib/indexNow'
+import { getEffectiveEmailConfig } from '@/lib/integrations'
 import { getCurrentUser, getPayloadClient, getPublishedWhere, getServerUrl, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { invalidateSiteSettingsCache } from '@/lib/runtimeCache'
@@ -81,13 +82,24 @@ export async function GET(request: Request) {
   }
 
   try {
-    const settings = await getSiteSettings()
+    const [settings, emailCfg] = await Promise.all([getSiteSettings(), getEffectiveEmailConfig()])
     const serverUrl = getServerUrl()
     const seoHealth = buildSeoHealth(settings, serverUrl)
 
     return NextResponse.json(
       {
         ok: true,
+        basicConfig: {
+          siteName: settings.siteName || 'DCLILI',
+          logoText: settings.logoText || 'DC',
+          siteTagline: settings.siteTagline || '',
+          footerText: settings.footerText || '',
+          allowRegistration: settings.allowRegistration !== false,
+          requireEmailVerification: settings.requireEmailVerification === true,
+          commentRequireApproval: settings.commentRequireApproval === true,
+          emailConfigured: emailCfg.configured,
+          emailProvider: emailCfg.provider,
+        },
         announcementEnabled: settings.announcementEnabled !== false,
         announcement: settings.announcement || '',
         announcementLink: settings.announcementLink || '',
@@ -152,6 +164,13 @@ export async function POST(request: Request) {
 
     const body = rawBody as {
       action?: string
+      siteName?: string
+      logoText?: string
+      siteTagline?: string
+      footerText?: string
+      allowRegistration?: boolean
+      requireEmailVerification?: boolean
+      commentRequireApproval?: boolean
       announcementEnabled?: boolean
       announcement?: string
       announcementLink?: string
@@ -174,6 +193,72 @@ export async function POST(request: Request) {
       clarityProjectId?: string
       baiduTongjiId?: string
       cloudflareBeaconToken?: string
+    }
+
+    if (body.action === 'update_basic') {
+      const siteName = typeof body.siteName === 'string' ? body.siteName.trim().slice(0, 60) : ''
+      const logoText = typeof body.logoText === 'string' ? body.logoText.trim().slice(0, 4) : ''
+      const siteTagline = typeof body.siteTagline === 'string' ? body.siteTagline.trim().slice(0, 180) : ''
+      const footerText = typeof body.footerText === 'string' ? body.footerText.trim().slice(0, 200) : ''
+      const allowRegistration = body.allowRegistration !== false
+      const requireEmailVerification = body.requireEmailVerification === true
+      const commentRequireApproval = body.commentRequireApproval === true
+
+      if (!siteName) {
+        return NextResponse.json({ error: '站点名称不能为空' }, { status: 400, headers: ADMIN_NO_STORE_HEADERS })
+      }
+
+      const emailCfg = await getEffectiveEmailConfig()
+      if (requireEmailVerification && !emailCfg.configured) {
+        return NextResponse.json(
+          { error: '请先在「服务集成」配置并测通 SMTP / Resend 发信服务，再开启注册邮箱验证' },
+          { status: 400, headers: ADMIN_NO_STORE_HEADERS },
+        )
+      }
+
+      const payload = await getPayloadClient()
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        data: {
+          siteName,
+          logoText: logoText || 'DC',
+          siteTagline,
+          footerText,
+          allowRegistration,
+          requireEmailVerification,
+          commentRequireApproval,
+        } as never,
+        overrideAccess: true,
+      })
+
+      invalidateSiteSettingsCache()
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'site_config_update',
+        targetType: 'site-settings',
+        targetCount: 1,
+        summary: `更新站点基础与安全配置（注册:${allowRegistration ? '开' : '关'} / 邮箱验证:${requireEmailVerification ? '开' : '关'} / 评论审核:${commentRequireApproval ? '开' : '关'}）`,
+      })
+
+      return NextResponse.json(
+        {
+          ok: true,
+          message: '站点基础信息与注册安全设置已保存并立即生效',
+          basicConfig: {
+            siteName,
+            logoText: logoText || 'DC',
+            siteTagline,
+            footerText,
+            allowRegistration,
+            requireEmailVerification,
+            commentRequireApproval,
+            emailConfigured: emailCfg.configured,
+            emailProvider: emailCfg.provider,
+          },
+        },
+        { headers: ADMIN_NO_STORE_HEADERS },
+      )
     }
 
     if (body.action === 'test_indexnow') {

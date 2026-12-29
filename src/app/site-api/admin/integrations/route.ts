@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { recordAdminAudit } from '@/lib/auditLog'
-import { resetEmailTransporter, sendEmail } from '@/lib/email'
+import { resetEmailTransporter, sendEmail, verifyEmailConnection } from '@/lib/email'
 import {
   getEffectiveEmailConfig,
   getEffectivePaymentConfig,
@@ -188,10 +188,10 @@ export async function POST(request: Request) {
 
   const user = await getCurrentUser()
   if (!user) {
-    return NextResponse.json({ error: '请先登录' }, { status: 401 })
+    return NextResponse.json({ error: '请先登录' }, { status: 401, headers: PRIVATE_NO_STORE })
   }
   if (user.role !== 'admin') {
-    return NextResponse.json({ error: '仅管理员可修改服务集成配置' }, { status: 403 })
+    return NextResponse.json({ error: '仅管理员可修改服务集成配置' }, { status: 403, headers: PRIVATE_NO_STORE })
   }
 
   const rate = checkRateLimit(request, 'admin:integrations', {
@@ -206,17 +206,31 @@ export async function POST(request: Request) {
   try {
     const rawBody = await request.json().catch(() => null)
     const body = (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {}) as {
-      action?: 'save' | 'test_email' | 'test_s3'
+      action?: 'save' | 'test_email' | 'verify_email' | 'test_s3'
       testTo?: string
       values?: Record<string, unknown>
       secrets?: Partial<Record<SecretKey, string>>
       clearSecrets?: SecretKey[]
     }
 
+    if (body.action === 'verify_email') {
+      const result = await verifyEmailConnection()
+      return NextResponse.json(
+        {
+          ok: result.ok,
+          provider: result.provider,
+          latencyMs: result.latencyMs,
+          message: result.message,
+          ...(result.ok ? {} : { error: result.message }),
+        },
+        { status: result.ok ? 200 : 400, headers: PRIVATE_NO_STORE },
+      )
+    }
+
     if (body.action === 'test_email') {
       const to = (body.testTo || user.email || '').trim()
       if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-        return NextResponse.json({ error: '请输入有效的测试收件邮箱' }, { status: 400 })
+        return NextResponse.json({ error: '请输入有效的测试收件邮箱' }, { status: 400, headers: PRIVATE_NO_STORE })
       }
       const settings = await getSiteSettings()
       const siteName = settings.siteName || 'DCLILI'
@@ -231,16 +245,16 @@ export async function POST(request: Request) {
         console.error('[admin/integrations test_email] error:', mailErr)
         const mailMsg =
           mailErr instanceof Error ? mailErr.message.slice(0, 240) : '测试邮件发送失败，请检查发信配置'
-        return NextResponse.json({ error: mailMsg }, { status: 400 })
+        return NextResponse.json({ error: mailMsg }, { status: 400, headers: PRIVATE_NO_STORE })
       }
-      return NextResponse.json({ ok: true, message: `测试邮件已发送至 ${to}` })
+      return NextResponse.json({ ok: true, message: `测试邮件已发送至 ${to}` }, { headers: PRIVATE_NO_STORE })
     }
 
     if (body.action === 'test_s3') {
       const result = await testS3Connectivity()
       return NextResponse.json(
         { ok: result.ok, message: result.message, status: result.status },
-        { status: result.ok ? 200 : 400 },
+        { status: result.ok ? 200 : 400, headers: PRIVATE_NO_STORE },
       )
     }
 
@@ -318,14 +332,17 @@ export async function POST(request: Request) {
     })
 
     const refreshed = await buildAdminIntegrationsPayload()
-    return NextResponse.json({
-      ...refreshed,
-      message: refreshed.status.s3.restartRequired
-        ? '配置已加密保存（邮件/支付/人机验证已即时生效；对象存储参数已写入加密运行快照，重启服务后上传适配器将生效）'
-        : '配置已加密保存并即时生效',
-    })
+    return NextResponse.json(
+      {
+        ...refreshed,
+        message: refreshed.status.s3.restartRequired
+          ? '配置已加密保存（邮件/支付/人机验证已即时生效；对象存储参数已写入加密运行快照，重启服务后上传适配器将生效）'
+          : '配置已加密保存并即时生效',
+      },
+      { headers: PRIVATE_NO_STORE },
+    )
   } catch (err) {
     console.error('[admin/integrations POST] error:', err)
-    return NextResponse.json({ error: '保存或测试失败，请稍后重试' }, { status: 500 })
+    return NextResponse.json({ error: '保存或测试失败，请稍后重试' }, { status: 500, headers: PRIVATE_NO_STORE })
   }
 }

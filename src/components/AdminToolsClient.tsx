@@ -2773,7 +2773,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
       {activeTab === 'notify' && (
         <div className="space-y-6">
-          <AdminSiteConfigPanel onMessage={showMsg} />
+          <AdminSiteConfigPanel onMessage={showMsg} onOpenIntegrations={() => switchTab('integrations')} />
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <form
             onSubmit={(e) => {
@@ -2854,22 +2854,32 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               className="space-y-3 rounded-[6px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
-              <div className="flex items-center gap-2">
-                <Mail className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  SMTP / Resend 邮件连通性测试
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                  <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                    SMTP / Resend 邮件连通性测试
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => switchTab('integrations')}
+                  className="text-xs font-medium underline underline-offset-4 transition-opacity hover:opacity-75"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  前往服务集成配置
+                </button>
               </div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                配置完 .env 中的发信参数后，点击一键发送测试邮件，无需通过“忘记密码”盲测。
+                在「服务集成」或 .env 完成 SMTP / Resend 配置后，可在此一键发送测试邮件，验证注册邮箱验证与找回密码发信通道。
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   type="email"
                   value={testEmailTo}
                   onChange={(e) => setTestEmailTo(e.target.value)}
                   placeholder="收件邮箱"
-                  className="h-10 flex-1 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-10 min-w-0 flex-1 rounded-[6px] border px-3 text-base sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 />
                 <button

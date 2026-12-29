@@ -76,6 +76,7 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   hotSearchKeywords: '高清写真, 人像摄影, 4K 影像, 黑白胶片, 独家特写',
   footerText: '视频 / 图集 / 文章综合内容平台',
   allowRegistration: true,
+  requireEmailVerification: false,
   commentRequireApproval: false,
   seoDefaultImage: null,
   seoDefaultKeywords: '',
@@ -131,6 +132,7 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
       headerNavItems: settings.headerNavItems || [],
       heroBanners: settings.heroBanners || [],
       allowRegistration: settings.allowRegistration !== false,
+      requireEmailVerification: settings.requireEmailVerification === true,
       commentRequireApproval: settings.commentRequireApproval === true,
     }
     setSiteSettingsCacheEntry(normalized, SITE_SETTINGS_CACHE_TTL_MS, undefined, epochAtStart)

@@ -281,8 +281,18 @@ export const SiteSettings: GlobalConfig = {
           type: 'checkbox',
           defaultValue: true,
           admin: {
-            width: '50%',
+            width: '34%',
             description: '取消勾选后，前台 /register 将暂停新用户注册（不影响已有用户登录）',
+          },
+        },
+        {
+          name: 'requireEmailVerification',
+          label: '新用户注册需验证邮箱',
+          type: 'checkbox',
+          defaultValue: false,
+          admin: {
+            width: '33%',
+            description: '开启前请先在「服务集成」配置并测通 SMTP / Resend；不影响已有老用户与管理员登录',
           },
         },
         {
@@ -291,7 +301,7 @@ export const SiteSettings: GlobalConfig = {
           type: 'checkbox',
           defaultValue: false,
           admin: {
-            width: '50%',
+            width: '33%',
             description: '勾选后，普通用户发表的评论需在后台「评论管理」勾选审核通过才会公开显示',
           },
         },

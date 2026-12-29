@@ -6,6 +6,7 @@ import {
   Crown,
   KeyRound,
   LogOut,
+  MailCheck,
   Save,
   Ticket,
 } from 'lucide-react'
@@ -20,6 +21,8 @@ type AccountPanelsProps = {
   initialBio: string
   initialAvatarUrl: string | null
   displayName: string
+  email?: string
+  emailVerified?: boolean
   role: 'admin' | 'vip' | 'member'
   isVipActive: boolean
   vipExpiresAtText: string | null
@@ -30,6 +33,8 @@ export function AccountPanels({
   initialBio,
   initialAvatarUrl,
   displayName,
+  email,
+  emailVerified = true,
   role,
   isVipActive,
   vipExpiresAtText,
@@ -63,6 +68,31 @@ export function AccountPanels({
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [passwordMsg, setPasswordMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [savingPassword, setSavingPassword] = useState(false)
+  const [sendingVerify, setSendingVerify] = useState(false)
+  const [verifyMsg, setVerifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  const handleSendVerificationEmail = async () => {
+    if (sendingVerify) return
+    setSendingVerify(true)
+    setVerifyMsg(null)
+    try {
+      const res = await fetch('/site-api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string }
+      if (!res.ok || !data.ok) {
+        setVerifyMsg({ type: 'err', text: data.error || '发送验证邮件失败，请稍后重试' })
+      } else {
+        setVerifyMsg({ type: 'ok', text: data.message || '验证邮件已发送，请查收邮箱。' })
+      }
+    } catch {
+      setVerifyMsg({ type: 'err', text: '网络异常，请稍后重试' })
+    } finally {
+      setSendingVerify(false)
+    }
+  }
 
   // 管理员批量生成兑换码状态
   const [batchCount, setBatchCount] = useState('10')
@@ -295,6 +325,44 @@ export function AccountPanels({
 
   return (
     <div className="space-y-6">
+      {/* 未验证邮箱提醒卡片 */}
+      {!emailVerified && (
+        <div
+          className="card-surface flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5"
+          style={{
+            backgroundColor: 'var(--warning-soft)',
+            borderColor: 'var(--warning-border)',
+          }}
+        >
+          <div className="space-y-1">
+            <p className="flex items-center gap-1.5 text-[14px] font-semibold" style={{ color: 'var(--warning)' }}>
+              <MailCheck className="h-4 w-4" />
+              <span>当前绑定邮箱尚未完成验证</span>
+            </p>
+            <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+              完成邮箱验证可保障账号安全并确保顺利接收找回密码与重要通知邮件。
+            </p>
+            {verifyMsg && (
+              <p
+                className="text-[12px] font-medium"
+                style={{ color: verifyMsg.type === 'ok' ? 'var(--success)' : 'var(--danger)' }}
+              >
+                {verifyMsg.text}
+              </p>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            loading={sendingVerify}
+            onClick={handleSendVerificationEmail}
+          >
+            <span>{sendingVerify ? '发送中...' : '发送验证邮件'}</span>
+          </Button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         {/* 个人资料 */}
         <form onSubmit={handleSaveProfile} className="card-surface space-y-5 p-5 sm:p-6">

@@ -14,6 +14,8 @@ import {
   Save,
   Search,
   Send,
+  ShieldCheck,
+  SlidersHorizontal,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -105,12 +107,40 @@ function isoToLocalInput(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+type BasicConfigState = {
+  siteName: string
+  logoText: string
+  siteTagline: string
+  footerText: string
+  allowRegistration: boolean
+  requireEmailVerification: boolean
+  commentRequireApproval: boolean
+  emailConfigured: boolean
+  emailProvider: string
+}
+
+const EMPTY_BASIC_CONFIG: BasicConfigState = {
+  siteName: 'DCLILI',
+  logoText: 'DC',
+  siteTagline: '',
+  footerText: '',
+  allowRegistration: true,
+  requireEmailVerification: false,
+  commentRequireApproval: false,
+  emailConfigured: false,
+  emailProvider: 'none',
+}
+
 export function AdminSiteConfigPanel({
   onMessage,
+  onOpenIntegrations,
 }: {
   onMessage: (type: 'ok' | 'err', text: string) => void
+  onOpenIntegrations?: () => void
 }) {
   const [loading, setLoading] = useState(true)
+  const [savingBasic, setSavingBasic] = useState(false)
+  const [basicConfig, setBasicConfig] = useState<BasicConfigState>(EMPTY_BASIC_CONFIG)
   const [saving, setSaving] = useState(false)
   const [testingIndexNow, setTestingIndexNow] = useState(false)
   const [pushingRecentIndexNow, setPushingRecentIndexNow] = useState(false)
@@ -142,6 +172,7 @@ export function AdminSiteConfigPanel({
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
         error?: string
+        basicConfig?: Partial<BasicConfigState>
         announcementEnabled?: boolean
         announcement?: string
         announcementLink?: string
@@ -155,6 +186,19 @@ export function AdminSiteConfigPanel({
       if (!res.ok || !data.ok) {
         onMessage('err', data.error || '读取全站公告配置失败')
         return
+      }
+      if (data.basicConfig) {
+        setBasicConfig({
+          siteName: data.basicConfig.siteName || 'DCLILI',
+          logoText: data.basicConfig.logoText || 'DC',
+          siteTagline: data.basicConfig.siteTagline || '',
+          footerText: data.basicConfig.footerText || '',
+          allowRegistration: data.basicConfig.allowRegistration !== false,
+          requireEmailVerification: data.basicConfig.requireEmailVerification === true,
+          commentRequireApproval: data.basicConfig.commentRequireApproval === true,
+          emailConfigured: data.basicConfig.emailConfigured === true,
+          emailProvider: data.basicConfig.emailProvider || 'none',
+        })
       }
       setAnnouncementEnabled(data.announcementEnabled !== false)
       setAnnouncement(data.announcement || '')
@@ -200,6 +244,46 @@ export function AdminSiteConfigPanel({
       abortRef.current?.abort()
     }
   }, [loadConfig])
+
+  const handleSaveBasic = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (savingBasic) return
+    setSavingBasic(true)
+    try {
+      const res = await fetch('/site-api/admin/site-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_basic',
+          siteName: basicConfig.siteName,
+          logoText: basicConfig.logoText,
+          siteTagline: basicConfig.siteTagline,
+          footerText: basicConfig.footerText,
+          allowRegistration: basicConfig.allowRegistration,
+          requireEmailVerification: basicConfig.requireEmailVerification,
+          commentRequireApproval: basicConfig.commentRequireApproval,
+        }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        message?: string
+        basicConfig?: Partial<BasicConfigState>
+      }
+      if (!res.ok || !data.ok) {
+        onMessage('err', data.error || '保存基础站点配置失败')
+        return
+      }
+      if (data.basicConfig) {
+        setBasicConfig((prev) => ({ ...prev, ...data.basicConfig }))
+      }
+      onMessage('ok', data.message || '站点基础与安全配置已保存')
+    } catch {
+      onMessage('err', '网络异常，保存基础站点配置失败')
+    } finally {
+      setSavingBasic(false)
+    }
+  }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -442,6 +526,211 @@ export function AdminSiteConfigPanel({
 
   return (
     <div className="space-y-4">
+      <form
+        onSubmit={handleSaveBasic}
+        className="space-y-4 rounded-[8px] border p-5"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-1.5 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              <SlidersHorizontal className="h-4 w-4" />
+              <span>基础站点信息与注册 / 邮箱验证开关</span>
+            </h3>
+            <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+              管理站点名称、标语、注册开关、注册邮箱验证及评论审核策略，保存后全站立即生效。
+            </p>
+          </div>
+          <span
+            className="inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 text-[11px] font-medium"
+            style={
+              basicConfig.emailConfigured
+                ? {
+                    backgroundColor: 'var(--success-soft)',
+                    borderColor: 'var(--success-border)',
+                    color: 'var(--success)',
+                  }
+                : {
+                    backgroundColor: 'var(--surface-subtle)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text-muted)',
+                  }
+            }
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>
+              {basicConfig.emailConfigured
+                ? `发信通道就绪 (${basicConfig.emailProvider.toUpperCase()})`
+                : '尚未配置发信服务'}
+            </span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="space-y-1 sm:col-span-4">
+            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              站点名称
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={60}
+              value={basicConfig.siteName}
+              onChange={(e) => setBasicConfig((prev) => ({ ...prev, siteName: e.target.value }))}
+              placeholder="例如：DCLILI"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base sm:text-xs"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            />
+          </div>
+          <div className="space-y-1 sm:col-span-2">
+            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Logo 徽标
+            </label>
+            <input
+              type="text"
+              maxLength={4}
+              value={basicConfig.logoText}
+              onChange={(e) => setBasicConfig((prev) => ({ ...prev, logoText: e.target.value }))}
+              placeholder="DC"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base sm:text-xs"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            />
+          </div>
+          <div className="space-y-1 sm:col-span-6">
+            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              站点副标题 / SEO 描述
+            </label>
+            <input
+              type="text"
+              maxLength={180}
+              value={basicConfig.siteTagline}
+              onChange={(e) => setBasicConfig((prev) => ({ ...prev, siteTagline: e.target.value }))}
+              placeholder="视频、高清图集与深度文章综合内容平台"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base sm:text-xs"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            />
+          </div>
+          <div className="space-y-1 sm:col-span-12">
+            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              页脚简介文案
+            </label>
+            <input
+              type="text"
+              maxLength={200}
+              value={basicConfig.footerText}
+              onChange={(e) => setBasicConfig((prev) => ({ ...prev, footerText: e.target.value }))}
+              placeholder="视频 / 图集 / 文章综合内容平台"
+              className="h-10 w-full min-w-0 rounded-[6px] border px-3 text-base sm:text-xs"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <label
+            className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border p-3 text-xs transition-colors hover:bg-[var(--surface-subtle)]"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <input
+              type="checkbox"
+              checked={basicConfig.allowRegistration}
+              onChange={(e) => setBasicConfig((prev) => ({ ...prev, allowRegistration: e.target.checked }))}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+            />
+            <span>
+              <strong className="block font-medium" style={{ color: 'var(--text)' }}>
+                开放前台新用户注册
+              </strong>
+              <span style={{ color: 'var(--text-muted)' }}>关闭后暂停 /register 新注册，不影响老用户登录</span>
+            </span>
+          </label>
+
+          <label
+            className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border p-3 text-xs transition-colors hover:bg-[var(--surface-subtle)]"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <input
+              type="checkbox"
+              checked={basicConfig.requireEmailVerification}
+              onChange={(e) =>
+                setBasicConfig((prev) => ({ ...prev, requireEmailVerification: e.target.checked }))
+              }
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+            />
+            <span>
+              <strong className="block font-medium" style={{ color: 'var(--text)' }}>
+                新用户注册需验证邮箱
+              </strong>
+              <span style={{ color: 'var(--text-muted)' }}>
+                {basicConfig.emailConfigured
+                  ? '新注册发送 24h 验证链接，验证后方可登录'
+                  : '需先在「服务集成」配置 SMTP / Resend'}
+              </span>
+            </span>
+          </label>
+
+          <label
+            className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border p-3 text-xs transition-colors hover:bg-[var(--surface-subtle)]"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <input
+              type="checkbox"
+              checked={basicConfig.commentRequireApproval}
+              onChange={(e) =>
+                setBasicConfig((prev) => ({ ...prev, commentRequireApproval: e.target.checked }))
+              }
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+            />
+            <span>
+              <strong className="block font-medium" style={{ color: 'var(--text)' }}>
+                新评论需管理员审核
+              </strong>
+              <span style={{ color: 'var(--text-muted)' }}>开启后普通用户评论经审核通过才会公开展示</span>
+            </span>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            {!basicConfig.emailConfigured && onOpenIntegrations && (
+              <button
+                type="button"
+                onClick={onOpenIntegrations}
+                className="text-xs font-medium underline underline-offset-4 transition-opacity hover:opacity-75"
+                style={{ color: 'var(--text)' }}
+              >
+                前往「服务集成」配置 SMTP / Resend 发信服务
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            disabled={savingBasic}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+          >
+            {savingBasic ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            <span>{savingBasic ? '保存中...' : '保存基础与安全设置'}</span>
+          </button>
+        </div>
+      </form>
+
       <form
         onSubmit={handleSave}
         className="space-y-4 rounded-[8px] border p-5"

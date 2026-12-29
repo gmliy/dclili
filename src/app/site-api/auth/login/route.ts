@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 
 import { shouldUseSecureCookie } from '@/lib/cookies'
-import { getPayloadClient } from '@/lib/payload'
+import { getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 import { verifyTurnstileToken } from '@/lib/turnstile'
+import type { User } from '@/payload-types'
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -57,27 +58,46 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: check.error || '人机验证失败' }, { status: 400, headers: NO_STORE_HEADERS })
     }
 
-    const payload = await getPayloadClient()
+    const [payload, settings] = await Promise.all([getPayloadClient(), getSiteSettings()])
     const loginResult = await payload.login({
       collection: 'users',
       data: { email, password },
     })
 
-    if (!loginResult.token || !loginResult.user) {
+    const loggedUser = loginResult.user as User | undefined
+    if (!loginResult.token || !loggedUser) {
       return NextResponse.json({ error: '邮箱或密码不正确' }, { status: 401, headers: NO_STORE_HEADERS })
+    }
+
+    // 开启「注册需验证邮箱」时拦截未验证的非管理员账号（管理员不受影响，防止锁死后台）
+    if (
+      settings.requireEmailVerification === true &&
+      loggedUser.role !== 'admin' &&
+      loggedUser.emailVerified === false
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'EMAIL_NOT_VERIFIED',
+          email: loggedUser.email,
+          error: '该邮箱尚未完成验证，请前往邮箱点击验证链接，或点击下方重新发送验证邮件。',
+        },
+        { status: 403, headers: NO_STORE_HEADERS },
+      )
     }
 
     const response = NextResponse.json(
       {
         ok: true,
         user: {
-          id: loginResult.user.id,
-          email: loginResult.user.email,
-          nickname: loginResult.user.nickname ?? null,
-          role: loginResult.user.role,
+          id: loggedUser.id,
+          email: loggedUser.email,
+          nickname: loggedUser.nickname ?? null,
+          role: loggedUser.role,
+          emailVerified: loggedUser.emailVerified !== false,
         },
       },
-      { headers: { 'Cache-Control': 'private, no-store' } },
+      { headers: NO_STORE_HEADERS },
     )
 
     response.cookies.set('payload-token', loginResult.token, {
