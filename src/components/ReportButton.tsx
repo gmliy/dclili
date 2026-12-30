@@ -16,9 +16,16 @@ type ReportButtonProps = {
   targetId: number
   compact?: boolean
   iconOnlyOnMobile?: boolean
+  pill?: boolean
 }
 
-export function ReportButton({ targetType, targetId, compact = false, iconOnlyOnMobile = false }: ReportButtonProps) {
+export function ReportButton({
+  targetType,
+  targetId,
+  compact = false,
+  iconOnlyOnMobile = false,
+  pill = false,
+}: ReportButtonProps) {
   const [open, setOpen] = useState(false)
   const handleClose = useCallback(() => setOpen(false), [])
 
@@ -32,14 +39,16 @@ export function ReportButton({ targetType, targetId, compact = false, iconOnlyOn
         className={
           compact
             ? 'inline-flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-            : iconOnlyOnMobile
-              ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-              : 'inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+            : pill
+              ? 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-subtle)] text-[12.5px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+              : iconOnlyOnMobile
+                ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+                : 'inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
         }
         style={{ color: 'var(--text-muted)' }}
       >
-        <Flag className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4 shrink-0'} />
-        <span className={iconOnlyOnMobile ? 'sr-only' : ''}>举报</span>
+        <Flag className={compact || pill ? 'h-3.5 w-3.5' : 'h-4 w-4 shrink-0'} />
+        <span className={iconOnlyOnMobile || pill ? 'sr-only' : ''}>举报</span>
       </button>
 
       {open && (

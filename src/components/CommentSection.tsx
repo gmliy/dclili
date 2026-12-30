@@ -43,6 +43,7 @@ type CommentSectionProps = {
   isLoggedIn: boolean
   currentUserId?: number | null
   isAdmin?: boolean
+  compact?: boolean
 }
 
 const COMMENT_TIME_FORMATTER_ZH = new Intl.DateTimeFormat('zh-CN', {
@@ -67,6 +68,7 @@ export function CommentSection({
   isLoggedIn,
   currentUserId = null,
   isAdmin = false,
+  compact = false,
 }: CommentSectionProps) {
   const [comments, setComments] = useState<CommentItem[]>(initialComments)
   const [page, setPage] = useState(1)
@@ -84,6 +86,7 @@ export function CommentSection({
   const [notice, setNotice] = useState<string | null>(null)
   const [mountTurnstile, setMountTurnstile] = useState(false)
   const [authModalOpen, setAuthModalOpen] = useState(false)
+  const [inputFocused, setInputFocused] = useState(false)
   const sectionRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
@@ -402,21 +405,25 @@ export function CommentSection({
   return (
     <section
       ref={sectionRef}
-      className="border-t pt-7"
+      className={compact ? 'border-t pt-5' : 'border-t pt-7'}
       style={{ borderColor: 'var(--border)' }}
     >
-      <div className="flex items-center gap-2.5">
-        <h2 className="section-title">评论</h2>
-        <span
-          className="tabular-nums inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium"
-          style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
-        >
-          {displayCount}
-        </span>
+      <div className="flex items-center gap-2">
+        <h2 className={compact ? 'text-[15px] font-semibold' : 'section-title'} style={{ color: 'var(--text)' }}>
+          评论
+        </h2>
+        {displayCount > 0 && (
+          <span
+            className="tabular-nums text-[12px] font-medium"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {displayCount}
+          </span>
+        )}
       </div>
 
       {isLoggedIn ? (
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <form onSubmit={handleSubmit} className={compact ? 'mt-3 space-y-2.5' : 'mt-4 space-y-3'}>
           {replyTarget && (
             <div
               className="flex items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2 text-xs font-medium"
@@ -442,28 +449,54 @@ export function CommentSection({
 
           <Textarea
             value={content}
-            onFocus={() => setMountTurnstile(true)}
+            onFocus={() => {
+              setMountTurnstile(true)
+              setInputFocused(true)
+            }}
             onChange={(e) => setContent(e.target.value)}
-            rows={3}
+            rows={compact ? (inputFocused || content.length > 0 ? 3 : 2) : 3}
             maxLength={1000}
-            className="rounded-[12px]"
+            className={compact ? 'min-h-[64px] rounded-[10px]' : 'rounded-[12px]'}
             placeholder={
-              replyTarget ? `回复 @${replyTarget.authorName}...` : '写下你的想法，友善交流...'
+              replyTarget
+                ? `回复 @${replyTarget.authorName}...`
+                : compact
+                  ? '发表评论...'
+                  : '写下你的想法，友善交流...'
             }
           />
-          {mountTurnstile && <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />}
+          {mountTurnstile && (!compact || inputFocused || content.length > 0) && (
+            <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
+          )}
           {error && <FormAlert tone="error">{error}</FormAlert>}
           {notice && <FormAlert tone="success">{notice}</FormAlert>}
-          <div className="flex items-center justify-between gap-2">
-            <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              {content.length} / 1000
-            </span>
-            <Button type="submit" variant="primary" size="md" loading={submitting} className="rounded-full px-4">
-              {!submitting && <Send className="h-3.5 w-3.5" />}
-              <span>{submitting ? '发送中...' : replyTarget ? '发送回复' : '发表评论'}</span>
-            </Button>
-          </div>
+          {(!compact || inputFocused || content.length > 0 || submitting) && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                {!compact || content.length > 0 ? `${content.length} / 1000` : ''}
+              </span>
+              <Button type="submit" variant="primary" size={compact ? 'sm' : 'md'} loading={submitting} className="rounded-full px-4">
+                {!submitting && <Send className="h-3.5 w-3.5" />}
+                <span>{submitting ? '发送中...' : replyTarget ? '发送回复' : '发布'}</span>
+              </Button>
+            </div>
+          )}
         </form>
+      ) : compact ? (
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="mt-3 flex h-10 w-full items-center justify-between rounded-[10px] px-3.5 text-[13px] transition-colors hover:bg-[var(--surface-hover)]"
+          style={{
+            backgroundColor: 'var(--surface-subtle)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          <span>登录后发表评论</span>
+          <span className="text-[12px] font-medium" style={{ color: 'var(--text)' }}>
+            登录
+          </span>
+        </button>
       ) : (
         <div
           className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3.5"
@@ -494,18 +527,9 @@ export function CommentSection({
         />
       )}
 
-      <div className="mt-5 space-y-4">
-        {topLevel.length === 0 ? (
-          <div
-            className="flex flex-col items-center justify-center rounded-[14px] border border-dashed px-4 py-7 text-center"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-              暂无评论，来写下第一条观感吧
-            </p>
-          </div>
-        ) : (
-          topLevel.map((item) => {
+      {topLevel.length > 0 ? (
+        <div className="mt-5 space-y-4">
+          {topLevel.map((item) => {
             const replies = repliesByParent.get(item.id) || []
             return (
               <div
@@ -527,23 +551,34 @@ export function CommentSection({
                 )}
               </div>
             )
-          })
-        )}
+          })}
 
-        {hasMore && (
-          <div className="pt-2 text-center">
-            <button
-              type="button"
-              onClick={handleLoadMore}
-              disabled={loadingMore}
-              className="btn-outline h-9 rounded-full px-5 text-xs font-medium disabled:opacity-60"
-            >
-              {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>{loadingMore ? '加载中...' : '加载更多评论'}</span>
-            </button>
+          {hasMore && (
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="btn-outline h-9 rounded-full px-5 text-xs font-medium disabled:opacity-60"
+              >
+                {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{loadingMore ? '加载中...' : '加载更多评论'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : !compact ? (
+        <div className="mt-5">
+          <div
+            className="flex flex-col items-center justify-center rounded-[14px] border border-dashed px-4 py-7 text-center"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+              暂无评论，来写下第一条观感吧
+            </p>
           </div>
-        )}
-      </div>
+        </div>
+      ) : null}
     </section>
   )
 }

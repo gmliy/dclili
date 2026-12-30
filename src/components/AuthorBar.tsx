@@ -20,6 +20,7 @@ type AuthorBarProps = {
   isSelf: boolean
   isLoggedIn: boolean
   actionOnly?: boolean
+  variant?: 'card' | 'minimal'
 }
 
 export function AuthorBar({
@@ -32,6 +33,7 @@ export function AuthorBar({
   isSelf,
   isLoggedIn,
   actionOnly = false,
+  variant = 'card',
 }: AuthorBarProps) {
   const [loggedIn, setLoggedIn] = useState(isLoggedIn)
   const [following, setFollowing] = useState(initialFollowing)
@@ -122,29 +124,39 @@ export function AuthorBar({
     )
   }
 
+  const isMinimal = variant === 'minimal'
+
   return (
     <div
-      className="flex items-center justify-between gap-3 rounded-[14px] border px-3.5 py-3 transition-colors"
-      style={{
-        backgroundColor: 'var(--surface)',
-        borderColor: 'var(--border)',
-      }}
+      className={
+        isMinimal
+          ? 'flex items-center justify-between gap-3 sm:justify-start sm:gap-4'
+          : 'flex items-center justify-between gap-3 rounded-[14px] border px-3.5 py-3 transition-colors'
+      }
+      style={
+        isMinimal
+          ? undefined
+          : {
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }
+      }
     >
-      <Link prefetch={false} href={`/r/${authorId}`} className="group flex min-w-0 items-center gap-3">
+      <Link prefetch={false} href={`/r/${authorId}`} className="group flex min-w-0 items-center gap-2.5">
         {avatarUrl ? (
           <img
             src={avatarUrl}
             alt={authorName}
-            width={40}
-            height={40}
+            width={isMinimal ? 36 : 40}
+            height={isMinimal ? 36 : 40}
             loading="lazy"
             decoding="async"
-            className="h-10 w-10 shrink-0 rounded-full border object-cover transition-opacity group-hover:opacity-85"
+            className={`${isMinimal ? 'h-9 w-9' : 'h-10 w-10'} shrink-0 rounded-full border object-cover transition-opacity group-hover:opacity-85`}
             style={{ borderColor: 'var(--border)' }}
           />
         ) : (
           <span
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold"
+            className={`flex ${isMinimal ? 'h-9 w-9 text-[12px]' : 'h-10 w-10 text-[13px]'} shrink-0 items-center justify-center rounded-full font-semibold`}
             style={{ backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }}
           >
             {authorName.slice(0, 1).toUpperCase()}
@@ -152,13 +164,13 @@ export function AuthorBar({
         )}
         <div className="min-w-0">
           <p
-            className="truncate text-[14px] font-semibold leading-tight transition-opacity group-hover:opacity-75"
+            className="truncate text-[13.5px] font-semibold leading-tight transition-opacity group-hover:opacity-75"
             style={{ color: 'var(--text)' }}
           >
             {authorName}
           </p>
-          <p className="tabular-nums mt-0.5 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            {followersCount} 粉丝{authorBio ? ` · ${authorBio}` : ''}
+          <p className="tabular-nums mt-0.5 truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            {followersCount} 粉丝{!isMinimal && authorBio ? ` · ${authorBio}` : ''}
           </p>
         </div>
       </Link>
@@ -171,7 +183,9 @@ export function AuthorBar({
           className={
             following
               ? 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3.5 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] disabled:opacity-55'
-              : 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)] disabled:opacity-55'
+              : isMinimal
+                ? 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-ink)] transition-opacity hover:opacity-88 disabled:opacity-55'
+                : 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)] disabled:opacity-55'
           }
         >
           {following ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}

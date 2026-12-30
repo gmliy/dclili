@@ -14,10 +14,12 @@ export function PrevNextNav({
   collection,
   data,
   galleryType,
+  compact = false,
 }: {
   collection: TargetCollection
   data: PrevNextResult
   galleryType?: 'photo' | 'portrait'
+  compact?: boolean
 }) {
   if (!data.prev && !data.next) return null
   const label =
@@ -26,6 +28,49 @@ export function PrevNextNav({
       : LABELS[collection]
 
   const hasBoth = Boolean(data.prev && data.next)
+
+  if (compact) {
+    return (
+      <nav
+        aria-label="上下部切换"
+        className={hasBoth ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1'}
+      >
+        {data.prev && (
+          <Link
+            prefetch={false}
+            href={data.prev.href}
+            className="group flex min-w-0 items-center gap-2 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ backgroundColor: 'var(--surface-subtle)' }}
+          >
+            <ChevronLeft
+              className="h-4 w-4 shrink-0 transition-transform group-hover:-translate-x-0.5"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium" style={{ color: 'var(--text)' }}>
+              {data.prev.title}
+            </span>
+          </Link>
+        )}
+
+        {data.next && (
+          <Link
+            prefetch={false}
+            href={data.next.href}
+            className="group flex min-w-0 items-center justify-between gap-2 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ backgroundColor: 'var(--surface-subtle)' }}
+          >
+            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium" style={{ color: 'var(--text)' }}>
+              {data.next.title}
+            </span>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+              style={{ color: 'var(--text-muted)' }}
+            />
+          </Link>
+        )}
+      </nav>
+    )
+  }
 
   return (
     <nav

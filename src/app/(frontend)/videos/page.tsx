@@ -1,3 +1,4 @@
+import { Hash, Users } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { Where } from 'payload'
@@ -5,7 +6,6 @@ import { VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { FilterBar, resolveAccessFilter as resolveAccess, resolveSort } from '@/components/FilterBar'
 import { Pagination } from '@/components/Pagination'
-import { PageHeader } from '@/components/ui/PageHeader'
 import { buildAccessFilterWhere, fetchVideosForList, getCachedCategories, getCachedTags, getPublishedWhere, getServerUrl, getSiteSettings } from '@/lib/payload'
 import { preloadVideoCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
@@ -115,12 +115,8 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
 
   const videos = videosRes.docs as Video[]
   const hasFilter = Boolean(matchedCategory || matchedTag || activeAccess !== 'all')
-  const showSpotlight = !hasFilter && currentPage === 1 && videos.length >= 6
-  const spotlightVideos = showSpotlight ? videos.slice(0, 2) : []
-  const gridVideos = showSpotlight ? videos.slice(2) : videos
 
-  const lcpVideo = showSpotlight ? spotlightVideos[0] : gridVideos[0]
-  preloadVideoCardLcp(lcpVideo?.coverImage, showSpotlight ? 'spotlight' : 'grid')
+  preloadVideoCardLcp(videos[0]?.coverImage, 'grid')
 
   const baseUrl = getServerUrl()
   const breadcrumbJsonLd = buildBreadcrumbJsonLd(
@@ -132,7 +128,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
   )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: currentPage > 1 ? `视频频道 - 第 ${currentPage} 页` : '视频频道',
-    description: '高清 HLS 流媒体影像，支持多清晰度与画质切换',
+    description: '视频频道',
     path: currentPage > 1 ? `/videos?page=${currentPage}` : '/videos',
     items: videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
     baseUrl,
@@ -144,27 +140,41 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
       />
-      <PageHeader
-        title="视频"
-        description="高清 HLS 流媒体影像，支持多清晰度与画质切换"
-        border={false}
-        className="mb-5"
-        meta={
-          <div className="flex flex-wrap items-center gap-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-            <Link prefetch={false} href="/videos/models" className="transition-colors hover:text-[var(--text)] hover:underline">
-              视频模特
-            </Link>
-            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
-            <Link prefetch={false} href="/tags?channel=videos" className="transition-colors hover:text-[var(--text)] hover:underline">
-              标签统计
-            </Link>
-            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
-            <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              共 {videosRes.totalDocs} 部
-            </span>
-          </div>
-        }
-      />
+
+      {/* 极简频道顶栏：标题 + 数量 + 轻导航，无多余描述文字 */}
+      <header
+        className="mb-4 flex items-center justify-between gap-3 border-b pb-3.5"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="page-title">视频</h1>
+          <span
+            className="tabular-nums text-[12.5px] font-medium"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {videosRes.totalDocs}
+          </span>
+        </div>
+
+        <nav className="flex items-center gap-1.5" aria-label="视频频道快捷入口">
+          <Link
+            prefetch={false}
+            href="/videos/models"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>模特</span>
+          </Link>
+          <Link
+            prefetch={false}
+            href="/tags?channel=videos"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+          >
+            <Hash className="h-3.5 w-3.5" />
+            <span>标签</span>
+          </Link>
+        </nav>
+      </header>
 
       <FilterBar
         basePath="/videos"
@@ -176,41 +186,22 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         activeSort={activeSort}
         showAccessFilter
         activeAccess={activeAccess}
+        compact
       />
 
       {videos.length > 0 ? (
-        <div className="space-y-10">
-          {/* 双列大画幅流媒体精选位（首页第一页无筛选时呈现） */}
-          {spotlightVideos.length > 0 && (
-            <section
-              aria-label="精选视频"
-              className="grid grid-cols-1 gap-6 border-b pb-10 md:grid-cols-2"
-              style={{ borderColor: 'var(--border)' }}
-            >
-              {spotlightVideos.map((video, idx) => (
-                <VideoCard key={video.id} video={video} variant="featured" priority={idx === 0} eager={idx === 1} />
-              ))}
-            </section>
-          )}
-
-          {/* 4列自适应 16:9 视频流 */}
-          <section className={showSpotlight ? 'cv-auto space-y-5' : 'space-y-5'}>
-            {showSpotlight && (
-              <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                全部视频
-              </h2>
-            )}
-            <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-              {gridVideos.map((video, idx) => (
-                <VideoCard
-                  key={video.id}
-                  video={video}
-                  priority={!showSpotlight && idx === 0}
-                  eager={!showSpotlight && idx > 0 && idx < 4}
-                />
-              ))}
-            </div>
-          </section>
+        <div>
+          {/* 统一规整的响应式 16:9 视频网格：移动端双列高密度浏览，桌面端 4 列 */}
+          <div className="grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3 lg:grid-cols-4 sm:gap-x-5 sm:gap-y-7">
+            {videos.map((video, idx) => (
+              <VideoCard
+                key={video.id}
+                video={video}
+                priority={idx === 0}
+                eager={idx > 0 && idx < 4}
+              />
+            ))}
+          </div>
 
           <Pagination
             basePath="/videos"
@@ -226,13 +217,8 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         </div>
       ) : (
         <EmptyState
-          title="暂无符合条件的视频"
-          description={
-            hasFilter
-              ? '当前筛选条件下没有匹配视频，可以清除筛选查看全部内容。'
-              : '暂未发布视频内容，请稍后再来查看。'
-          }
-          actionLabel={hasFilter ? '清除筛选条件' : '返回首页'}
+          title="暂无视频"
+          actionLabel={hasFilter ? '清除筛选' : '返回首页'}
           actionHref={hasFilter ? '/videos' : '/'}
         />
       )}

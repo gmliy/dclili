@@ -30,6 +30,7 @@ type EngagementBarProps = {
   shareAuthorName?: string | null
   shareSiteName?: string | null
   shareTwitterHandle?: string | null
+  variant?: 'card' | 'minimal'
 }
 
 export function EngagementBar({
@@ -45,6 +46,7 @@ export function EngagementBar({
   shareAuthorName,
   shareSiteName,
   shareTwitterHandle,
+  variant = 'card',
 }: EngagementBarProps) {
   const [loggedIn, setLoggedIn] = useState(isLoggedIn)
   const [liked, setLiked] = useState(initialLiked)
@@ -185,66 +187,96 @@ export function EngagementBar({
     void performToggleBookmark()
   }
 
+  const isMinimal = variant === 'minimal'
+
   return (
     <div
-      className="relative flex items-center gap-0.5 rounded-[14px] border p-1"
-      style={{
-        backgroundColor: 'var(--surface)',
-        borderColor: 'var(--border)',
-      }}
+      className={
+        isMinimal
+          ? 'relative flex w-full items-center gap-1.5 sm:w-auto'
+          : 'relative flex items-center gap-0.5 rounded-[14px] border p-1'
+      }
+      style={
+        isMinimal
+          ? undefined
+          : {
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }
+      }
     >
       <button
         type="button"
         onClick={toggleLike}
         disabled={busy === 'like'}
         aria-pressed={liked}
-        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
-          liked
-            ? 'bg-[var(--surface-subtle)] text-[var(--text)]'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-        }`}
+        className={
+          isMinimal
+            ? `inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors disabled:opacity-60 sm:flex-initial ${
+                liked
+                  ? 'bg-[var(--surface-hover)] text-[var(--text)]'
+                  : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+              }`
+            : `inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
+                liked
+                  ? 'bg-[var(--surface-subtle)] text-[var(--text)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+              }`
+        }
       >
         <Heart
-          className={`h-4 w-4 shrink-0 transition-colors ${liked ? 'fill-current text-[var(--danger)]' : ''} ${popTarget === 'like' ? 'animate-pop' : ''}`}
+          className={`h-3.5 w-3.5 shrink-0 transition-colors ${liked ? 'fill-current text-[var(--danger)]' : ''} ${popTarget === 'like' ? 'animate-pop' : ''}`}
         />
         <span>{liked ? '已赞' : '点赞'}</span>
-        {likeCount > 0 && <span className="tabular-nums text-[12px] opacity-70">{likeCount}</span>}
+        {likeCount > 0 && <span className="tabular-nums text-[12px] opacity-75">{likeCount}</span>}
       </button>
 
-      <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />
+      {!isMinimal && <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />}
 
       <button
         type="button"
         onClick={toggleBookmark}
         disabled={busy === 'bookmark'}
         aria-pressed={bookmarked}
-        className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
-          bookmarked
-            ? 'bg-[var(--surface-subtle)] text-[var(--text)]'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-        }`}
+        className={
+          isMinimal
+            ? `inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors disabled:opacity-60 sm:flex-initial ${
+                bookmarked
+                  ? 'bg-[var(--surface-hover)] text-[var(--text)]'
+                  : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+              }`
+            : `inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
+                bookmarked
+                  ? 'bg-[var(--surface-subtle)] text-[var(--text)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+              }`
+        }
       >
         <Bookmark
-          className={`h-4 w-4 shrink-0 transition-colors ${bookmarked ? 'fill-current text-[var(--text)]' : ''} ${popTarget === 'bookmark' ? 'animate-pop' : ''}`}
+          className={`h-3.5 w-3.5 shrink-0 transition-colors ${bookmarked ? 'fill-current text-[var(--text)]' : ''} ${popTarget === 'bookmark' ? 'animate-pop' : ''}`}
         />
         <span>{bookmarked ? '已藏' : '收藏'}</span>
-        {bookmarkCount > 0 && <span className="tabular-nums text-[12px] opacity-70">{bookmarkCount}</span>}
+        {bookmarkCount > 0 && <span className="tabular-nums text-[12px] opacity-75">{bookmarkCount}</span>}
       </button>
 
-      <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />
+      {!isMinimal && <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />}
 
       <button
         type="button"
         onClick={() => setShareOpen(true)}
-        className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+        className={
+          isMinimal
+            ? 'inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:flex-initial'
+            : 'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+        }
       >
-        <Share2 className="h-4 w-4 shrink-0" />
+        <Share2 className="h-3.5 w-3.5 shrink-0" />
         <span>分享</span>
       </button>
 
-      <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />
+      {!isMinimal && <span className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border)' }} aria-hidden="true" />}
 
-      <ReportButton targetType={targetType} targetId={targetId} iconOnlyOnMobile />
+      <ReportButton targetType={targetType} targetId={targetId} iconOnlyOnMobile pill={isMinimal} />
 
       {shareOpen && (
         <ShareModal

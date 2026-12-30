@@ -1,7 +1,7 @@
 'use client'
 
 import type HlsType from 'hls.js'
-import { AlertCircle, Crown, Gauge, Lock, Play, Radio, RefreshCw, RotateCcw, SlidersHorizontal, SkipForward, X } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Crown, Gauge, Lock, Play, Radio, RefreshCw, RotateCcw, SlidersHorizontal, SkipForward, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -83,6 +83,8 @@ export function VideoPlayer({
   const [upNextCountdown, setUpNextCountdown] = useState<number | null>(null)
   const [hlsLevels, setHlsLevels] = useState<Array<{ index: number; label: string }>>([])
   const [activeHlsLevel, setActiveHlsLevel] = useState<number>(-1)
+  const [openMenu, setOpenMenu] = useState<'rate' | 'quality' | 'source' | null>(null)
+  const controlsRef = useRef<HTMLDivElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const hlsRef = useRef<HlsType | null>(null)
   const resumeTimeRef = useRef<number | null>(null)
@@ -230,6 +232,24 @@ export function VideoPlayer({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  useEffect(() => {
+    if (!openMenu) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (controlsRef.current && !controlsRef.current.contains(e.target as Node)) {
+        setOpenMenu(null)
+      }
+    }
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onEscape)
+    }
+  }, [openMenu])
 
   useEffect(() => {
     const video = videoRef.current
@@ -516,11 +536,16 @@ export function VideoPlayer({
     }
   }, [currentSrc, videoId, reloadKey])
 
+  const activeSourceLabel = allSources[activeIndex]?.label || '默认线路'
+  const activeQualityLabel =
+    activeHlsLevel === -1
+      ? '自动'
+      : hlsLevels.find((l) => l.index === activeHlsLevel)?.label || '自动'
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div
-        className="relative -mx-2.5 aspect-video w-[calc(100%+1.25rem)] overflow-hidden bg-black sm:mx-0 sm:w-full sm:rounded-[14px] sm:border"
-        style={{ borderColor: 'var(--border)' }}
+        className="relative -mx-2.5 aspect-video w-[calc(100%+1.25rem)] overflow-hidden bg-black sm:mx-0 sm:w-full sm:rounded-[12px]"
       >
         <video
           ref={videoRef}
@@ -672,178 +697,192 @@ export function VideoPlayer({
         )}
       </div>
 
+      {/* 极简单行播放辅助栏：收拢倍速/清晰度/线路至轻浮层，拒绝大灰框堆叠 */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-3.5 py-2.5"
-        style={{
-          backgroundColor: 'var(--surface-subtle)',
-          borderColor: 'var(--border)',
-        }}
+        ref={controlsRef}
+        className="flex items-center justify-between gap-2 pt-0.5"
       >
-        {allSources.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className="inline-flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <Radio className="h-3.5 w-3.5" />
-              线路
-            </span>
-            {allSources.map((source, idx) => {
-              const active = idx === activeIndex
-              return (
-                <button
-                  key={`${source.label}-${idx}`}
-                  type="button"
-                  onClick={() => handleSwitchSource(idx)}
-                  className="h-8 rounded-full border px-3 text-xs font-medium transition-colors"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--surface)',
-                          borderColor: 'var(--text)',
-                          color: 'var(--text)',
-                        }
-                      : {
-                          backgroundColor: 'transparent',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-secondary)',
-                        }
-                  }
-                >
-                  {source.label}
-                </button>
-              )
-            })}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          {hlsLevels.length >= 2 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className="inline-flex items-center gap-1 text-xs font-medium"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                清晰度
-              </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {allSources.length > 1 && (
+            <div className="relative">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveHlsLevel(-1)
-                  if (hlsRef.current) hlsRef.current.currentLevel = -1
-                }}
-                className="h-7 rounded-full border px-2.5 text-xs font-medium transition-colors"
-                style={
-                  activeHlsLevel === -1
-                    ? {
-                        backgroundColor: 'var(--surface)',
-                        borderColor: 'var(--text)',
-                        color: 'var(--text)',
-                      }
-                    : {
-                        backgroundColor: 'transparent',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-secondary)',
-                      }
-                }
+                aria-haspopup="menu"
+                aria-expanded={openMenu === 'source'}
+                onClick={() => setOpenMenu((prev) => (prev === 'source' ? null : 'source'))}
+                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
               >
-                自动
+                <Radio className="h-3 w-3 shrink-0" />
+                <span>{activeSourceLabel}</span>
+                <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
-              {hlsLevels.map((lvl) => {
-                const active = activeHlsLevel === lvl.index
-                return (
-                  <button
-                    key={lvl.index}
-                    type="button"
-                    onClick={() => {
-                      setActiveHlsLevel(lvl.index)
-                      if (hlsRef.current) hlsRef.current.currentLevel = lvl.index
-                    }}
-                    className="tabular-nums h-7 rounded-full border px-2.5 text-xs font-medium transition-colors"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--surface)',
-                            borderColor: 'var(--text)',
-                            color: 'var(--text)',
-                          }
-                        : {
-                            backgroundColor: 'transparent',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text-secondary)',
-                          }
-                    }
-                  >
-                    {lvl.label}
-                  </button>
-                )
-              })}
+              {openMenu === 'source' && (
+                <div
+                  role="menu"
+                  className="glass-panel animate-dropdown-in absolute left-0 top-full z-30 mt-1.5 min-w-[112px] rounded-[10px] p-1"
+                >
+                  {allSources.map((source, idx) => {
+                    const active = idx === activeIndex
+                    return (
+                      <button
+                        key={`${source.label}-${idx}`}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        onClick={() => {
+                          handleSwitchSource(idx)
+                          setOpenMenu(null)
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-[12px] transition-colors hover:bg-[var(--surface-subtle)]"
+                        style={{ color: active ? 'var(--text)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}
+                      >
+                        <span>{source.label}</span>
+                        {active && <Check className="h-3 w-3 shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className="inline-flex items-center gap-1 text-xs font-medium"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <Gauge className="h-3.5 w-3.5" />
-              倍速
-            </span>
-          {PLAYBACK_RATES.map((rate) => {
-            const active = playbackRate === rate
-            return (
+          {hlsLevels.length >= 2 && (
+            <div className="relative">
               <button
-                key={rate}
                 type="button"
-                onClick={() => handleChangeRate(rate)}
-                className="tabular-nums h-7 rounded-full border px-2.5 text-xs font-medium transition-colors"
-                style={
-                  active
-                    ? {
-                        backgroundColor: 'var(--surface)',
-                        borderColor: 'var(--text)',
-                        color: 'var(--text)',
-                      }
-                    : {
-                        backgroundColor: 'transparent',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-secondary)',
-                      }
-                }
+                aria-haspopup="menu"
+                aria-expanded={openMenu === 'quality'}
+                onClick={() => setOpenMenu((prev) => (prev === 'quality' ? null : 'quality'))}
+                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
               >
-                {rate}x
+                <SlidersHorizontal className="h-3 w-3 shrink-0" />
+                <span className="tabular-nums">{activeQualityLabel}</span>
+                <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
-            )
-          })}
-          </div>
+              {openMenu === 'quality' && (
+                <div
+                  role="menu"
+                  className="glass-panel animate-dropdown-in absolute left-0 top-full z-30 mt-1.5 min-w-[96px] rounded-[10px] p-1"
+                >
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeHlsLevel === -1}
+                    onClick={() => {
+                      setActiveHlsLevel(-1)
+                      if (hlsRef.current) hlsRef.current.currentLevel = -1
+                      setOpenMenu(null)
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-[12px] transition-colors hover:bg-[var(--surface-subtle)]"
+                    style={{
+                      color: activeHlsLevel === -1 ? 'var(--text)' : 'var(--text-secondary)',
+                      fontWeight: activeHlsLevel === -1 ? 600 : 400,
+                    }}
+                  >
+                    <span>自动</span>
+                    {activeHlsLevel === -1 && <Check className="h-3 w-3 shrink-0" />}
+                  </button>
+                  {hlsLevels.map((lvl) => {
+                    const active = activeHlsLevel === lvl.index
+                    return (
+                      <button
+                        key={lvl.index}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setActiveHlsLevel(lvl.index)
+                          if (hlsRef.current) hlsRef.current.currentLevel = lvl.index
+                          setOpenMenu(null)
+                        }}
+                        className="tabular-nums flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-[12px] transition-colors hover:bg-[var(--surface-subtle)]"
+                        style={{ color: active ? 'var(--text)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}
+                      >
+                        <span>{lvl.label}</span>
+                        {active && <Check className="h-3 w-3 shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
-          {nextVideo && !previewPrompt && (
+          <div className="relative">
             <button
               type="button"
-              aria-pressed={autoplayNext}
-              onClick={handleToggleAutoplayNext}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors"
-              style={
-                autoplayNext
-                  ? {
-                      backgroundColor: 'var(--surface)',
-                      borderColor: 'var(--text)',
-                      color: 'var(--text)',
-                    }
-                  : {
-                      backgroundColor: 'transparent',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-secondary)',
-                    }
-              }
-              title={autoplayNext ? '已开启播完自动连播下一部' : '已关闭播完自动连播'}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'rate'}
+              onClick={() => setOpenMenu((prev) => (prev === 'rate' ? null : 'rate'))}
+              className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              style={{
+                backgroundColor: playbackRate !== 1 ? 'var(--accent)' : 'var(--surface-subtle)',
+                color: playbackRate !== 1 ? 'var(--accent-ink)' : 'var(--text-secondary)',
+              }}
             >
-              <SkipForward className="h-3.5 w-3.5" />
-              <span>连播：{autoplayNext ? '开' : '关'}</span>
+              <Gauge className="h-3 w-3 shrink-0" />
+              <span className="tabular-nums">{playbackRate}x</span>
+              <ChevronDown className="h-3 w-3 opacity-60" />
             </button>
-          )}
+            {openMenu === 'rate' && (
+              <div
+                role="menu"
+                className="glass-panel animate-dropdown-in absolute left-0 top-full z-30 mt-1.5 min-w-[92px] rounded-[10px] p-1"
+              >
+                {PLAYBACK_RATES.map((rate) => {
+                  const active = playbackRate === rate
+                  return (
+                    <button
+                      key={rate}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => {
+                        handleChangeRate(rate)
+                        setOpenMenu(null)
+                      }}
+                      className="tabular-nums flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-[12px] transition-colors hover:bg-[var(--surface-subtle)]"
+                      style={{ color: active ? 'var(--text)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}
+                    >
+                      <span>{rate}x</span>
+                      {active && <Check className="h-3 w-3 shrink-0" />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
+
+        {nextVideo && !previewPrompt && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoplayNext}
+            onClick={handleToggleAutoplayNext}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium transition-colors hover:text-[var(--text)]"
+            style={{ color: autoplayNext ? 'var(--text)' : 'var(--text-muted)' }}
+          >
+            <span>连播</span>
+            <span
+              className="relative inline-flex h-4 w-7 items-center rounded-full transition-colors"
+              style={{
+                backgroundColor: autoplayNext ? 'var(--accent)' : 'var(--border-strong)',
+              }}
+            >
+              <span
+                className={`inline-block h-3 w-3 rounded-full transition-transform ${
+                  autoplayNext ? 'translate-x-3.5' : 'translate-x-0.5'
+                }`}
+                style={{
+                  backgroundColor: autoplayNext ? 'var(--accent-ink)' : 'var(--surface)',
+                }}
+              />
+            </span>
+          </button>
+        )}
       </div>
     </div>
   )

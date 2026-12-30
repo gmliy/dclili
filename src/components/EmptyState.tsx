@@ -3,7 +3,7 @@ import Link from 'next/link'
 
 type EmptyStateProps = {
   title: string
-  description: string
+  description?: string
   actionLabel?: string
   actionHref?: string
 }
@@ -28,9 +28,11 @@ export function EmptyState({
       <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
         {title}
       </h3>
-      <p className="mt-1.5 max-w-md text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-        {description}
-      </p>
+      {description && (
+        <p className="mt-1.5 max-w-md text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          {description}
+        </p>
+      )}
       <Link
         prefetch={false}
         href={actionHref}

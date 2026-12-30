@@ -44,6 +44,7 @@ type FilterBarProps = {
   showAccessFilter?: boolean
   activeAccess?: AccessFilterMode
   rightSlot?: ReactNode
+  compact?: boolean
 }
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [
@@ -69,6 +70,7 @@ export function FilterBar({
   showAccessFilter = false,
   activeAccess = 'all',
   rightSlot,
+  compact = false,
 }: FilterBarProps) {
   const buildHref = (
     cat?: string,
@@ -89,14 +91,14 @@ export function FilterBar({
   if (categories.length === 0 && tags.length === 0 && !showSort && !showAccessFilter && !rightSlot) return null
 
   return (
-    <div className="mb-6 space-y-3">
+    <div className={compact ? 'mb-5 space-y-2.5' : 'mb-6 space-y-3'}>
       {showSort && (
         <Suspense fallback={null}>
           <SortPreferenceSync channelKey={basePath} activeSort={activeSort} />
         </Suspense>
       )}
 
-      {/* 精致分段筛选栏：分类胶囊 + 柔和白底浮起分段切换器 */}
+      {/* 精致分段筛选栏：分类胶囊 + 柔和浮起分段切换器 */}
       <div className="flex flex-col justify-between gap-2.5 md:flex-row md:items-center">
         {categories.length > 0 ? (
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5" aria-label="分类筛选">
@@ -137,8 +139,11 @@ export function FilterBar({
           <div className="no-scrollbar flex items-center justify-between gap-2 overflow-x-auto sm:justify-start md:justify-end">
             {showSort && (
               <div
-                className="inline-flex shrink-0 items-center rounded-full border p-[2px]"
-                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+                className={`inline-flex shrink-0 items-center rounded-full p-[2px] ${compact ? '' : 'border'}`}
+                style={{
+                  backgroundColor: 'var(--surface-subtle)',
+                  borderColor: compact ? undefined : 'var(--border)',
+                }}
                 aria-label="排序方式"
               >
                 {SORT_OPTIONS.map((opt) => {
@@ -173,8 +178,11 @@ export function FilterBar({
 
             {showAccessFilter && (
               <div
-                className="inline-flex shrink-0 items-center rounded-full border p-[2px]"
-                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+                className={`inline-flex shrink-0 items-center rounded-full p-[2px] ${compact ? '' : 'border'}`}
+                style={{
+                  backgroundColor: 'var(--surface-subtle)',
+                  borderColor: compact ? undefined : 'var(--border)',
+                }}
                 aria-label="权限筛选"
               >
                 {ACCESS_OPTIONS.map((opt) => {
@@ -208,33 +216,47 @@ export function FilterBar({
 
       {tags.length > 0 && (
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="标签筛选">
-          <Link
-            prefetch={false}
-            href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
-            aria-current={!activeTag ? 'true' : undefined}
-            className={`inline-flex h-7 shrink-0 items-center rounded-full border px-3 text-[12px] transition-colors ${
-              !activeTag
-                ? 'border-[var(--text)] bg-[var(--surface)] font-medium text-[var(--text)]'
-                : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-            }`}
-          >
-            全部标签
-          </Link>
+          {!compact && (
+            <Link
+              prefetch={false}
+              href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
+              aria-current={!activeTag ? 'true' : undefined}
+              className={`inline-flex h-7 shrink-0 items-center rounded-full border px-3 text-[12px] transition-colors ${
+                !activeTag
+                  ? 'border-[var(--text)] bg-[var(--surface)] font-medium text-[var(--text)]'
+                  : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
+              }`}
+            >
+              全部标签
+            </Link>
+          )}
           {tags.map((tag) => {
             const active = activeTag === tag.slug
+            const href =
+              compact && active
+                ? buildHref(activeCategory, undefined, activeSort, activeAccess)
+                : buildHref(activeCategory, tag.slug, activeSort, activeAccess)
             return (
               <Link
                 prefetch={false}
                 key={tag.id}
-                href={buildHref(activeCategory, tag.slug, activeSort, activeAccess)}
+                href={href}
                 aria-current={active ? 'true' : undefined}
-                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-3 text-[12px] transition-colors ${
-                  active
-                    ? 'border-[var(--text)] bg-[var(--surface)] font-medium text-[var(--text)]'
-                    : 'border-transparent bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
-                }`}
+                className={
+                  compact
+                    ? `inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[12px] transition-colors ${
+                        active
+                          ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
+                          : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+                      }`
+                    : `inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-3 text-[12px] transition-colors ${
+                        active
+                          ? 'border-[var(--text)] bg-[var(--surface)] font-medium text-[var(--text)]'
+                          : 'border-transparent bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+                      }`
+                }
               >
-                <Hash className="h-3 w-3 opacity-55" />
+                {!compact && <Hash className="h-3 w-3 opacity-55" />}
                 <span>{tag.name}</span>
               </Link>
             )

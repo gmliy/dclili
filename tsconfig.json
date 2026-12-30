@@ -41,6 +41,9 @@
   ],
   "exclude": [
     "node_modules",
-    "imports"
+    "imports",
+    "media",
+    "pgdata",
+    "public"
   ]
 }
