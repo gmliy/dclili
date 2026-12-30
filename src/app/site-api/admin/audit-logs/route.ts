@@ -31,12 +31,22 @@ export async function GET(request: Request) {
     const url = new URL(request.url)
     const actionFilter = (url.searchParams.get('action') || '').trim().slice(0, 80)
     const keyword = (url.searchParams.get('q') || '').trim().slice(0, 100)
+    const startDate = (url.searchParams.get('startDate') || '').trim()
+    const endDate = (url.searchParams.get('endDate') || '').trim()
     const page = Math.max(1, Number(url.searchParams.get('page') || 1) || 1)
     const limit = Math.min(50, Math.max(10, Number(url.searchParams.get('limit') || 25) || 25))
 
     const conditions: Where[] = []
     if (actionFilter) {
       conditions.push({ action: { equals: actionFilter } })
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      const startIso = new Date(`${startDate}T00:00:00+08:00`).toISOString()
+      conditions.push({ createdAt: { greater_than_equal: startIso } })
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+      const endIso = new Date(`${endDate}T23:59:59.999+08:00`).toISOString()
+      conditions.push({ createdAt: { less_than_equal: endIso } })
     }
     if (keyword) {
       conditions.push({

@@ -551,9 +551,17 @@ export async function GET(request: Request) {
     if (exportType === 'audit_logs') {
       const actionFilter = (searchParams.get('action') || '').trim().slice(0, 80)
       const keyword = (searchParams.get('q') || '').trim().slice(0, 100)
+      const startDate = (searchParams.get('startDate') || '').trim()
+      const endDate = (searchParams.get('endDate') || '').trim()
       const conditions: Where[] = []
       if (actionFilter) {
         conditions.push({ action: { equals: actionFilter } })
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+        conditions.push({ createdAt: { greater_than_equal: new Date(`${startDate}T00:00:00+08:00`).toISOString() } })
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+        conditions.push({ createdAt: { less_than_equal: new Date(`${endDate}T23:59:59.999+08:00`).toISOString() } })
       }
       if (keyword) {
         conditions.push({

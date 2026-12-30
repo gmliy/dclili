@@ -119,6 +119,8 @@ export async function GET(request: Request) {
       draftArticlesRes,
       pendingCommentsRes,
       pendingReportsRes,
+      handledReportsRes,
+      reportAuditRes,
       paidOrderStats,
       categoriesRes,
     ] = await Promise.all([
@@ -246,6 +248,35 @@ export async function GET(request: Request) {
         } as never,
         overrideAccess: true,
       }),
+      payload.find({
+        collection: 'reports',
+        where: { status: { in: ['resolved', 'dismissed'] } },
+        sort: '-updatedAt',
+        limit: 50,
+        depth: 1,
+        select: {
+          targetType: true,
+          targetId: true,
+          reason: true,
+          details: true,
+          status: true,
+          reporter: true,
+          createdAt: true,
+          updatedAt: true,
+        } as never,
+        overrideAccess: true,
+      }),
+      payload
+        .find({
+          collection: 'admin-audit-logs',
+          where: { action: { in: ['moderate_report_resolve', 'moderate_report_dismiss'] } },
+          sort: '-createdAt',
+          limit: 100,
+          pagination: false,
+          depth: 0,
+          overrideAccess: true,
+        })
+        .catch(() => ({ docs: [] })),
       getPaidOrderStats(payload),
       getCachedCategories(),
     ])
@@ -307,6 +338,67 @@ export async function GET(request: Request) {
       targetAdminUrl: `/admin/collections/${r.targetType}/${r.targetId}`,
     }))
 
+    const reportNoteMap = new Map<number, { note: string; operatorEmail: string; handledAt: string }>()
+    for (const log of (reportAuditRes.docs || []) as Array<{
+      summary?: string
+      details?: string | null
+      operatorEmail?: string | null
+      createdAt?: string
+    }>) {
+      let parsedReportId: number | null = null
+      let parsedNote = ''
+      if (log.details) {
+        try {
+          const obj = JSON.parse(log.details) as { reportId?: number; reportIds?: number[]; note?: string }
+          if (typeof obj.note === 'string') parsedNote = obj.note
+          if (typeof obj.reportId === 'number') parsedReportId = obj.reportId
+          if (Array.isArray(obj.reportIds)) {
+            for (const rid of obj.reportIds) {
+              if (!reportNoteMap.has(rid)) {
+                reportNoteMap.set(rid, {
+                  note: parsedNote,
+                  operatorEmail: log.operatorEmail || 'admin',
+                  handledAt: log.createdAt || '',
+                })
+              }
+            }
+          }
+        } catch {
+          // ignore non-json
+        }
+      }
+      if (!parsedReportId && log.summary) {
+        const m = log.summary.match(/#(\d+)/)
+        if (m) parsedReportId = Number(m[1])
+      }
+      if (parsedReportId && !reportNoteMap.has(parsedReportId)) {
+        reportNoteMap.set(parsedReportId, {
+          note: parsedNote,
+          operatorEmail: log.operatorEmail || 'admin',
+          handledAt: log.createdAt || '',
+        })
+      }
+    }
+
+    const handledReports = (handledReportsRes.docs as Report[]).map((r) => {
+      const meta = reportNoteMap.get(r.id)
+      return {
+        id: r.id,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        reason: r.reason,
+        details: r.details || '',
+        status: r.status === 'dismissed' ? ('dismissed' as const) : ('resolved' as const),
+        reporterName: r.reporter ? getDisplayName(r.reporter as User | number | null) : '访客',
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt || r.createdAt,
+        handledNote: meta?.note || '',
+        handledBy: meta?.operatorEmail || '',
+        adminUrl: `/admin/collections/reports/${r.id}`,
+        targetAdminUrl: `/admin/collections/${r.targetType}/${r.targetId}`,
+      }
+    })
+
     const categories = categoriesRes.map((cat) => ({
       id: cat.id,
       name: cat.name || String(cat.id),
@@ -335,6 +427,7 @@ export async function GET(request: Request) {
       drafts,
       pendingComments,
       pendingReports,
+      handledReports,
       categories,
     }
     }

@@ -22,6 +22,7 @@ import {
   Loader2,
   Mail,
   PanelLeft,
+  Receipt,
   RefreshCw,
   Send,
   ListChecks,
@@ -29,6 +30,7 @@ import {
   Ticket,
   Trash2,
   Upload,
+  Users,
   Wrench,
   X,
 } from 'lucide-react'
@@ -120,11 +122,37 @@ const AdminIntegrationsPanel = dynamic(
   },
 )
 
+const AdminUsersPanel = dynamic(
+  () => import('@/components/AdminUsersPanel').then((m) => m.AdminUsersPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-8 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载用户管理面板...
+      </div>
+    ),
+  },
+)
+
+const AdminOrdersPanel = dynamic(
+  () => import('@/components/AdminOrdersPanel').then((m) => m.AdminOrdersPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-[8px] border p-8 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+        正在加载订单对账面板...
+      </div>
+    ),
+  },
+)
+
 type ToolTab =
   | 'review'
   | 'manage'
   | 'analytics'
   | 'bulk'
+  | 'users'
+  | 'orders'
   | 'vip'
   | 'media'
   | 'links'
@@ -175,6 +203,21 @@ type OverviewData = {
     details: string
     reporterName: string
     createdAt: string
+    adminUrl: string
+    targetAdminUrl: string
+  }>
+  handledReports?: Array<{
+    id: number
+    targetType: string
+    targetId: number
+    reason: string
+    details: string
+    status: 'resolved' | 'dismissed'
+    reporterName: string
+    createdAt: string
+    updatedAt: string
+    handledNote: string
+    handledBy: string
     adminUrl: string
     targetAdminUrl: string
   }>
@@ -238,6 +281,19 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
+function formatDateTimeShort(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (!Number.isFinite(d.getTime())) return iso
+  return d.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
 const REPORT_REASON_MAP: Record<string, string> = {
   broken_link: '资源失效/无法播放',
   inappropriate: '违规或不当内容',
@@ -261,12 +317,20 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   const [rejectDraftReason, setRejectDraftReason] = useState('')
   const [confirmDisableBatch, setConfirmDisableBatch] = useState(false)
   const [confirmDeleteOrphans, setConfirmDeleteOrphans] = useState(false)
+  const [confirmMaintenance, setConfirmMaintenance] = useState(false)
+
+  // 待办审核增强状态：举报分栏、备注、批量勾选
+  const [reportViewTab, setReportViewTab] = useState<'pending' | 'resolved' | 'dismissed'>('pending')
+  const [reportNotes, setReportNotes] = useState<Record<number, string>>({})
+  const [selectedCommentIds, setSelectedCommentIds] = useState<number[]>([])
+  const [selectedReportIds, setSelectedReportIds] = useState<number[]>([])
+  const [batchReportNote, setBatchReportNote] = useState('')
 
   useEffect(() => {
     try {
       const sp = new URLSearchParams(window.location.search)
       const tabParam = sp.get('tab') as ToolTab | null
-      const validTabs: ToolTab[] = ['review', 'manage', 'analytics', 'bulk', 'vip', 'media', 'links', 'maintenance', 'notify', 'integrations', 'audit']
+      const validTabs: ToolTab[] = ['review', 'manage', 'analytics', 'bulk', 'users', 'orders', 'vip', 'media', 'links', 'maintenance', 'notify', 'integrations', 'audit']
       if (tabParam && validTabs.includes(tabParam)) {
         setActiveTab(tabParam)
       }
@@ -615,6 +679,37 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       void loadServerFiles('')
     }
   }, [activeTab, gallerySourceMode, loadServerFiles])
+
+  const handleBatchModerate = async (
+    type: 'comments' | 'reports',
+    ids: number[],
+    action: 'approve' | 'delete' | 'resolve' | 'dismiss',
+    customReason?: string,
+  ) => {
+    if (ids.length === 0) return
+    const key = `batch:${type}:${action}`
+    setBusyKey(key)
+    try {
+      const res = await fetch('/site-api/admin/moderate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, ids, action, reason: (customReason || '').trim() }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '批量操作失败')
+      showMsg('ok', data.message || '批量操作成功')
+      if (type === 'comments') setSelectedCommentIds([])
+      if (type === 'reports') {
+        setSelectedReportIds([])
+        setBatchReportNote('')
+      }
+      await loadOverview(true)
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '批量操作失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
 
   const handleModerate = async (
     type: 'videos' | 'galleries' | 'articles' | 'comments' | 'reports',
@@ -1074,25 +1169,37 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     }
   }
 
-  const handleLoadMaintenance = async () => {
+  const handleLoadMaintenance = useCallback(async (silent = false) => {
     setBusyKey('check-maintenance')
+    setConfirmMaintenance(false)
     try {
       const res = await fetch('/site-api/admin/maintenance', { cache: 'no-store' })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || '查询失败')
       setMaintenanceStats(data)
-      showMsg(
-        'ok',
-        `检查完成：超时订单 ${data.stalePendingOrders} 笔，到期 VIP ${data.expiredVipUsers} 位，定时待发布 ${data.scheduledContent?.total ?? 0} 条`,
-      )
+      if (!silent) {
+        showMsg(
+          'ok',
+          `预检完成：超时订单 ${data.stalePendingOrders} 笔，到期 VIP ${data.expiredVipUsers} 位，定时待发布 ${data.scheduledContent?.total ?? 0} 条`,
+        )
+      }
     } catch (err) {
-      showMsg('err', err instanceof Error ? err.message : '维护状态检查失败')
+      if (!silent) {
+        showMsg('err', err instanceof Error ? err.message : '维护状态检查失败')
+      }
     } finally {
       setBusyKey(null)
     }
-  }
+  }, [showMsg])
+
+  useEffect(() => {
+    if (activeTab === 'maintenance' && !maintenanceStats) {
+      void handleLoadMaintenance(true)
+    }
+  }, [activeTab, maintenanceStats, handleLoadMaintenance])
 
   const handleRunMaintenance = async () => {
+    setConfirmMaintenance(false)
     setBusyKey('run-maintenance')
     try {
       const res = await fetch('/site-api/admin/maintenance', {
@@ -1106,7 +1213,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         'ok',
         `清理完成：关闭超时订单 ${data.closedOrders} 笔，回收过期 VIP 角色 ${data.demotedVips} 位`,
       )
-      await handleLoadMaintenance()
+      await handleLoadMaintenance(true)
     } catch (err) {
       showMsg('err', err instanceof Error ? err.message : '维护清理失败')
     } finally {
@@ -1222,6 +1329,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     { key: 'manage', label: '批量管理', desc: '按分类、权限与状态批量筛选和修改内容', group: 'ops', icon: <ListChecks className="h-4 w-4" /> },
     { key: 'bulk', label: '批量发布', desc: '图集整包上传、服务器目录导入与视频批量入库', group: 'ops', icon: <Upload className="h-4 w-4" />, badge: activeJobsCount },
     { key: 'analytics', label: '数据与排期', desc: '站内转化趋势、搜索热词与定时发布排期', group: 'ops', icon: <BarChart3 className="h-4 w-4" /> },
+    { key: 'users', label: '用户管理', desc: '检索用户资料、查看 VIP/订单/评论，支持封禁解封与重置密码', group: 'assets', icon: <Users className="h-4 w-4" /> },
+    { key: 'orders', label: '订单对账', desc: '按渠道、状态与日期筛选订单明细、人工核账与导出 CSV', group: 'assets', icon: <Receipt className="h-4 w-4" /> },
     { key: 'vip', label: '卡密与 VIP', desc: '批量生成 VIP 兑换码、渠道核销报表与手动赠卡', group: 'assets', icon: <Ticket className="h-4 w-4" /> },
     { key: 'links', label: '资源与死链', desc: '全站缺失封面自检与视频播放线路批量测活', group: 'assets', icon: <Link2 className="h-4 w-4" /> },
     { key: 'media', label: '孤儿清理', desc: '清理未被任何作品引用的冗余媒体与历史大图瘦身', group: 'assets', icon: <Trash2 className="h-4 w-4" /> },
@@ -1565,8 +1674,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   {
                     label: '注册用户',
                     value: overview.stats.users,
-                    sub: `有效 VIP ${overview.stats.activeVips}`,
-                    href: '/admin/collections/users',
+                    sub: `有效 VIP ${overview.stats.activeVips} 人`,
+                    tab: 'users' as ToolTab,
                   },
                   {
                     label: '已发视频',
@@ -1592,14 +1701,14 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   {
                     label: '待审待办',
                     value: pendingTotal,
-                    sub: `稿 ${overview.stats.pendingDrafts} · 评 ${overview.stats.pendingComments} · 举 ${overview.stats.pendingReports}`,
+                    sub: `投稿 ${overview.stats.pendingDrafts} · 评论 ${overview.stats.pendingComments} · 举报 ${overview.stats.pendingReports}`,
                     tab: 'review' as ToolTab,
                   },
                   {
                     label: '已付订单',
                     value: overview.stats.paidOrders,
                     sub: `¥${(overview.stats.revenueCnyCents / 100).toFixed(2)}${overview.stats.revenueUsdCents > 0 ? ` / $${(overview.stats.revenueUsdCents / 100).toFixed(2)}` : ''}`,
-                    tab: 'analytics' as ToolTab,
+                    tab: 'orders' as ToolTab,
                   },
                 ] as Array<{ label: string; value: number; sub: string; tab?: ToolTab; collection?: 'videos' | 'galleries' | 'articles'; href?: string }>
               ).map((card) => {
@@ -1611,7 +1720,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                     <p className="mt-1 tabular-nums text-xl font-semibold" style={{ color: 'var(--text)' }}>
                       {card.value}
                     </p>
-                    <p className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    <p className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
                       {card.sub}
                     </p>
                   </>
@@ -1675,8 +1784,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                           {item.title}
                         </span>
                       </div>
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        投稿人：{item.authorName} · {item.meta}
+                      <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                        投稿人：{item.authorName} · {item.meta} · 提交于 {formatDateTimeShort(item.createdAt)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -1759,105 +1868,355 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-              待审核评论 ({overview?.pendingComments.length ?? 0})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                待审核评论 ({overview?.pendingComments.length ?? 0})
+              </h2>
+              {overview && overview.pendingComments.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedCommentIds((prev) =>
+                        prev.length === overview.pendingComments.length
+                          ? []
+                          : overview.pendingComments.map((c) => c.id),
+                      )
+                    }
+                    className="touch-manipulation min-h-8 rounded-[6px] border px-2.5 text-xs"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                  >
+                    {selectedCommentIds.length === overview.pendingComments.length ? '取消全选' : '全选评论'}
+                  </button>
+                  {selectedCommentIds.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleBatchModerate('comments', selectedCommentIds, 'approve')}
+                        className="touch-manipulation min-h-8 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                      >
+                        批量通过 ({selectedCommentIds.length})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void handleBatchModerate('comments', selectedCommentIds, 'delete')}
+                        className="touch-manipulation min-h-8 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                        style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                      >
+                        批量删除 ({selectedCommentIds.length})
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
             {!overview || overview.pendingComments.length === 0 ? (
               <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
                 暂无待审核评论。
               </p>
             ) : (
               <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                {overview.pendingComments.map((c) => (
-                  <div key={c.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-sm" style={{ color: 'var(--text)' }}>{c.content}</p>
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        用户：{c.authorName} · 目标：{TYPE_LABEL_MAP[c.targetType] || c.targetType}#{c.targetId}
-                      </p>
+                {overview.pendingComments.map((c) => {
+                  const checked = selectedCommentIds.includes(c.id)
+                  return (
+                    <div key={c.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`勾选评论 #${c.id}`}
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedCommentIds((prev) =>
+                              prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id],
+                            )
+                          }
+                          className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-sm" style={{ color: 'var(--text)' }}>{c.content}</p>
+                          <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                            用户：{c.authorName} · 目标：{TYPE_LABEL_MAP[c.targetType] || c.targetType}#{c.targetId} · 提交于 {formatDateTimeShort(c.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyKey !== null}
+                          onClick={() => void handleModerate('comments', c.id, 'approve')}
+                          className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                        >
+                          通过
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyKey !== null}
+                          onClick={() => void handleModerate('comments', c.id, 'delete')}
+                          className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                        >
+                          删除
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() => void handleModerate('comments', c.id, 'approve')}
-                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
-                      >
-                        通过
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() => void handleModerate('comments', c.id, 'delete')}
-                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-              待处理举报与反馈 ({overview?.pendingReports.length ?? 0})
-            </h2>
-            {!overview || overview.pendingReports.length === 0 ? (
-              <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                暂无待处理举报。
-              </p>
-            ) : (
-              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                {overview.pendingReports.map((r) => (
-                  <div key={r.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--text)' }}>
-                        <AlertTriangle className="h-4 w-4" style={{ color: 'var(--warning)' }} />
-                        <span>{REPORT_REASON_MAP[r.reason] || r.reason}</span>
-                        <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                          ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
-                        </span>
-                      </div>
-                      {r.details && <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{r.details}</p>}
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>反馈人：{r.reporterName}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Link
-                        prefetch={false}
-                        href={r.targetAdminUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-[6px] border px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                      >
-                        查看目标
-                      </Link>
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() => void handleModerate('reports', r.id, 'resolve')}
-                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
-                      >
-                        已处理
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() => void handleModerate('reports', r.id, 'dismiss')}
-                        className="rounded-[6px] border px-3 py-1.5 text-xs hover:bg-[var(--surface-hover)]"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                      >
-                        忽略
-                      </button>
-                    </div>
-                  </div>
-                ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  举报与内容反馈
+                </h2>
+                <div
+                  role="tablist"
+                  aria-label="举报状态切换"
+                  className="inline-flex rounded-[6px] border p-0.5 text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+                >
+                  {(
+                    [
+                      { key: 'pending', label: '待处理', count: overview?.pendingReports.length ?? 0 },
+                      {
+                        key: 'resolved',
+                        label: '已处理',
+                        count: (overview?.handledReports || []).filter((r) => r.status === 'resolved').length,
+                      },
+                      {
+                        key: 'dismissed',
+                        label: '已忽略',
+                        count: (overview?.handledReports || []).filter((r) => r.status === 'dismissed').length,
+                      },
+                    ] as const
+                  ).map((rt) => (
+                    <button
+                      key={rt.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={reportViewTab === rt.key}
+                      onClick={() => setReportViewTab(rt.key)}
+                      className="touch-manipulation min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors"
+                      style={
+                        reportViewTab === rt.key
+                          ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                          : { color: 'var(--text-secondary)' }
+                      }
+                    >
+                      {rt.label} ({rt.count})
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {reportViewTab === 'pending' && overview && overview.pendingReports.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedReportIds((prev) =>
+                      prev.length === overview.pendingReports.length
+                        ? []
+                        : overview.pendingReports.map((r) => r.id),
+                    )
+                  }
+                  className="touch-manipulation min-h-8 rounded-[6px] border px-2.5 text-xs"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                >
+                  {selectedReportIds.length === overview.pendingReports.length ? '取消全选' : '全选待处理'}
+                </button>
+              )}
+            </div>
+
+            {/* 待处理举报批量操作条 */}
+            {reportViewTab === 'pending' && selectedReportIds.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-2 rounded-[8px] border p-3 text-xs"
+                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--surface-subtle)' }}
+              >
+                <span className="tabular-nums font-medium" style={{ color: 'var(--text)' }}>
+                  已选 {selectedReportIds.length} 条举报：
+                </span>
+                <input
+                  type="text"
+                  value={batchReportNote}
+                  onChange={(e) => setBatchReportNote(e.target.value)}
+                  placeholder="统一处理备注（选填，将写入操作日志）"
+                  className="h-9 min-w-[180px] flex-1 rounded-[6px] border px-2.5 text-base sm:text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                />
+                <button
+                  type="button"
+                  disabled={busyKey !== null}
+                  onClick={() => void handleBatchModerate('reports', selectedReportIds, 'resolve', batchReportNote)}
+                  className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                >
+                  批量已处理
+                </button>
+                <button
+                  type="button"
+                  disabled={busyKey !== null}
+                  onClick={() => void handleBatchModerate('reports', selectedReportIds, 'dismiss', batchReportNote)}
+                  className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                  style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
+                >
+                  批量忽略
+                </button>
+              </div>
+            )}
+
+            {reportViewTab === 'pending' ? (
+              !overview || overview.pendingReports.length === 0 ? (
+                <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                  暂无待处理举报。
+                </p>
+              ) : (
+                <div className="divide-y rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                  {overview.pendingReports.map((r) => {
+                    const checked = selectedReportIds.includes(r.id)
+                    const noteVal = reportNotes[r.id] || ''
+                    return (
+                      <div key={r.id} className="space-y-3 p-4">
+                        <div className="flex flex-col justify-between gap-3 @xl:flex-row @xl:items-start">
+                          <div className="flex min-w-0 items-start gap-3">
+                            <input
+                              type="checkbox"
+                              aria-label={`勾选举报 #${r.id}`}
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedReportIds((prev) =>
+                                  prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id],
+                                )
+                              }
+                              className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                            />
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--text)' }}>
+                                <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--warning)' }} />
+                                <span>{REPORT_REASON_MAP[r.reason] || r.reason}</span>
+                                <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                                  ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
+                                </span>
+                              </div>
+                              {r.details && <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{r.details}</p>}
+                              <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                                反馈人：{r.reporterName} · 提交时间：{formatDateTimeShort(r.createdAt)}
+                              </p>
+                            </div>
+                          </div>
+                          <Link
+                            prefetch={false}
+                            href={r.targetAdminUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="touch-manipulation inline-flex min-h-9 shrink-0 items-center justify-center rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)]"
+                            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                          >
+                            查看目标内容
+                          </Link>
+                        </div>
+
+                        {/* 处理备注与动作行 */}
+                        <div className="flex flex-col gap-2 pl-7 @xl:flex-row @xl:items-center">
+                          <input
+                            type="text"
+                            value={noteVal}
+                            onChange={(e) => setReportNotes((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                            placeholder="填写处理备注（选填，例如：已修复失效链接 / 核实无违规）"
+                            className="h-10 min-w-0 flex-1 rounded-[6px] border px-3 text-base sm:h-9 sm:text-xs"
+                            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                          />
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => void handleModerate('reports', r.id, 'resolve', noteVal)}
+                              className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                              style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                            >
+                              标记已处理
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => void handleModerate('reports', r.id, 'dismiss', noteVal)}
+                              className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                            >
+                              忽略
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            ) : (
+              (() => {
+                const hist = (overview?.handledReports || []).filter((r) => r.status === reportViewTab)
+                if (hist.length === 0) {
+                  return (
+                    <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                      暂无「{reportViewTab === 'resolved' ? '已处理' : '已忽略'}」历史举报记录。
+                    </p>
+                  )
+                }
+                return (
+                  <div className="divide-y rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                    {hist.map((r) => (
+                      <div key={r.id} className="flex flex-col justify-between gap-2 p-4 @xl:flex-row @xl:items-center">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span
+                              className="rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
+                              style={
+                                r.status === 'resolved'
+                                  ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
+                                  : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)' }
+                              }
+                            >
+                              {r.status === 'resolved' ? '已处理' : '已忽略'}
+                            </span>
+                            <span className="font-medium" style={{ color: 'var(--text)' }}>
+                              {REPORT_REASON_MAP[r.reason] || r.reason}
+                            </span>
+                            <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                              ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
+                            </span>
+                          </div>
+                          {r.details && <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>用户反馈：{r.details}</p>}
+                          {r.handledNote && (
+                            <p className="text-xs font-medium" style={{ color: 'var(--text)' }}>
+                              处理备注：{r.handledNote}
+                            </p>
+                          )}
+                          <p className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            反馈人：{r.reporterName} · 提交于 {formatDateTimeShort(r.createdAt)} · 处理于 {formatDateTimeShort(r.updatedAt)}
+                            {r.handledBy ? `（${r.handledBy}）` : ''}
+                          </p>
+                        </div>
+                        <Link
+                          prefetch={false}
+                          href={r.targetAdminUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="touch-manipulation inline-flex min-h-8 shrink-0 items-center rounded-[6px] border px-2.5 text-xs hover:bg-[var(--surface-hover)]"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                        >
+                          查看目标
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()
             )}
           </section>
         </div>
@@ -2985,26 +3344,27 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </div>
           </div>
           <div
-            className="space-y-4 rounded-[6px] border p-5"
+            className="space-y-4 rounded-[8px] border p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div>
+            <div className="flex flex-col justify-between gap-3 @4xl:flex-row @4xl:items-center">
+              <div className="min-w-0">
                 <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
                   已有大图一键压缩瘦身
                 </h2>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  新上传及压缩包导入的图片已自动转为轻量 WebP（最大长边 2400px）；这里可扫描并批量压缩历史上已入库的超大原图，大幅提升前台加载速度。
+                <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  新上传及压缩包导入的图片已自动转为轻量 WebP（最大长边 2400px）；这里可扫描并批量压缩历史上已入库的超大原图。
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <select
+                  aria-label="大图扫描体积阈值"
                   value={compressMinKb}
                   onChange={(e) => {
                     setCompressMinKb(Number(e.target.value))
                     setCompressExcludeIds([])
                   }}
-                  className="h-9 rounded-[6px] border px-2.5 text-base sm:text-xs"
+                  className="h-10 shrink-0 rounded-[6px] border px-2.5 text-base sm:h-9 sm:text-xs"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
                 >
                   <option value={300}>大于 300 KB</option>
@@ -3016,7 +3376,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   type="button"
                   disabled={busyKey === 'scan-compress'}
                   onClick={() => void handleScanOversized()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
+                  className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50 sm:min-h-9"
                   style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                 >
                   {busyKey === 'scan-compress' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
@@ -3026,11 +3386,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   type="button"
                   disabled={busyKey === 'run-compress'}
                   onClick={() => void handleRunCompressBatch()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                  className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:min-h-9"
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
                 >
                   {busyKey === 'run-compress' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  压缩本批（最多 20 张）
+                  压缩本批（20 张）
                 </button>
               </div>
             </div>
@@ -3207,11 +3567,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         </div>
       )}
 
-      {/* 独立例行维护区：过期订单 / 到期 VIP 清理 & 定时发布队列状态 */}
+      {/* 独立例行维护区：dry-run 数量预览 + 二次确认 */}
       {activeTab === 'maintenance' && (
         <div className="space-y-5">
           <div
-            className="space-y-4 rounded-[8px] border p-5"
+            className="space-y-4 rounded-[10px] border p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
             <div className="flex flex-col justify-between gap-3 @2xl:flex-row @2xl:items-center">
@@ -3220,14 +3580,14 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   过期订单 / 到期 VIP 清理 &amp; 定时发布状态
                 </h2>
                 <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  一键关闭超过 24 小时未支付的待支付订单、同步到期 VIP 用户角色，并查看尚未到点的定时发布队列。
+                  自动执行预检（dry-run）统计受影响条目数，经二次确认后再关闭超时待支付订单与回收过期 VIP 权限。
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={busyKey === 'check-maintenance'}
-                  onClick={() => void handleLoadMaintenance()}
+                  onClick={() => void handleLoadMaintenance(false)}
                   className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
                   style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                 >
@@ -3236,13 +3596,17 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5" />
                   )}
-                  检查状态
+                  重新预检（dry-run）
                 </button>
                 <button
                   type="button"
-                  disabled={busyKey === 'run-maintenance'}
-                  onClick={() => void handleRunMaintenance()}
-                  className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                  disabled={
+                    busyKey === 'run-maintenance' ||
+                    !maintenanceStats ||
+                    (maintenanceStats.stalePendingOrders === 0 && maintenanceStats.expiredVipUsers === 0)
+                  }
+                  onClick={() => setConfirmMaintenance(true)}
+                  className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-45"
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
                 >
                   {busyKey === 'run-maintenance' ? (
@@ -3255,44 +3619,91 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </div>
             </div>
 
-            {maintenanceStats && (
-              <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
-                <div
-                  className="rounded-[6px] border p-3.5"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-                >
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    超时未支付订单（&gt;{maintenanceStats.orderHours}h）
+            {confirmMaintenance && maintenanceStats && (
+              <div
+                className="flex flex-col justify-between gap-3 rounded-[8px] border p-4 text-xs @xl:flex-row @xl:items-center"
+                style={{ borderColor: 'var(--warning-border)', backgroundColor: 'var(--warning-soft)' }}
+              >
+                <div className="space-y-1">
+                  <p className="font-semibold" style={{ color: 'var(--text)' }}>
+                    二次确认：即将清理以下过期数据
+                  </p>
+                  <p className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                    将关闭超时未支付订单 <strong>{maintenanceStats.stalePendingOrders}</strong> 笔，并将 <strong>{maintenanceStats.expiredVipUsers}</strong> 位已到期 VIP 账号降级为普通用户。
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyKey === 'run-maintenance'}
+                    onClick={() => void handleRunMaintenance()}
+                    className="touch-manipulation min-h-[38px] rounded-[6px] px-3.5 text-xs font-medium disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                  >
+                    确认执行清理
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmMaintenance(false)}
+                    className="touch-manipulation min-h-[38px] rounded-[6px] border px-3 text-xs"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {maintenanceStats ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
+                  <div
+                    className="rounded-[8px] border p-3.5"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                  >
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      待关闭超时订单（&gt;{maintenanceStats.orderHours}h）
+                    </div>
+                    <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                      {maintenanceStats.stalePendingOrders} 笔
+                    </div>
                   </div>
-                  <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
-                    {maintenanceStats.stalePendingOrders}
+                  <div
+                    className="rounded-[8px] border p-3.5"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                  >
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      待降级已到期 VIP 账号
+                    </div>
+                    <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                      {maintenanceStats.expiredVipUsers} 位
+                    </div>
+                  </div>
+                  <div
+                    className="rounded-[8px] border p-3.5"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                  >
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      定时待上线内容（视频/图集/文章）
+                    </div>
+                    <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                      {maintenanceStats.scheduledContent.total} 条
+                      <span className="ml-2 text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                        ({maintenanceStats.scheduledContent.videos}/{maintenanceStats.scheduledContent.galleries}/{maintenanceStats.scheduledContent.articles})
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <div
-                  className="rounded-[6px] border p-3.5"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-                >
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    已到期未降级 VIP 账号
-                  </div>
-                  <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
-                    {maintenanceStats.expiredVipUsers}
-                  </div>
-                </div>
-                <div
-                  className="rounded-[6px] border p-3.5"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-                >
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    定时待上线内容（视频/图集/文章）
-                  </div>
-                  <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
-                    {maintenanceStats.scheduledContent.total}
-                    <span className="ml-2 text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                      ({maintenanceStats.scheduledContent.videos}/{maintenanceStats.scheduledContent.galleries}/{maintenanceStats.scheduledContent.articles})
-                    </span>
-                  </div>
-                </div>
+                {maintenanceStats.stalePendingOrders === 0 && maintenanceStats.expiredVipUsers === 0 && (
+                  <p className="text-xs" style={{ color: 'var(--success)' }}>
+                    当前无超时待支付订单或到期未降级 VIP，无需清理。
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 py-4 text-xs" style={{ color: 'var(--text-muted)' }}>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>正在执行预检统计（dry-run）...</span>
               </div>
             )}
           </div>
@@ -3343,11 +3754,47 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
           {linkResult && (
             <div className="space-y-3">
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                第 {linkResult.page} 批：已检测 {linkResult.checkedVideos} 部视频 / {linkResult.checkedLinks} 条播放线路（全站共 {linkResult.totalVideos} 部），正常{' '}
-                <strong>{linkResult.healthyLinks ?? Math.max(0, linkResult.checkedLinks - linkResult.broken.length)}</strong> 条，异常{' '}
-                <strong>{linkResult.broken.length}</strong> 条。
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="tabular-nums text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  第 {linkResult.page} 批：已检测 {linkResult.checkedVideos} 部视频 / {linkResult.checkedLinks} 条播放线路（全站共 {linkResult.totalVideos} 部），正常{' '}
+                  <strong>{linkResult.healthyLinks ?? Math.max(0, linkResult.checkedLinks - linkResult.broken.length)}</strong> 条，异常{' '}
+                  <strong>{linkResult.broken.length}</strong> 条。
+                </p>
+                {linkResult.broken.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+                      const header = ['视频ID', '标题', '线路名称', '异常链接', '错误原因', '耗时(ms)', '后台编辑路径']
+                      const rows = linkResult.broken.map((b) => [
+                        b.videoId,
+                        b.title,
+                        b.sourceLabel,
+                        b.url,
+                        b.error,
+                        typeof b.latencyMs === 'number' ? b.latencyMs : '',
+                        b.adminUrl,
+                      ])
+                      const csv = `\uFEFF${[header.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n')}`
+                      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `dclili-broken-links-p${linkResult.page}-${new Date().toISOString().slice(0, 10)}.csv`
+                      document.body.appendChild(a)
+                      a.click()
+                      document.body.removeChild(a)
+                      URL.revokeObjectURL(url)
+                      showMsg('ok', `已导出 ${linkResult.broken.length} 条异常视频线路 CSV`)
+                    }}
+                    className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium hover:bg-[var(--surface-hover)]"
+                    style={{ borderColor: 'var(--border-strong)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>导出异常链接 CSV</span>
+                  </button>
+                )}
+              </div>
               {linkResult.broken.length === 0 ? (
                 <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--success)' }}>
                   本批次所有视频播放链接均正常可访问！
@@ -3397,6 +3844,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       )}
 
       {activeTab === 'analytics' && <AdminAnalyticsPanel onMessage={showMsg} />}
+
+      {activeTab === 'users' && <AdminUsersPanel onMessage={showMsg} />}
+
+      {activeTab === 'orders' && <AdminOrdersPanel onMessage={showMsg} />}
 
       {activeTab === 'integrations' && <AdminIntegrationsPanel onMessage={showMsg} />}
 

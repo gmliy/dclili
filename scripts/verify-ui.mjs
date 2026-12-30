@@ -595,8 +595,22 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     }
   }
 
-  // All Admin Tools tabs
-  const toolTabs = ['review', 'manage', 'analytics', 'bulk', 'vip', 'media', 'links', 'notify', 'integrations', 'audit']
+  // All Admin Tools tabs (including new users, orders, maintenance)
+  const toolTabs = [
+    'review',
+    'manage',
+    'analytics',
+    'bulk',
+    'users',
+    'orders',
+    'vip',
+    'links',
+    'media',
+    'maintenance',
+    'notify',
+    'integrations',
+    'audit',
+  ]
   for (const tab of toolTabs) {
     const routePath = `/admin-tools?tab=${tab}`
     const resp = await authPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
@@ -605,9 +619,9 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     }
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
 
-    if (tab === 'review' && !isMobile) {
+    if (tab === 'review') {
       await authPage.screenshot({
-        path: path.join(SCREENSHOT_DIR, 'admin-tools-review-desktop.png'),
+        path: path.join(SCREENSHOT_DIR, `admin-tools-review-${vpName.toLowerCase()}.png`),
         fullPage: false,
       })
     }
@@ -619,12 +633,10 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       } else {
         fail(`[${vpName}] /admin-tools?tab=notify sub-tabs`, `subCount=${subCount}`)
       }
-      if (!isMobile) {
-        await authPage.screenshot({
-          path: path.join(SCREENSHOT_DIR, 'admin-tools-settings-desktop.png'),
-          fullPage: false,
-        })
-      }
+      await authPage.screenshot({
+        path: path.join(SCREENSHOT_DIR, `admin-tools-settings-${vpName.toLowerCase()}.png`),
+        fullPage: false,
+      })
     }
 
     if (tab === 'integrations') {
@@ -634,11 +646,20 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       } else {
         fail(`[${vpName}] /admin-tools?tab=integrations sub-tabs`, `secCount=${secCount}`)
       }
-      if (!isMobile) {
-        await authPage.screenshot({
-          path: path.join(SCREENSHOT_DIR, 'admin-tools-integrations-desktop.png'),
-          fullPage: false,
-        })
+      await authPage.screenshot({
+        path: path.join(SCREENSHOT_DIR, `admin-tools-integrations-${vpName.toLowerCase()}.png`),
+        fullPage: false,
+      })
+    }
+
+    if (tab === 'bulk') {
+      const hasAbsPath = await authPage.evaluate(() =>
+        (document.body.innerText || '').includes('/root/dclili/imports'),
+      )
+      if (!hasAbsPath) {
+        pass(`[${vpName}] /admin-tools?tab=bulk hides absolute server path`, 'clean')
+      } else {
+        fail(`[${vpName}] /admin-tools?tab=bulk hides absolute server path`, 'found /root/dclili/imports in page text')
       }
     }
   }
@@ -656,6 +677,82 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
   await authCtx.close()
 }
 
+async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
+  console.log(`\n=== Running Playwright Admin-Tools Tablet Suite: ${vpName} (${viewport.width}x${viewport.height}) ===`)
+  const authCtx = await browser.newContext({
+    viewport,
+    deviceScaleFactor: 2,
+    isMobile: false,
+    hasTouch: true,
+  })
+  const urlObj = new URL(BASE_URL)
+  await authCtx.addCookies([
+    {
+      name: 'payload-token',
+      value: token,
+      domain: urlObj.hostname,
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Lax',
+    },
+  ])
+  const page = await authCtx.newPage()
+  const errors = []
+  page.on('pageerror', (err) => errors.push(err.message))
+
+  const tabs = [
+    'review',
+    'manage',
+    'analytics',
+    'bulk',
+    'users',
+    'orders',
+    'vip',
+    'links',
+    'media',
+    'maintenance',
+    'notify',
+    'integrations',
+    'audit',
+  ]
+  for (const tab of tabs) {
+    const routePath = `/admin-tools?tab=${tab}`
+    const resp = await page.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
+    if (resp && resp.status() >= 400) {
+      fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
+    }
+    await checkOverflowAndControls(page, `[${vpName}] ${routePath}`, false)
+
+    if (tab === 'review') {
+      const drawerTriggerVisible = await page
+        .locator('button[aria-label="打开工具箱功能导航抽屉"]')
+        .isVisible()
+      if (drawerTriggerVisible) {
+        pass(`[${vpName}] collapsible drawer trigger visible (<1280px)`, `vw=${viewport.width}`)
+      } else {
+        fail(`[${vpName}] collapsible drawer trigger visible (<1280px)`, `vw=${viewport.width}`)
+      }
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `admin-tools-review-${vpName.toLowerCase()}.png`),
+        fullPage: false,
+      })
+    }
+    if (tab === 'integrations' || tab === 'bulk') {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, `admin-tools-${tab}-${vpName.toLowerCase()}.png`),
+        fullPage: false,
+      })
+    }
+  }
+
+  if (errors.length === 0) {
+    pass(`[${vpName}] admin-tools JS errors`, '0 pageerrors')
+  } else {
+    fail(`[${vpName}] admin-tools JS errors`, errors.join(' | '))
+  }
+  await authCtx.close()
+}
+
 async function main() {
   console.log(`Waiting for ${BASE_URL}/site-api/health ...`)
   await waitForServer()
@@ -667,9 +764,9 @@ async function main() {
     await runViewportSuite(
       browser,
       token,
-      'iPhone-Mobile',
+      'Mobile-375',
       {
-        viewport: { width: 390, height: 844 },
+        viewport: { width: 375, height: 812 },
         deviceScaleFactor: 3,
         isMobile: true,
         hasTouch: true,
@@ -679,10 +776,13 @@ async function main() {
       true,
     )
 
+    await runAdminToolsTabletSuite(browser, token, 'iPad-768', { width: 768, height: 1024 })
+    await runAdminToolsTabletSuite(browser, token, 'iPad-1024', { width: 1024, height: 768 })
+
     await runViewportSuite(
       browser,
       token,
-      'Desktop',
+      'Desktop-1440',
       {
         viewport: { width: 1440, height: 900 },
         deviceScaleFactor: 1,

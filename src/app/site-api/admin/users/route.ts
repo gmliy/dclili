@@ -1,0 +1,436 @@
+import { NextResponse } from 'next/server'
+import type { Where } from 'payload'
+
+import { recordAdminAudit } from '@/lib/auditLog'
+import { withLock } from '@/lib/lock'
+import { createNotification } from '@/lib/notifications'
+import {
+  formatDate,
+  getCurrentUser,
+  getDisplayName,
+  getPayloadClient,
+  getVipRemainingDays,
+  hasVipAccess,
+} from '@/lib/payload'
+import { computeNextVipState } from '@/lib/payment'
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import type { Comment, Order, RedeemCode, User } from '@/payload-types'
+
+export const dynamic = 'force-dynamic'
+
+const PRIVATE_NO_STORE = { 'Cache-Control': 'private, no-store' }
+const BAN_UNTIL_ISO = '2099-12-31T23:59:59.000Z'
+
+function isUserBanned(u: User & { lockUntil?: string | null }): boolean {
+  if (!u.lockUntil) return false
+  const ms = Date.parse(u.lockUntil)
+  return Number.isFinite(ms) && ms > Date.now()
+}
+
+export async function GET(request: Request) {
+  const admin = await getCurrentUser()
+  if (!admin) {
+    return NextResponse.json({ error: '请先登录' }, { status: 401, headers: PRIVATE_NO_STORE })
+  }
+  if (admin.role !== 'admin') {
+    return NextResponse.json({ error: '仅管理员可访问用户管理' }, { status: 403, headers: PRIVATE_NO_STORE })
+  }
+
+  const rate = checkRateLimit(request, 'admin:users:get', {
+    limit: 90,
+    windowMs: 10 * 60 * 1000,
+    keySuffix: `u:${admin.id}`,
+  })
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds)
+  }
+
+  try {
+    const url = new URL(request.url)
+    const userIdParam = Number(url.searchParams.get('userId') || 0)
+    const payload = await getPayloadClient()
+
+    // 单用户详情：VIP 状态 + 订单记录 + 评论记录 + 卡密核销记录
+    if (Number.isInteger(userIdParam) && userIdParam > 0) {
+      const target = (await payload
+        .findByID({
+          collection: 'users',
+          id: userIdParam,
+          depth: 0,
+          overrideAccess: true,
+        })
+        .catch(() => null)) as (User & { lockUntil?: string | null }) | null
+
+      if (!target) {
+        return NextResponse.json({ error: '用户不存在' }, { status: 404, headers: PRIVATE_NO_STORE })
+      }
+
+      const [ordersRes, commentsRes, codesRes] = await Promise.all([
+        payload.find({
+          collection: 'orders',
+          where: { user: { equals: userIdParam } },
+          sort: '-createdAt',
+          limit: 30,
+          depth: 0,
+          overrideAccess: true,
+        }),
+        payload.find({
+          collection: 'comments',
+          where: { user: { equals: userIdParam } },
+          sort: '-createdAt',
+          limit: 30,
+          depth: 0,
+          overrideAccess: true,
+        }),
+        payload.find({
+          collection: 'redeem-codes',
+          where: { usedBy: { equals: userIdParam } },
+          sort: '-usedAt',
+          limit: 20,
+          depth: 0,
+          overrideAccess: true,
+        }),
+      ])
+
+      return NextResponse.json(
+        {
+          ok: true,
+          user: {
+            id: target.id,
+            email: target.email,
+            nickname: target.nickname || '',
+            displayName: getDisplayName(target),
+            role: target.role,
+            isVipActive: hasVipAccess(target),
+            vipExpiresAt: target.vipExpiresAt || null,
+            vipDaysLeft: getVipRemainingDays(target),
+            emailVerified: target.emailVerified !== false,
+            isBanned: isUserBanned(target),
+            lockUntil: target.lockUntil || null,
+            createdAt: target.createdAt,
+            adminUrl: `/admin/collections/users/${target.id}`,
+          },
+          orders: (ordersRes.docs as Order[]).map((o) => ({
+            id: o.id,
+            orderNo: o.orderNo,
+            planName: o.planName,
+            amountCents: o.amountCents,
+            currency: o.currency,
+            provider: o.provider,
+            status: o.status,
+            durationDays: o.durationDays,
+            createdAt: o.createdAt,
+            paidAt: o.paidAt || null,
+          })),
+          comments: (commentsRes.docs as Comment[]).map((c) => ({
+            id: c.id,
+            targetType: c.targetType,
+            targetId: c.targetId,
+            content: c.content,
+            approved: c.approved !== false,
+            createdAt: c.createdAt,
+          })),
+          redeemCodes: (codesRes.docs as RedeemCode[]).map((rc) => ({
+            id: rc.id,
+            code: rc.code,
+            durationDays: rc.durationDays,
+            note: rc.note || '',
+            usedAt: rc.usedAt || null,
+          })),
+        },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    // 用户列表搜索与筛选
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 80)
+    const roleFilter = (url.searchParams.get('role') || 'all').trim()
+    const statusFilter = (url.searchParams.get('status') || 'all').trim()
+    const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1)
+    const limit = Math.min(50, Math.max(10, Number.parseInt(url.searchParams.get('limit') || '20', 10) || 20))
+    const nowIso = new Date().toISOString()
+
+    const conditions: Where[] = []
+    if (roleFilter === 'admin' || roleFilter === 'vip' || roleFilter === 'member') {
+      conditions.push({ role: { equals: roleFilter } })
+    }
+    if (statusFilter === 'banned') {
+      conditions.push({ lockUntil: { greater_than: nowIso } })
+    } else if (statusFilter === 'active') {
+      conditions.push({
+        or: [{ lockUntil: { exists: false } }, { lockUntil: { less_than_equal: nowIso } }],
+      })
+    } else if (statusFilter === 'unverified') {
+      conditions.push({ emailVerified: { equals: false } })
+    }
+    if (q) {
+      const orConds: Where[] = [
+        { email: { contains: q } },
+        { nickname: { contains: q } },
+      ]
+      if (/^\d+$/.test(q)) {
+        orConds.push({ id: { equals: Number(q) } })
+      }
+      conditions.push({ or: orConds })
+    }
+
+    const where: Where | undefined =
+      conditions.length > 1 ? { and: conditions } : conditions.length === 1 ? conditions[0] : undefined
+
+    const res = await payload.find({
+      collection: 'users',
+      ...(where ? { where } : {}),
+      sort: '-createdAt',
+      page,
+      limit,
+      depth: 0,
+      overrideAccess: true,
+    })
+
+    const items = (res.docs as Array<User & { lockUntil?: string | null }>).map((u) => ({
+      id: u.id,
+      email: u.email,
+      nickname: u.nickname || '',
+      displayName: getDisplayName(u),
+      role: u.role,
+      isVipActive: hasVipAccess(u),
+      vipExpiresAt: u.vipExpiresAt || null,
+      vipDaysLeft: getVipRemainingDays(u),
+      emailVerified: u.emailVerified !== false,
+      isBanned: isUserBanned(u),
+      lockUntil: u.lockUntil || null,
+      createdAt: u.createdAt,
+      adminUrl: `/admin/collections/users/${u.id}`,
+    }))
+
+    return NextResponse.json(
+      {
+        ok: true,
+        items,
+        page: res.page || 1,
+        totalPages: res.totalPages || 1,
+        totalDocs: res.totalDocs || 0,
+      },
+      { headers: PRIVATE_NO_STORE },
+    )
+  } catch (err) {
+    console.error('[admin/users GET] error:', err)
+    return NextResponse.json({ error: '读取用户列表失败' }, { status: 500, headers: PRIVATE_NO_STORE })
+  }
+}
+
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return forbiddenOriginResponse()
+  }
+
+  const admin = await getCurrentUser()
+  if (!admin) {
+    return NextResponse.json({ error: '请先登录' }, { status: 401, headers: PRIVATE_NO_STORE })
+  }
+  if (admin.role !== 'admin') {
+    return NextResponse.json({ error: '仅管理员可执行用户管理操作' }, { status: 403, headers: PRIVATE_NO_STORE })
+  }
+
+  const rate = checkRateLimit(request, 'admin:users:post', {
+    limit: 30,
+    windowMs: 10 * 60 * 1000,
+    keySuffix: `u:${admin.id}`,
+  })
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds)
+  }
+
+  try {
+    const rawBody = await request.json().catch(() => null)
+    const body = (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {}) as {
+      action?: 'ban' | 'unban' | 'reset_password' | 'grant_vip'
+      userId?: number
+      reason?: string
+      newPassword?: string
+      durationDays?: number
+      note?: string
+    }
+
+    const userId = Number(body.userId)
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return NextResponse.json({ error: '无效的用户 ID' }, { status: 400, headers: PRIVATE_NO_STORE })
+    }
+
+    const payload = await getPayloadClient()
+    const target = (await payload
+      .findByID({
+        collection: 'users',
+        id: userId,
+        depth: 0,
+        overrideAccess: true,
+      })
+      .catch(() => null)) as (User & { lockUntil?: string | null; sessionVersion?: number | null }) | null
+
+    if (!target) {
+      return NextResponse.json({ error: '用户不存在' }, { status: 404, headers: PRIVATE_NO_STORE })
+    }
+
+    if (body.action === 'ban') {
+      if (target.id === admin.id || target.role === 'admin') {
+        return NextResponse.json({ error: '禁止封禁管理员账号' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+      const reason = (typeof body.reason === 'string' ? body.reason : '').trim().slice(0, 200)
+      const nextSessionVersion = (Number(target.sessionVersion ?? 0) || 0) + 1
+      await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: {
+          lockUntil: BAN_UNTIL_ISO,
+          sessionVersion: nextSessionVersion,
+        } as never,
+        overrideAccess: true,
+      })
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_ban',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `封禁用户 ${target.email}${reason ? ` · 原因：${reason}` : ''}`,
+        details: { userId: target.id, email: target.email, reason },
+      })
+
+      return NextResponse.json(
+        { ok: true, message: `已封禁用户 ${target.email}，其现有登录态已立即失效` },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'unban') {
+      await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: {
+          lockUntil: null,
+          loginAttempts: 0,
+        } as never,
+        overrideAccess: true,
+      })
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_unban',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `解除封禁用户 ${target.email}`,
+        details: { userId: target.id, email: target.email },
+      })
+
+      return NextResponse.json(
+        { ok: true, message: `已解除封禁用户 ${target.email}` },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'reset_password') {
+      if (target.role === 'admin' && target.id !== admin.id) {
+        return NextResponse.json({ error: '不能直接重置其他管理员的密码' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword.trim() : ''
+      if (newPassword.length < 8 || newPassword.length > 128) {
+        return NextResponse.json({ error: '新密码长度需在 8 到 128 个字符之间' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+
+      await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: { password: newPassword } as never,
+        overrideAccess: true,
+      })
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_reset_password',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `重置用户 ${target.email} 的登录密码并强制下线旧会话`,
+        details: { userId: target.id, email: target.email },
+      })
+
+      return NextResponse.json(
+        { ok: true, message: `已重置用户 ${target.email} 的密码，原有登录态已失效` },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'grant_vip') {
+      const durationDays = Number.parseInt(String(body.durationDays ?? 30), 10)
+      const note = (typeof body.note === 'string' ? body.note : '').trim().slice(0, 120)
+      if (!Number.isFinite(durationDays) || durationDays < 0 || durationDays > 3650) {
+        return NextResponse.json({ error: '有效天数需在 0（永久）到 3650 之间' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+
+      const { nextExpiry } = await withLock(`user:vip:${target.id}`, async () => {
+        const fresh = (await payload.findByID({
+          collection: 'users',
+          id: target.id,
+          depth: 0,
+          overrideAccess: true,
+        })) as User
+        const nextState = computeNextVipState(fresh, durationDays)
+        await payload.update({
+          collection: 'users',
+          id: target.id,
+          data: {
+            role: nextState.nextRole,
+            vipExpiresAt: nextState.nextExpiry,
+          },
+          overrideAccess: true,
+        })
+        return nextState
+      })
+
+      await createNotification({
+        recipientId: target.id,
+        actorId: admin.id,
+        type: 'vip',
+        title:
+          durationDays === 0
+            ? '管理员已为你开通永久 VIP'
+            : `管理员已为你赠送 ${durationDays} 天 VIP 会员`,
+        message: [
+          nextExpiry ? `当前 VIP 有效期至 ${formatDate(nextExpiry)}` : '你已获得永久 VIP 会员权益',
+          note ? `备注：${note}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        link: '/account',
+      })
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'redeem_manage',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `用户管理页为 ${target.email} 开通/延期 VIP（${durationDays === 0 ? '永久' : `${durationDays} 天`}）${note ? ` · ${note}` : ''}`,
+        details: { userId: target.id, email: target.email, durationDays, note },
+      })
+
+      return NextResponse.json(
+        {
+          ok: true,
+          message: nextExpiry
+            ? `已为 ${target.email} 延期 VIP，当前有效期至 ${formatDate(nextExpiry)}`
+            : `已为 ${target.email} 开通永久 VIP`,
+        },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    return NextResponse.json({ error: '不支持的操作类型' }, { status: 400, headers: PRIVATE_NO_STORE })
+  } catch (err) {
+    console.error('[admin/users POST] error:', err)
+    return NextResponse.json({ error: '操作失败，请稍后重试' }, { status: 500, headers: PRIVATE_NO_STORE })
+  }
+}

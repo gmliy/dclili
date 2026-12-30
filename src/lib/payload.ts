@@ -368,6 +368,15 @@ const getCurrentUserCached = cache(async (): Promise<User | null> => {
     const typedUser = (user as User | null) ?? null
     if (!typedUser) return null
 
+    // 已封禁/锁定的账号立即失效会话
+    const lockUntilRaw = (typedUser as { lockUntil?: string | null }).lockUntil
+    if (lockUntilRaw) {
+      const lockMs = Date.parse(lockUntilRaw)
+      if (Number.isFinite(lockMs) && lockMs > Date.now()) {
+        return null
+      }
+    }
+
     // 校验 sessionVersion：修改或重置密码后，旧设备持有的历史 JWT（Cookie 或 Authorization 头）自动失效
     const dbSessionVersion = Number(typedUser.sessionVersion ?? 0)
     if (dbSessionVersion > 0) {

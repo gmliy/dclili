@@ -12,6 +12,7 @@ import type { Gallery } from '@/payload-types'
 type ModeratePayload = {
   type?: 'videos' | 'galleries' | 'articles' | 'comments' | 'reports'
   id?: number
+  ids?: number[]
   action?: 'approve' | 'reject' | 'delete' | 'resolve' | 'dismiss'
   reason?: string
 }
@@ -42,10 +43,104 @@ export async function POST(request: Request) {
     const body = (((raw: unknown) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}))(await request.json().catch(() => null))) as ModeratePayload
     const { type, action } = body
     const id = Number(body.id)
+    const batchIds = Array.isArray(body.ids)
+      ? Array.from(new Set(body.ids.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0))).slice(0, 50)
+      : []
     const reason = (typeof body.reason === 'string' ? body.reason : '').trim().slice(0, 300)
 
-    if (!type || !action || !Number.isInteger(id) || id <= 0) {
+    if (!type || !action || (batchIds.length === 0 && (!Number.isInteger(id) || id <= 0))) {
       return NextResponse.json({ error: '无效的审核参数' }, { status: 400 })
+    }
+
+    // 批量审核分支（支持批量通过/删除评论，批量标记举报已处理/已忽略，批量通过稿件）
+    if (batchIds.length > 0) {
+      const payload = await getPayloadClient()
+      let count = 0
+
+      if (type === 'comments' && (action === 'approve' || action === 'delete' || action === 'reject')) {
+        for (const cid of batchIds) {
+          if (action === 'approve') {
+            await payload
+              .update({ collection: 'comments', id: cid, data: { approved: true }, overrideAccess: true })
+              .then(() => { count += 1 })
+              .catch(() => {})
+          } else {
+            await payload
+              .delete({ collection: 'comments', id: cid, overrideAccess: true })
+              .then(() => { count += 1 })
+              .catch(() => {})
+          }
+        }
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: action === 'approve' ? 'moderate_comment_approve' : 'moderate_comment_delete',
+          targetType: 'comments',
+          targetCount: count,
+          summary: `批量${action === 'approve' ? '审核通过' : '删除'} ${count} 条评论`,
+          details: { ids: batchIds },
+        })
+        return NextResponse.json({
+          ok: true,
+          count,
+          message: `已批量${action === 'approve' ? '通过' : '删除'} ${count} 条评论`,
+        })
+      }
+
+      if (type === 'reports' && (action === 'resolve' || action === 'dismiss')) {
+        const targetStatus = action === 'resolve' ? 'resolved' : 'dismissed'
+        for (const rid of batchIds) {
+          await payload
+            .update({ collection: 'reports', id: rid, data: { status: targetStatus }, overrideAccess: true })
+            .then(() => { count += 1 })
+            .catch(() => {})
+        }
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: action === 'resolve' ? 'moderate_report_resolve' : 'moderate_report_dismiss',
+          targetType: 'reports',
+          targetCount: count,
+          summary: `批量${action === 'resolve' ? '处理' : '忽略'} ${count} 条举报${reason ? `（备注：${reason}）` : ''}`,
+          details: { reportIds: batchIds, status: targetStatus, ...(reason ? { note: reason } : {}) },
+        })
+        return NextResponse.json({
+          ok: true,
+          count,
+          message: `已批量将 ${count} 条举报标记为${action === 'resolve' ? '已处理' : '已忽略'}`,
+        })
+      }
+
+      if ((type === 'videos' || type === 'galleries' || type === 'articles') && action === 'approve') {
+        const nowIso = new Date().toISOString()
+        for (const did of batchIds) {
+          await payload
+            .update({
+              collection: type,
+              id: did,
+              data: { status: 'published', publishedAt: nowIso },
+              overrideAccess: true,
+            })
+            .then(() => { count += 1 })
+            .catch(() => {})
+        }
+        void recordAdminAudit({
+          payload,
+          operator: { id: user.id, email: user.email },
+          action: 'moderate_approve',
+          targetType: type,
+          targetCount: count,
+          summary: `批量审核通过并发布 ${count} 条稿件`,
+          details: { ids: batchIds },
+        })
+        return NextResponse.json({
+          ok: true,
+          count,
+          message: `已批量通过并发布 ${count} 条投稿`,
+        })
+      }
+
+      return NextResponse.json({ error: '不支持的批量审核操作类型' }, { status: 400 })
     }
 
     return await withLock(`moderate:${type}:${id}`, async () => {
@@ -392,7 +487,8 @@ export async function POST(request: Request) {
           action: action === 'resolve' ? 'moderate_report_resolve' : 'moderate_report_dismiss',
           targetType: 'reports',
           targetCount: 1,
-          summary: action === 'resolve' ? `标记举报 #${id} 为已处理` : `忽略举报 #${id}`,
+          summary: `${action === 'resolve' ? `标记举报 #${id} 为已处理` : `忽略举报 #${id}`}${reason ? ` · 备注：${reason}` : ''}`,
+          details: { reportId: id, status: targetStatus, ...(reason ? { note: reason } : {}) },
         })
         return NextResponse.json({
           ok: true,
