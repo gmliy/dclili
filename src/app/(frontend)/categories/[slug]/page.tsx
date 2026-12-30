@@ -8,6 +8,7 @@ import { ArticleCard, VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { type BasicSortMode, type ChannelTab, resolveBasicSort, resolveChannelTab } from '@/components/FilterBar'
 import { MasonryGallery } from '@/components/MasonryGallery'
+import { Pagination } from '@/components/Pagination'
 import {
   extractCategories,
   extractRelationId,
@@ -29,9 +30,19 @@ import type { Article, Category, Gallery, Video } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
 
+const OVERVIEW_VIDEO_LIMIT = 8
+const OVERVIEW_GALLERY_LIMIT = 10
+const OVERVIEW_ARTICLE_LIMIT = 6
+
+const CHANNEL_PAGE_LIMITS: Record<Exclude<ChannelTab, 'all'>, number> = {
+  videos: 12,
+  galleries: 20,
+  articles: 12,
+}
+
 type CategoryDetailPageProps = {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ type?: string; sort?: string }>
+  searchParams: Promise<{ type?: string; sort?: string; page?: string }>
 }
 
 const findCategoryBySlug = cache(async (slug: string): Promise<Category | null> => {
@@ -50,7 +61,7 @@ const findCategoryBySlug = cache(async (slug: string): Promise<Category | null> 
 })
 
 export async function generateMetadata({ params, searchParams }: CategoryDetailPageProps): Promise<Metadata> {
-  const [{ slug: rawSlug }, { type, sort }] = await Promise.all([params, searchParams])
+  const [{ slug: rawSlug }, { type, sort, page }] = await Promise.all([params, searchParams])
   const slug = safeDecodeSlug(rawSlug)
   if (!slug) notFound()
   try {
@@ -60,7 +71,8 @@ export async function generateMetadata({ params, searchParams }: CategoryDetailP
       getCategoryChannelStats().catch(() => null),
     ])
     if (!cat) notFound()
-    const hasFilterParams = Boolean((type && type !== 'all') || (sort && sort !== 'latest'))
+    const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1)
+    const hasFilterParams = Boolean((type && type !== 'all') || (sort && sort !== 'latest') || currentPage > 1)
     const matchedStat = catStats?.find((c) => c.id === cat.id)
     const isEmptyCategory = catStats !== null ? (!matchedStat || matchedStat.total === 0) : false
     return buildPageMetadata({
@@ -81,12 +93,13 @@ export async function generateMetadata({ params, searchParams }: CategoryDetailP
 }
 
 export default async function CategoryDetailPage({ params, searchParams }: CategoryDetailPageProps) {
-  const [{ slug: rawSlug }, { type, sort: sortRaw }] = await Promise.all([params, searchParams])
+  const [{ slug: rawSlug }, { type, sort: sortRaw, page: pageRaw }] = await Promise.all([params, searchParams])
   const slug = safeDecodeSlug(rawSlug)
   if (!slug) notFound()
 
   const activeTab = resolveChannelTab(type)
   const { mode: activeSort, field: sortField } = resolveBasicSort(sortRaw)
+  const currentPage = activeTab === 'all' ? 1 : Math.max(1, Number.parseInt(pageRaw || '1', 10) || 1)
   const category = await findCategoryBySlug(slug)
   if (!category) notFound()
 
@@ -111,7 +124,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
   const mergeCuratedFirst = <T extends { id: number; categories?: (number | Category)[] | null }>(
     orderedIds: number[],
     manualDocs: T[],
-    regularRes: { docs: T[]; totalDocs: number },
+    regularRes: { docs: T[]; totalDocs: number; totalPages: number; page?: number },
     limit: number,
   ) => {
     if (orderedIds.length === 0 || manualDocs.length === 0) return regularRes
@@ -124,13 +137,19 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
     const extraCount = curated.filter(
       (d) => !extractCategories(d.categories).some((c) => c.id === category.id),
     ).length
+    const totalDocs = Math.max(regularRes.totalDocs + extraCount, Math.min(limit, curated.length))
     return {
+      ...regularRes,
       docs: [...curated, ...regularRes.docs.filter((d) => !curatedIdSet.has(d.id))].slice(0, limit),
-      totalDocs: Math.max(regularRes.totalDocs + extraCount, Math.min(limit, curated.length)),
+      totalDocs,
+      totalPages: Math.max(regularRes.totalPages, Math.ceil(totalDocs / limit)),
     }
   }
 
-  const useCategoryCuration = activeSort === 'latest'
+  const useCategoryCuration = activeSort === 'latest' && currentPage === 1
+  const videoLimit = activeTab === 'all' ? OVERVIEW_VIDEO_LIMIT : CHANNEL_PAGE_LIMITS.videos
+  const galleryLimit = activeTab === 'all' ? OVERVIEW_GALLERY_LIMIT : CHANNEL_PAGE_LIMITS.galleries
+  const articleLimit = activeTab === 'all' ? OVERVIEW_ARTICLE_LIMIT : CHANNEL_PAGE_LIMITS.articles
 
   const loadCategoryContent = async () => {
     const payload = await getPayloadClient()
@@ -154,29 +173,32 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         ? fetchVideosForList({
             where: itemWhere,
             sort: sortField,
-            limit: 24,
+            page: activeTab === 'videos' ? currentPage : 1,
+            limit: videoLimit,
           })
         : payload
             .count({ collection: 'videos', where: itemWhere })
-            .then((c) => ({ docs: [] as Video[], totalDocs: c.totalDocs })),
+            .then((c) => ({ docs: [] as Video[], totalDocs: c.totalDocs, totalPages: 1, page: 1 })),
       wantGalleries
         ? fetchGalleriesForList({
             where: itemWhere,
             sort: sortField,
-            limit: 24,
+            page: activeTab === 'galleries' ? currentPage : 1,
+            limit: galleryLimit,
           })
         : payload
             .count({ collection: 'galleries', where: itemWhere })
-            .then((c) => ({ docs: [] as Gallery[], totalDocs: c.totalDocs })),
+            .then((c) => ({ docs: [] as Gallery[], totalDocs: c.totalDocs, totalPages: 1, page: 1 })),
       wantArticles
         ? fetchArticlesForList({
             where: itemWhere,
             sort: sortField,
-            limit: 24,
+            page: activeTab === 'articles' ? currentPage : 1,
+            limit: articleLimit,
           })
         : payload
             .count({ collection: 'articles', where: itemWhere })
-            .then((c) => ({ docs: [] as Article[], totalDocs: c.totalDocs })),
+            .then((c) => ({ docs: [] as Article[], totalDocs: c.totalDocs, totalPages: 1, page: 1 })),
       useCategoryCuration && wantVideos && manualVideoIds.length > 0
         ? fetchVideosForList({
             where: { and: [publishedWhere, { id: { in: manualVideoIds } }] },
@@ -202,42 +224,45 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
 
     return {
       videosRes: useCategoryCuration
-        ? mergeCuratedFirst(manualVideoIds, manualVideosRes.docs as Video[], videosRes, 24)
+        ? mergeCuratedFirst(manualVideoIds, manualVideosRes.docs as Video[], videosRes, videoLimit)
         : videosRes,
       galleriesRes: useCategoryCuration
-        ? mergeCuratedFirst(manualGalleryIds, manualGalleriesRes.docs as Gallery[], galleriesRes, 24)
+        ? mergeCuratedFirst(manualGalleryIds, manualGalleriesRes.docs as Gallery[], galleriesRes, galleryLimit)
         : galleriesRes,
       articlesRes: useCategoryCuration
-        ? mergeCuratedFirst(manualArticleIds, manualArticlesRes.docs as Article[], articlesRes, 24)
+        ? mergeCuratedFirst(manualArticleIds, manualArticlesRes.docs as Article[], articlesRes, articleLimit)
         : articlesRes,
     }
   }
 
-  const { videosRes, galleriesRes, articlesRes } = await getCachedOrCompute(
-    `content:cat:${category.id}:${activeTab}:${activeSort}`,
-    45_000,
-    loadCategoryContent,
-    { staleWhileRevalidateMs: 90_000 },
-  )
+  const shouldCache = currentPage <= 3
+  const { videosRes, galleriesRes, articlesRes } = shouldCache
+    ? await getCachedOrCompute(
+        `content:cat:${category.id}:${activeTab}:${activeSort}:p${currentPage}`,
+        45_000,
+        loadCategoryContent,
+        { staleWhileRevalidateMs: 90_000 },
+      )
+    : await loadCategoryContent()
 
   const videos = videosRes.docs as Video[]
   const galleries = galleriesRes.docs as Gallery[]
   const articles = articlesRes.docs as Article[]
   const totalCount = videosRes.totalDocs + galleriesRes.totalDocs + articlesRes.totalDocs
 
+  const catPath = `/categories/${encodeURIComponent(category.slug)}`
   const buildHref = (nextType: ChannelTab, nextSort: BasicSortMode) => {
     const paramsObj = new URLSearchParams()
     if (nextType !== 'all') paramsObj.set('type', nextType)
     if (nextSort !== 'latest') paramsObj.set('sort', nextSort)
     const q = paramsObj.toString()
-    const base = `/categories/${encodeURIComponent(category.slug)}`
-    return q ? `${base}?${q}` : base
+    return q ? `${catPath}?${q}` : catPath
   }
 
   const tabs: Array<{ key: ChannelTab; label: string; count: number }> = [
     { key: 'all', label: '全部', count: totalCount },
-    { key: 'videos', label: '视频', count: videosRes.totalDocs },
     { key: 'galleries', label: '写真', count: galleriesRes.totalDocs },
+    { key: 'videos', label: '视频', count: videosRes.totalDocs },
     { key: 'articles', label: '文章', count: articlesRes.totalDocs },
   ]
 
@@ -248,7 +273,6 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
     (activeTab === 'articles' && articles.length === 0)
 
   const serverUrl = getServerUrl()
-  const catPath = `/categories/${encodeURIComponent(category.slug)}`
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: category.name,
     description: category.description || `浏览「${category.name}」栏目下的全部内容`,
@@ -266,8 +290,31 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
     article: activeTab === 'all' || activeTab === 'articles' ? articles[0] : undefined,
   })
 
+  const activeChannelTotalPages =
+    activeTab === 'videos'
+      ? videosRes.totalPages
+      : activeTab === 'galleries'
+        ? galleriesRes.totalPages
+        : activeTab === 'articles'
+          ? articlesRes.totalPages
+          : 1
+  const activeChannelCurrentPage =
+    activeTab === 'videos'
+      ? (videosRes.page ?? currentPage)
+      : activeTab === 'galleries'
+        ? (galleriesRes.page ?? currentPage)
+        : activeTab === 'articles'
+          ? (articlesRes.page ?? currentPage)
+          : 1
+
+  const statSegments = [
+    `视频 ${videosRes.totalDocs}`,
+    `写真 ${galleriesRes.totalDocs}`,
+    `文章 ${articlesRes.totalDocs}`,
+  ]
+
   return (
-    <div className="space-y-8">
+    <div data-testid="category-detail-page" className="w-full space-y-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
@@ -283,18 +330,19 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
           className="mb-0"
         />
 
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
             <h1 className="page-title">{category.name}</h1>
-            <span
-              className="shrink-0 tabular-nums rounded-[6px] px-2.5 py-1 text-xs font-medium"
-              style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+            <p
+              data-testid="category-stats"
+              className="tabular-nums text-[12.5px] sm:text-[13px]"
+              style={{ color: 'var(--text-muted)' }}
             >
-              共 {totalCount} 条内容
-            </span>
+              {statSegments.join(' · ')}
+            </p>
           </div>
           {category.description ? (
-            <p className="max-w-2xl text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <p className="max-w-3xl text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               {category.description}
             </p>
           ) : null}
@@ -304,7 +352,11 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
           className="flex flex-col justify-between gap-3 border-b pb-1 sm:flex-row sm:items-center"
           style={{ borderColor: 'var(--border)' }}
         >
-          <div className="flex items-center gap-6 overflow-x-auto scroll-hint-x">
+          <nav
+            aria-label="栏目频道切换"
+            data-testid="category-channel-tabs"
+            className="flex items-center gap-6 overflow-x-auto scroll-hint-x"
+          >
             {tabs.map((tab) => {
               const active = activeTab === tab.key
               return (
@@ -312,23 +364,24 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
                   prefetch={false}
                   key={tab.key}
                   href={buildHref(tab.key, activeSort)}
+                  aria-current={active ? 'page' : undefined}
                   className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm transition-colors hover:text-[var(--text)] ${
                     active ? 'font-semibold text-[var(--text)]' : 'font-normal text-[var(--text-secondary)]'
                   }`}
                 >
                   <span>{tab.label}</span>
-                  <span className="tabular-nums text-xs opacity-70">{tab.count}</span>
+                  <span className="tabular-nums text-xs opacity-65">{tab.count}</span>
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[1.5px]"
+                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
                       style={{ backgroundColor: 'var(--text)' }}
                     />
                   )}
                 </Link>
               )
             })}
-          </div>
+          </nav>
 
           <div className="flex shrink-0 items-center gap-1 pb-2 sm:pb-1">
             {(
@@ -359,29 +412,35 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
       </header>
 
       {isEmpty ? (
-        <EmptyState title="该栏目下暂无内容" description="可以切换上方频道或返回全部栏目浏览其他内容" />
+        <EmptyState
+          title="该栏目下暂无内容"
+          description="可以切换上方频道或返回全部栏目浏览其他内容"
+          actionLabel={activeTab !== 'all' ? '查看栏目全部' : '浏览全部栏目'}
+          actionHref={activeTab !== 'all' ? buildHref('all', activeSort) : '/categories'}
+        />
       ) : (
         <div className="space-y-12">
+          {/* 精选视频区：全部概览最多 8 条（4 列满 2 行），单频道每页 12 条 */}
           {(activeTab === 'all' || activeTab === 'videos') && videos.length > 0 && (
-            <section className="space-y-5">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                  视频作品{' '}
-                  <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                    ({videosRes.totalDocs})
-                  </span>
-                </h2>
-                {videosRes.totalDocs > videos.length && (
+            <section data-testid="category-videos-section" className="space-y-5">
+              {activeTab === 'all' && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="section-title">
+                    视频{' '}
+                    <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {videosRes.totalDocs}
+                    </span>
+                  </h2>
                   <Link
                     prefetch={false}
-                    href={`/videos?category=${encodeURIComponent(category.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
-                    className="text-xs font-medium hover:underline"
+                    href={buildHref('videos', activeSort)}
+                    className="text-[13px] font-medium transition-colors hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    查看全部视频 →
+                    查看全部 →
                   </Link>
-                )}
-              </div>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
                 {videos.map((v, idx) => (
                   <VideoCard key={v.id} video={v} priority={idx === 0} eager={idx > 0 && idx < 4} />
@@ -390,68 +449,103 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
             </section>
           )}
 
+          {/* 精选写真区：全部概览最多 10 条（5 列满 2 行），单频道每页 20 条 */}
           {(activeTab === 'all' || activeTab === 'galleries') && galleries.length > 0 && (
             <section
-              className={`${activeTab === 'all' && videos.length > 0 ? 'cv-auto ' : ''}space-y-5 border-t pt-10 first:border-t-0 first:pt-0`}
+              data-testid="category-galleries-section"
+              className={`${activeTab === 'all' && videos.length > 0 ? 'cv-auto border-t pt-10 ' : ''}space-y-5`}
               style={{ borderColor: 'var(--border)' }}
             >
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                  写真图集{' '}
-                  <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                    ({galleriesRes.totalDocs})
-                  </span>
-                </h2>
-                {galleriesRes.totalDocs > galleries.length && (
+              {activeTab === 'all' && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="section-title">
+                    写真{' '}
+                    <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {galleriesRes.totalDocs}
+                    </span>
+                  </h2>
                   <Link
                     prefetch={false}
-                    href={`/galleries?category=${encodeURIComponent(category.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
-                    className="text-xs font-medium hover:underline"
+                    href={buildHref('galleries', activeSort)}
+                    className="text-[13px] font-medium transition-colors hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    查看全部图集 →
+                    查看全部 →
                   </Link>
-                )}
-              </div>
+                </div>
+              )}
               <MasonryGallery galleries={galleries} keyPrefix="cat-g" priorityCount={videos.length === 0 ? 4 : 0} />
             </section>
           )}
 
+          {/* 精选文章区：PC 满宽 2/3 列卡片网格（彻底消除右侧纯白），手机复用左文右图紧凑杂志行；全部概览最多 6 条，单频道每页 12 条 */}
           {(activeTab === 'all' || activeTab === 'articles') && articles.length > 0 && (
             <section
-              className={`${activeTab === 'all' && (videos.length > 0 || galleries.length > 0) ? 'cv-auto ' : ''}space-y-5 border-t pt-10 first:border-t-0 first:pt-0`}
+              data-testid="category-articles-section"
+              className={`${activeTab === 'all' && (videos.length > 0 || galleries.length > 0) ? 'cv-auto border-t pt-10 ' : ''}space-y-5`}
               style={{ borderColor: 'var(--border)' }}
             >
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                  专栏文章{' '}
-                  <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                    ({articlesRes.totalDocs})
-                  </span>
-                </h2>
-                {articlesRes.totalDocs > articles.length && (
+              {activeTab === 'all' && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="section-title">
+                    文章{' '}
+                    <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {articlesRes.totalDocs}
+                    </span>
+                  </h2>
                   <Link
                     prefetch={false}
-                    href={`/articles?category=${encodeURIComponent(category.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
-                    className="text-xs font-medium hover:underline"
+                    href={buildHref('articles', activeSort)}
+                    className="text-[13px] font-medium transition-colors hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    查看全部文章 →
+                    查看全部 →
                   </Link>
-                )}
+                </div>
+              )}
+
+              {/* 手机端（< 768px）：左文右图紧凑杂志行 */}
+              <div data-testid="category-articles-mobile-list" className="md:hidden">
+                {articles.map((a, idx) => (
+                  <ArticleCard
+                    key={`m-${a.id}`}
+                    article={a}
+                    layout="mobile-row"
+                    priority={videos.length === 0 && galleries.length === 0 && idx === 0}
+                    eager={videos.length === 0 && galleries.length === 0 && idx > 0 && idx < 4}
+                  />
+                ))}
               </div>
-              <div className="max-w-4xl">
+
+              {/* PC 与平板端（>= 768px）：满宽 2/3 列标准卡片网格 */}
+              <div
+                data-testid="category-articles-grid"
+                className="hidden w-full gap-6 md:grid md:grid-cols-2 lg:grid-cols-3"
+              >
                 {articles.map((a, idx) => (
                   <ArticleCard
                     key={a.id}
                     article={a}
-                    layout="row"
+                    layout="grid"
                     priority={videos.length === 0 && galleries.length === 0 && idx === 0}
-                    eager={videos.length === 0 && galleries.length === 0 && idx > 0 && idx < 3}
+                    eager={videos.length === 0 && galleries.length === 0 && idx > 0 && idx < 6}
                   />
                 ))}
               </div>
             </section>
+          )}
+
+          {/* 单频道 Tab 完整满行分页 */}
+          {activeTab !== 'all' && activeChannelTotalPages > 1 && (
+            <Pagination
+              basePath={catPath}
+              currentPage={activeChannelCurrentPage}
+              totalPages={activeChannelTotalPages}
+              searchParams={{
+                type: activeTab,
+                sort: activeSort !== 'latest' ? activeSort : undefined,
+              }}
+            />
           )}
         </div>
       )}

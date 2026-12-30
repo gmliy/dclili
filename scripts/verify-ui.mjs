@@ -1099,65 +1099,67 @@ async function runFrontendPolishSuite(browser, token) {
   const createdGalleryIds = []
   const createdArticleIds = []
   const createdVideoIds = []
+  let createdCategoryId = null
   let createdMediaId = null
 
-  // Ensure at least 2 published galleries, 3 published articles, and 1 published video exist
+  // Ensure a test category + multi-image gallery (>= 18 images) + 3 articles + 1 video exist
   let gallerySlugs = []
+  let multiImageGallerySlug = null
   let articleSlugs = []
   let videoSlugs = []
   let articleSlug = null
   let videoSlug = null
+  let categorySlug = null
+  let categoryName = null
   try {
-    const [existingRes, existingArtRes, existingVidRes] = await Promise.all([
-      fetch(`${BASE_URL}/api/galleries?limit=2&where[status][equals]=published`, {
-        headers: { Cookie: cookieHeader },
-      }),
-      fetch(`${BASE_URL}/api/articles?limit=3&where[status][equals]=published`, {
-        headers: { Cookie: cookieHeader },
-      }),
-      fetch(`${BASE_URL}/api/videos?limit=1&where[status][equals]=published`, {
-        headers: { Cookie: cookieHeader },
-      }),
-    ])
-    if (existingRes.ok) {
-      const existingJson = await existingRes.json()
-      const docs = Array.isArray(existingJson.docs) ? existingJson.docs : []
-      gallerySlugs = docs.map((d) => ({ id: d.id, slug: d.slug })).filter((d) => d.slug)
+    // Upload a 1x1 PNG to /api/media so Galleries.images & Article/Video coverImage pass validation
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const formData = new FormData()
+    formData.append('file', new Blob([pngBytes], { type: 'image/png' }), 'ci-verify-1x1.png')
+    formData.append('_payload', JSON.stringify({ alt: 'CI verify placeholder' }))
+    const mediaRes = await fetch(`${BASE_URL}/api/media`, {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      body: formData,
+    })
+    if (mediaRes.ok) {
+      const mediaJson = await mediaRes.json()
+      createdMediaId = mediaJson?.doc?.id ?? mediaJson?.id ?? null
     }
-    if (existingArtRes.ok) {
-      const artJson = await existingArtRes.json()
-      const artDocs = Array.isArray(artJson.docs) ? artJson.docs : []
-      articleSlugs = artDocs.map((d) => d.slug).filter(Boolean)
-      if (articleSlugs[0]) articleSlug = articleSlugs[0]
-    }
-    if (existingVidRes.ok) {
-      const vidJson = await existingVidRes.json()
-      const vidDocs = Array.isArray(vidJson.docs) ? vidJson.docs : []
-      videoSlugs = vidDocs.map((d) => d.slug).filter(Boolean)
-      if (videoSlugs[0]) videoSlug = videoSlugs[0]
-    }
-    if (gallerySlugs.length < 2 || articleSlugs.length < 3 || videoSlugs.length < 1) {
-      // Upload a 1x1 PNG to /api/media so Galleries.images & Article/Video coverImage pass validation
-      const pngBytes = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-        'base64',
-      )
-      const formData = new FormData()
-      formData.append('file', new Blob([pngBytes], { type: 'image/png' }), 'ci-verify-1x1.png')
-      formData.append('_payload', JSON.stringify({ alt: 'CI verify placeholder' }))
-      const mediaRes = await fetch(`${BASE_URL}/api/media`, {
-        method: 'POST',
-        headers: { Cookie: cookieHeader, Origin: BASE_URL },
-        body: formData,
-      })
-      if (mediaRes.ok) {
-        const mediaJson = await mediaRes.json()
-        createdMediaId = mediaJson?.doc?.id ?? mediaJson?.id ?? null
+
+    // Create a dedicated CI category so breadcrumbs & /categories/[slug] are deterministic
+    const catSlug = `ci-verify-cat-${Date.now()}`
+    const catRes = await fetch(`${BASE_URL}/api/categories`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookieHeader,
+        'Content-Type': 'application/json',
+        Origin: BASE_URL,
+      },
+      body: JSON.stringify({
+        name: '精选视觉',
+        slug: catSlug,
+        description: 'CI 自动验证栏目：用于检验精选概览、满宽文章网格与面包屑精简。',
+      }),
+    })
+    if (catRes.ok) {
+      const catJson = await catRes.json()
+      const catDoc = catJson?.doc || catJson
+      if (catDoc?.id && catDoc?.slug) {
+        createdCategoryId = catDoc.id
+        categorySlug = catDoc.slug
+        categoryName = catDoc.name || '精选视觉'
       }
     }
+
+    // Seed 2 portrait galleries in this category; first has 18 images to verify 15-item initial batch in 连看 & 缩略图
     while (gallerySlugs.length < 2 && createdMediaId) {
       const idx = gallerySlugs.length + 1
       const slug = `ci-verify-gallery-${Date.now()}-${idx}`
+      const imageCount = idx === 1 ? 18 : 4
       const createRes = await fetch(`${BASE_URL}/api/galleries`, {
         method: 'POST',
         headers: {
@@ -1171,8 +1173,9 @@ async function runFrontendPolishSuite(browser, token) {
           galleryType: 'portrait',
           status: 'published',
           accessLevel: 'public',
+          ...(createdCategoryId ? { categories: [createdCategoryId] } : {}),
           coverImage: createdMediaId,
-          images: [{ image: createdMediaId }],
+          images: Array.from({ length: imageCount }, () => ({ image: createdMediaId })),
         }),
       })
       if (!createRes.ok) break
@@ -1181,6 +1184,7 @@ async function runFrontendPolishSuite(browser, token) {
       if (doc?.id && doc?.slug) {
         createdGalleryIds.push(doc.id)
         gallerySlugs.push({ id: doc.id, slug: doc.slug })
+        if (idx === 1) multiImageGallerySlug = doc.slug
       } else {
         break
       }
@@ -1201,6 +1205,7 @@ async function runFrontendPolishSuite(browser, token) {
           summary: 'Verifying 1440px left-main right-sidebar article detail and 3-col articles grid.',
           status: 'published',
           accessLevel: 'public',
+          ...(createdCategoryId ? { categories: [createdCategoryId] } : {}),
           ...(createdMediaId ? { coverImage: createdMediaId } : {}),
           content: {
             root: {
@@ -1267,6 +1272,7 @@ async function runFrontendPolishSuite(browser, token) {
           videoUrl: 'https://example.com/ci-verify.mp4',
           status: 'published',
           accessLevel: 'public',
+          ...(createdCategoryId ? { categories: [createdCategoryId] } : {}),
           ...(createdMediaId ? { coverImage: createdMediaId } : {}),
         }),
       })
@@ -1319,14 +1325,15 @@ async function runFrontendPolishSuite(browser, token) {
 
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
 
-    // Assert PC header has core channels (写真 / 视频 / 文章 / 会员) and zero line wrapping (top-level nav items only)
+    // Assert PC header has core channels (首页 / 写真 / 视频 / 文章), excludes 会员, and zero line wrapping
     const headerCheck = await page.evaluate(() => {
       const nav = document.querySelector('header nav[aria-label="主导航"]')
       if (!nav) return { ok: false, reason: 'missing desktop nav' }
       const links = Array.from(nav.querySelectorAll(':scope > a, :scope > div.group > a'))
       const texts = links.map((a) => (a.textContent || '').trim())
-      const required = ['写真', '视频', '文章', '会员']
+      const required = ['写真', '视频', '文章']
       const missing = required.filter((label) => !texts.includes(label))
+      const hasVip = texts.includes('会员')
       const wrapped = links
         .filter((a) => {
           const r = a.getBoundingClientRect()
@@ -1338,20 +1345,21 @@ async function runFrontendPolishSuite(browser, token) {
         .filter((t) => t > 0)
       const rowSpread = tops.length > 0 ? Math.max(...tops) - Math.min(...tops) : 0
       return {
-        ok: missing.length === 0 && wrapped.length === 0 && rowSpread <= 6,
+        ok: missing.length === 0 && !hasVip && wrapped.length === 0 && rowSpread <= 6,
         texts,
         missing,
+        hasVip,
         wrapped,
         rowSpread,
       }
     })
     if (headerCheck.ok) {
       pass(
-        '[Desktop-1440] PC header core channels & single-line nav',
+        '[Desktop-1440] PC header core channels (no 会员) & single-line nav',
         `items=${headerCheck.texts.join(',')}, rowSpread=${headerCheck.rowSpread}px`,
       )
     } else {
-      fail('[Desktop-1440] PC header core channels & single-line nav', JSON.stringify(headerCheck))
+      fail('[Desktop-1440] PC header core channels (no 会员) & single-line nav', JSON.stringify(headerCheck))
     }
 
     // Assert PC inline search input: typing shows only 1 clear button and dropdown does not overflow viewport
@@ -1474,7 +1482,7 @@ async function runFrontendPolishSuite(browser, token) {
       await page.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
         waitUntil: 'networkidle',
       })
-      const articleCheck = await page.evaluate(() => {
+      const articleCheck = await page.evaluate((expectedCat) => {
         const mainEl = document.querySelector('main')
         const layout = document.querySelector('[data-testid="article-detail-layout"]')
         const mainCol = document.querySelector('[data-testid="article-main-col"]')
@@ -1498,7 +1506,12 @@ async function runFrontendPolishSuite(browser, token) {
         const rightAligned = Math.abs(sb.right - contentRight) <= 4
         const sidebarWidthOk = Math.abs(sb.width - 320) <= 4
         const tocRuleOk = h2Count >= 2 ? Boolean(toc) : !toc
-        const bcText = (breadcrumb.textContent || '').trim()
+        const bcItems = Array.from(breadcrumb.querySelectorAll('li')).map((li) =>
+          (li.textContent || '').replace(/^\/\s*/, '').trim(),
+        )
+        const hasFloatingCatBadge = Boolean(
+          document.querySelector('[data-testid="article-header"] a[href*="category="]'),
+        )
         const hasBreadcrumbJsonLd = Array.from(document.querySelectorAll('script[type="application/ld+json"]')).some(
           (s) => (s.textContent || '').includes('BreadcrumbList'),
         )
@@ -1511,6 +1524,11 @@ async function runFrontendPolishSuite(browser, token) {
             (hasLeftArrow || /^(←\s*)?(专栏文章|返回文章|返回视频|返回写真)$/.test(txt))
           )
         })
+        const bcOnlyHomeAndCat =
+          bcItems[0] === '首页' &&
+          bcItems.length <= 2 &&
+          !bcItems.includes('文章') &&
+          (expectedCat ? bcItems[1] === expectedCat : true)
         return {
           ok:
             layoutCols === 2 &&
@@ -1518,8 +1536,8 @@ async function runFrontendPolishSuite(browser, token) {
             rightAligned &&
             sidebarWidthOk &&
             tocRuleOk &&
-            bcText.includes('首页') &&
-            bcText.includes('文章') &&
+            bcOnlyHomeAndCat &&
+            !hasFloatingCatBadge &&
             hasBreadcrumbJsonLd &&
             !isolatedBackBtn,
           layoutCols,
@@ -1532,50 +1550,58 @@ async function runFrontendPolishSuite(browser, token) {
           sidebarWidth: Math.round(sb.width),
           h2Count,
           tocRendered: Boolean(toc),
+          bcItems,
+          hasFloatingCatBadge,
           hasBreadcrumbJsonLd,
           isolatedBackBtn,
         }
-      })
+      }, categoryName)
       if (articleCheck.ok) {
-        pass('[Desktop-1440] /articles/[slug] 1440px aligned left-main/320px-sidebar, breadcrumb & no back btn', JSON.stringify(articleCheck))
+        pass('[Desktop-1440] /articles/[slug] 1440px aligned, simplified breadcrumb (首页/分类名) & no floating cat badge', JSON.stringify(articleCheck))
       } else {
-        fail('[Desktop-1440] /articles/[slug] 1440px aligned left-main/320px-sidebar, breadcrumb & no back btn', JSON.stringify(articleCheck))
+        fail('[Desktop-1440] /articles/[slug] 1440px aligned, simplified breadcrumb (首页/分类名) & no floating cat badge', JSON.stringify(articleCheck))
       }
     }
 
-    // Assert /videos/[slug] PC shows breadcrumb & no isolated back button
+    // Assert /videos/[slug] PC shows simplified breadcrumb (首页 / 分类名) & no isolated back button
     if (videoSlug) {
       await page.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, {
         waitUntil: 'networkidle',
       })
-      const videoBcCheck = await page.evaluate(() => {
+      const videoBcCheck = await page.evaluate((expectedCat) => {
         const mainEl = document.querySelector('main')
         const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
         if (!mainEl || !breadcrumb) return { ok: false, reason: 'missing breadcrumb' }
         const mainCs = getComputedStyle(mainEl)
         const contentLeft = mainEl.getBoundingClientRect().left + (parseFloat(mainCs.paddingLeft) || 0)
         const bcRect = breadcrumb.getBoundingClientRect()
-        const bcText = (breadcrumb.textContent || '').trim()
+        const bcItems = Array.from(breadcrumb.querySelectorAll('li')).map((li) =>
+          (li.textContent || '').replace(/^\/\s*/, '').trim(),
+        )
         const isolatedBackBtn = Array.from(document.querySelectorAll('a')).some((a) => {
           const txt = (a.textContent || '').trim()
           const inBc = breadcrumb.contains(a)
           return !inBc && a.getBoundingClientRect().width > 0 && /^(←\s*)?(返回视频|视频频道)$/.test(txt)
         })
+        const bcOnlyHomeAndCat =
+          bcItems[0] === '首页' &&
+          bcItems.length <= 2 &&
+          !bcItems.includes('视频') &&
+          (expectedCat ? bcItems[1] === expectedCat : true)
         return {
           ok:
             bcRect.width > 0 &&
             Math.abs(bcRect.left - contentLeft) <= 4 &&
-            bcText.includes('首页') &&
-            bcText.includes('视频') &&
+            bcOnlyHomeAndCat &&
             !isolatedBackBtn,
-          bcText: bcText.slice(0, 60),
+          bcItems,
           isolatedBackBtn,
         }
-      })
+      }, categoryName)
       if (videoBcCheck.ok) {
-        pass('[Desktop-1440] /videos/[slug] breadcrumb visible & no isolated back button', JSON.stringify(videoBcCheck))
+        pass('[Desktop-1440] /videos/[slug] simplified breadcrumb (首页/分类名) & no isolated back button', JSON.stringify(videoBcCheck))
       } else {
-        fail('[Desktop-1440] /videos/[slug] breadcrumb visible & no isolated back button', JSON.stringify(videoBcCheck))
+        fail('[Desktop-1440] /videos/[slug] simplified breadcrumb (首页/分类名) & no isolated back button', JSON.stringify(videoBcCheck))
       }
     }
 
@@ -1656,40 +1682,100 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /vip identity card, redeem card & 2x2 perks hierarchy', JSON.stringify(vipCheck))
     }
 
-    // Assert gallery detail page shows breadcrumb (no isolated back button) & Share button opens visible Share dialog
+    // Assert clicking gallery card from /photosets lands at window.scrollY === 0, 3-mode viewer (15/batch), simplified breadcrumb & Share dialog
     if (gallerySlugs.length > 0) {
-      const targetSlug = gallerySlugs[0].slug
-      await page.goto(`${BASE_URL}/galleries/${encodeURIComponent(targetSlug)}`, {
-        waitUntil: 'networkidle',
-      })
-      const galleryBcCheck = await page.evaluate(() => {
+      const targetSlug = multiImageGallerySlug || gallerySlugs[0].slug
+      await page.goto(`${BASE_URL}/photosets`, { waitUntil: 'networkidle' })
+      await page.evaluate(() => window.scrollTo(0, 420))
+      await page.waitForTimeout(120)
+      const targetCardLink = page.locator(`a[href="/galleries/${encodeURIComponent(targetSlug)}"]`).first()
+      if ((await targetCardLink.count()) > 0) {
+        await targetCardLink.click()
+        await page.waitForURL((u) => u.pathname.startsWith('/galleries/'), { timeout: 10000 })
+        await page.waitForLoadState('networkidle')
+        await page.waitForTimeout(200)
+        const scrollY = await page.evaluate(() => window.scrollY)
+        if (scrollY === 0) {
+          pass('[Desktop-1440] list -> /galleries/[slug] scrollY === 0', `scrollY=${scrollY}`)
+        } else {
+          fail('[Desktop-1440] list -> /galleries/[slug] scrollY === 0', `scrollY=${scrollY}`)
+        }
+      } else {
+        await page.goto(`${BASE_URL}/galleries/${encodeURIComponent(targetSlug)}`, {
+          waitUntil: 'networkidle',
+        })
+      }
+
+      const galleryBcCheck = await page.evaluate((expectedCat) => {
         const mainEl = document.querySelector('main')
         const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
         if (!mainEl || !breadcrumb) return { ok: false, reason: 'missing breadcrumb' }
         const mainCs = getComputedStyle(mainEl)
         const contentLeft = mainEl.getBoundingClientRect().left + (parseFloat(mainCs.paddingLeft) || 0)
         const bcRect = breadcrumb.getBoundingClientRect()
-        const bcText = (breadcrumb.textContent || '').trim()
+        const bcItems = Array.from(breadcrumb.querySelectorAll('li')).map((li) =>
+          (li.textContent || '').replace(/^\/\s*/, '').trim(),
+        )
         const isolatedBackBtn = Array.from(document.querySelectorAll('a')).some((a) => {
           const txt = (a.textContent || '').trim()
           const inBc = breadcrumb.contains(a)
           return !inBc && a.getBoundingClientRect().width > 0 && /^(←\s*)?(写真频道|图集频道|返回写真|返回图集)$/.test(txt)
         })
+        const bcOnlyHomeAndCat =
+          bcItems[0] === '首页' &&
+          bcItems.length <= 2 &&
+          !bcItems.includes('写真') &&
+          !bcItems.includes('图集') &&
+          (expectedCat ? bcItems[1] === expectedCat : true)
         return {
           ok:
             bcRect.width > 0 &&
             Math.abs(bcRect.left - contentLeft) <= 4 &&
-            bcText.includes('首页') &&
-            (bcText.includes('写真') || bcText.includes('图集')) &&
+            bcOnlyHomeAndCat &&
             !isolatedBackBtn,
-          bcText: bcText.slice(0, 60),
+          bcItems,
           isolatedBackBtn,
         }
-      })
+      }, categoryName)
       if (galleryBcCheck.ok) {
-        pass('[Desktop-1440] /galleries/[slug] breadcrumb visible & no isolated back button', JSON.stringify(galleryBcCheck))
+        pass('[Desktop-1440] /galleries/[slug] simplified breadcrumb (首页/分类名) & no isolated back button', JSON.stringify(galleryBcCheck))
       } else {
-        fail('[Desktop-1440] /galleries/[slug] breadcrumb visible & no isolated back button', JSON.stringify(galleryBcCheck))
+        fail('[Desktop-1440] /galleries/[slug] simplified breadcrumb (首页/分类名) & no isolated back button', JSON.stringify(galleryBcCheck))
+      }
+
+      // Assert PC 3-mode switcher (单张 / 连看 / 缩略图) & 15-item initial batch
+      const switcher = page.locator('[data-testid="gallery-mode-switcher"]')
+      await switcher.waitFor({ state: 'visible', timeout: 8000 })
+      const modeTexts = await switcher.locator('button').allInnerTexts()
+      const modesTrimmed = modeTexts.map((t) => t.trim())
+      await switcher.locator('button[data-gallery-mode="stream"]').click()
+      await page.waitForTimeout(150)
+      const streamCount = await page.locator('[data-testid="gallery-stream-item"]').count()
+      await switcher.locator('button[data-gallery-mode="grid"]').click()
+      await page.waitForTimeout(150)
+      const gridMetrics = await page.evaluate(() => {
+        const list = document.querySelector('[data-testid="gallery-grid-list"]')
+        const items = document.querySelectorAll('[data-testid="gallery-grid-item"]').length
+        const cols = list ? getComputedStyle(list).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length : 0
+        return { items, cols }
+      })
+      await switcher.locator('button[data-gallery-mode="stage"]').click()
+      await page.waitForTimeout(100)
+      const pcModesOk =
+        modesTrimmed.join('|') === '单张|连看|缩略图' &&
+        streamCount === 15 &&
+        gridMetrics.items === 15 &&
+        gridMetrics.cols === 3
+      if (pcModesOk) {
+        pass(
+          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图) & 15-item batch',
+          `modes=${modesTrimmed.join('/')}, stream=${streamCount}, grid=${gridMetrics.items} (${gridMetrics.cols} cols)`,
+        )
+      } else {
+        fail(
+          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图) & 15-item batch',
+          JSON.stringify({ modesTrimmed, streamCount, gridMetrics }),
+        )
       }
 
       const shareBtn = page.locator('button[data-share-trigger="true"]').first()
@@ -1709,6 +1795,61 @@ async function runFrontendPolishSuite(browser, token) {
       await page.keyboard.press('Escape')
     } else {
       fail('[Desktop-1440] /galleries/[slug] Share button visible feedback', 'no gallery available to test')
+    }
+
+    // Assert /categories/[slug] PC simplified breadcrumb (首页/分类名), full-width 3-col articles grid (no right white void) & curated overview
+    if (categorySlug) {
+      await page.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, {
+        waitUntil: 'networkidle',
+      })
+      const catCheck = await page.evaluate((expectedCat) => {
+        const mainEl = document.querySelector('main')
+        const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
+        const articlesGrid = document.querySelector('[data-testid="category-articles-grid"]')
+        const mobileList = document.querySelector('[data-testid="category-articles-mobile-list"]')
+        const stats = document.querySelector('[data-testid="category-stats"]')
+        if (!mainEl || !breadcrumb || !articlesGrid) {
+          return { ok: false, reason: 'missing main/breadcrumb/category-articles-grid' }
+        }
+        const mainCs = getComputedStyle(mainEl)
+        const mainRect = mainEl.getBoundingClientRect()
+        const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
+        const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
+        const agRect = articlesGrid.getBoundingClientRect()
+        const agCols = getComputedStyle(articlesGrid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+        const fullWidthAligned =
+          Math.abs(agRect.left - contentLeft) <= 4 && Math.abs(agRect.right - contentRight) <= 4
+        const mobileHidden = !mobileList || getComputedStyle(mobileList).display === 'none'
+        const bcItems = Array.from(breadcrumb.querySelectorAll('li')).map((li) =>
+          (li.textContent || '').replace(/^\/\s*/, '').trim(),
+        )
+        const bcOk =
+          bcItems.length === 2 &&
+          bcItems[0] === '首页' &&
+          bcItems[1] === expectedCat &&
+          !bcItems.includes('栏目分类')
+        const viewAllLinks = Array.from(mainEl.querySelectorAll('a')).filter((a) =>
+          (a.textContent || '').includes('查看全部'),
+        ).length
+        return {
+          ok: bcOk && agCols === 3 && fullWidthAligned && mobileHidden && viewAllLinks >= 3 && Boolean(stats),
+          bcItems,
+          agCols,
+          gridLeft: Math.round(agRect.left),
+          contentLeft: Math.round(contentLeft),
+          gridRight: Math.round(agRect.right),
+          contentRight: Math.round(contentRight),
+          fullWidthAligned,
+          mobileHidden,
+          viewAllLinks,
+          statsText: (stats?.textContent || '').trim(),
+        }
+      }, categoryName)
+      if (catCheck.ok) {
+        pass('[Desktop-1440] /categories/[slug] simplified breadcrumb, curated overview & full-width 3-col articles (no right void)', JSON.stringify(catCheck))
+      } else {
+        fail('[Desktop-1440] /categories/[slug] simplified breadcrumb, curated overview & full-width 3-col articles (no right void)', JSON.stringify(catCheck))
+      }
     }
 
     if (jsErrors.length === 0) {
@@ -1733,6 +1874,7 @@ async function runFrontendPolishSuite(browser, token) {
       ...(articleSlug ? [`/articles/${encodeURIComponent(articleSlug)}`] : []),
       ...(videoSlug ? [`/videos/${encodeURIComponent(videoSlug)}`] : []),
       ...(gallerySlugs[0] ? [`/galleries/${encodeURIComponent(gallerySlugs[0].slug)}`] : []),
+      ...(categorySlug ? [`/categories/${encodeURIComponent(categorySlug)}`] : []),
       '/account',
       '/account?tab=history',
       '/vip',
@@ -1827,9 +1969,13 @@ async function runFrontendPolishSuite(browser, token) {
 
         if (articleSlug) {
           await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, { waitUntil: 'networkidle' })
-          const mobileBcCheck = await vpPage.evaluate(() => {
+          const mobileBcCheck = await vpPage.evaluate((expectedCat) => {
             const mbc = document.querySelector('[data-testid="breadcrumb-mobile"]')
-            const txt = (mbc?.textContent || '').trim()
+            const bcItems = mbc
+              ? Array.from(mbc.querySelectorAll('li')).map((li) =>
+                  (li.textContent || '').replace(/^\/\s*/, '').trim(),
+                )
+              : []
             const mainEl = document.querySelector('main')
             const hasBackLabel = mainEl
               ? Array.from(mainEl.querySelectorAll('a')).some((a) => {
@@ -1839,16 +1985,100 @@ async function runFrontendPolishSuite(browser, token) {
                   return a.getBoundingClientRect().width > 0 && (hasLeftArrow || /^(←\s*)?专栏文章$/.test(txt))
                 })
               : false
+            const bcOk =
+              bcItems[0] === '首页' &&
+              bcItems.length <= 2 &&
+              !bcItems.includes('文章') &&
+              (expectedCat ? bcItems[1] === expectedCat : true)
             return {
-              ok: Boolean(mbc && mbc.getBoundingClientRect().width > 0 && txt.includes('首页') && txt.includes('文章') && !hasBackLabel),
-              txt,
+              ok: Boolean(mbc && mbc.getBoundingClientRect().width > 0 && bcOk && !hasBackLabel),
+              bcItems,
               hasBackLabel,
             }
-          })
+          }, categoryName)
           if (mobileBcCheck.ok) {
-            pass(`[Frontend ${vp.name}px] /articles/[slug] compact mobile breadcrumb & no back label`, JSON.stringify(mobileBcCheck))
+            pass(`[Frontend ${vp.name}px] /articles/[slug] simplified mobile breadcrumb (首页/分类名) & no back label`, JSON.stringify(mobileBcCheck))
           } else {
-            fail(`[Frontend ${vp.name}px] /articles/[slug] compact mobile breadcrumb & no back label`, JSON.stringify(mobileBcCheck))
+            fail(`[Frontend ${vp.name}px] /articles/[slug] simplified mobile breadcrumb (首页/分类名) & no back label`, JSON.stringify(mobileBcCheck))
+          }
+        }
+
+        // Mobile (375px): mobile drawer main nav excludes 会员
+        const menuBtn = vpPage.locator('button[aria-label="打开菜单"]:visible').first()
+        if ((await menuBtn.count()) > 0) {
+          await menuBtn.click()
+          const drawerNav = vpPage.locator('[role="dialog"][aria-label="导航菜单"] nav[aria-label="侧边导航"]')
+          await drawerNav.waitFor({ state: 'visible', timeout: 5000 })
+          const drawerHasVip = await drawerNav.locator('a[href="/vip"]').count()
+          if (drawerHasVip === 0) {
+            pass(`[Frontend ${vp.name}px] mobile drawer main nav excludes 会员`, 'vipLinks=0')
+          } else {
+            fail(`[Frontend ${vp.name}px] mobile drawer main nav excludes 会员`, `vipLinks=${drawerHasVip}`)
+          }
+          await vpPage.locator('button[aria-label="关闭菜单"]').first().click()
+          await vpPage.waitForTimeout(150)
+        }
+
+        // Mobile (375px): gallery 3-mode viewer (单张 / 连看 / 缩略图) & 15-item initial batch
+        if (multiImageGallerySlug) {
+          await vpPage.goto(`${BASE_URL}/galleries/${encodeURIComponent(multiImageGallerySlug)}`, { waitUntil: 'networkidle' })
+          const mSwitcher = vpPage.locator('[data-testid="gallery-mode-switcher"]')
+          await mSwitcher.waitFor({ state: 'visible', timeout: 8000 })
+          const mModeTexts = (await mSwitcher.locator('button').allInnerTexts()).map((t) => t.trim())
+          await mSwitcher.locator('button[data-gallery-mode="stream"]').click()
+          await vpPage.waitForTimeout(150)
+          const mStreamCount = await vpPage.locator('[data-testid="gallery-stream-item"]').count()
+          await mSwitcher.locator('button[data-gallery-mode="grid"]').click()
+          await vpPage.waitForTimeout(150)
+          const mGridMetrics = await vpPage.evaluate(() => {
+            const list = document.querySelector('[data-testid="gallery-grid-list"]')
+            const items = document.querySelectorAll('[data-testid="gallery-grid-item"]').length
+            const cols = list ? getComputedStyle(list).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length : 0
+            return { items, cols }
+          })
+          if (
+            mModeTexts.join('|') === '单张|连看|缩略图' &&
+            mStreamCount === 15 &&
+            mGridMetrics.items === 15 &&
+            mGridMetrics.cols === 3
+          ) {
+            pass(
+              `[Frontend ${vp.name}px] /galleries/[slug] 3-mode switcher & 15-item batch`,
+              `modes=${mModeTexts.join('/')}, stream=${mStreamCount}, grid=${mGridMetrics.items} (${mGridMetrics.cols} cols)`,
+            )
+          } else {
+            fail(
+              `[Frontend ${vp.name}px] /galleries/[slug] 3-mode switcher & 15-item batch`,
+              JSON.stringify({ mModeTexts, mStreamCount, mGridMetrics }),
+            )
+          }
+        }
+
+        // Mobile (375px): /categories/[slug] compact mobile article rows & simplified breadcrumb
+        if (categorySlug) {
+          await vpPage.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
+          const mCatCheck = await vpPage.evaluate((expectedCat) => {
+            const mobileList = document.querySelector('[data-testid="category-articles-mobile-list"]')
+            const desktopGrid = document.querySelector('[data-testid="category-articles-grid"]')
+            const mbc = document.querySelector('[data-testid="breadcrumb-mobile"]')
+            const bcItems = mbc
+              ? Array.from(mbc.querySelectorAll('li')).map((li) =>
+                  (li.textContent || '').replace(/^\/\s*/, '').trim(),
+                )
+              : []
+            const rows = mobileList ? mobileList.querySelectorAll('[data-testid="article-mobile-row"]').length : 0
+            const gridHidden = !desktopGrid || getComputedStyle(desktopGrid).display === 'none'
+            return {
+              ok: rows >= 3 && gridHidden && bcItems[0] === '首页' && bcItems[1] === expectedCat && bcItems.length === 2,
+              rows,
+              gridHidden,
+              bcItems,
+            }
+          }, categoryName)
+          if (mCatCheck.ok) {
+            pass(`[Frontend ${vp.name}px] /categories/[slug] mobile article rows & simplified breadcrumb`, JSON.stringify(mCatCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] /categories/[slug] mobile article rows & simplified breadcrumb`, JSON.stringify(mCatCheck))
           }
         }
       }
@@ -1925,6 +2155,12 @@ async function runFrontendPolishSuite(browser, token) {
     }
     for (const id of createdVideoIds) {
       await fetch(`${BASE_URL}/api/videos/${id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+    if (createdCategoryId) {
+      await fetch(`${BASE_URL}/api/categories/${createdCategoryId}`, {
         method: 'DELETE',
         headers: { Cookie: cookieHeader, Origin: BASE_URL },
       }).catch(() => {})
