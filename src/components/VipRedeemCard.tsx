@@ -1,6 +1,5 @@
 'use client'
 
-import { Ticket } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
@@ -10,9 +9,10 @@ import { trackEvent } from '@/lib/analytics'
 
 type VipRedeemCardProps = {
   isLoggedIn: boolean
+  primary?: boolean
 }
 
-export function VipRedeemCard({ isLoggedIn }: VipRedeemCardProps) {
+export function VipRedeemCard({ isLoggedIn, primary = false }: VipRedeemCardProps) {
   const router = useRouter()
   const [code, setCode] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -26,7 +26,7 @@ export function VipRedeemCard({ isLoggedIn }: VipRedeemCardProps) {
     }
     const trimmed = code.trim()
     if (!trimmed) {
-      setMessage({ type: 'err', text: '请输入有效的 VIP 卡密兑换码' })
+      setMessage({ type: 'err', text: '请输入兑换码' })
       return
     }
     setSubmitting(true)
@@ -43,14 +43,14 @@ export function VipRedeemCard({ isLoggedIn }: VipRedeemCardProps) {
         durationDays?: number
       }
       if (!res.ok || !data.ok) {
-        setMessage({ type: 'err', text: data.error || '兑换失败，请核对卡密是否正确或已使用' })
+        setMessage({ type: 'err', text: data.error || '兑换失败，请核对兑换码是否正确或已使用' })
       } else {
         setMessage({
           type: 'ok',
           text:
             data.durationDays === 0
-              ? '兑换成功！已为你激活永久 VIP 会员权益。'
-              : `兑换成功！已为你增加 ${data.durationDays} 天 VIP 会员有效期。`,
+              ? '兑换成功，已开通永久会员'
+              : `兑换成功，已增加 ${data.durationDays} 天会员`,
         })
         trackEvent('vip_redeem', { status: 'success', duration_days: data.durationDays ?? 0 })
         setCode('')
@@ -66,43 +66,42 @@ export function VipRedeemCard({ isLoggedIn }: VipRedeemCardProps) {
   return (
     <section
       id="redeem"
-      className="rounded-[10px] border p-5 sm:p-6"
-      style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+      className={primary ? 'scroll-mt-24 space-y-4' : 'scroll-mt-24 border-t pt-8'}
+      style={!primary ? { borderColor: 'var(--border)' } : undefined}
     >
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Ticket className="h-4 w-4" style={{ color: 'var(--text)' }} />
-            <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              卡密兑换激活
-            </h2>
-          </div>
+          <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+            卡密兑换
+          </h2>
           <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            已有官方发放的 VIP 兑换码？输入卡密即可即时开通或顺延会员时长。
+            输入兑换码即可开通或续费会员
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto lg:min-w-[440px]">
+        <form
+          onSubmit={handleSubmit}
+          className="flex w-full flex-col gap-2 sm:flex-row md:w-auto md:min-w-[420px]"
+        >
           <div className="min-w-0 flex-1">
             <Input
               type="text"
               controlSize="md"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="输入兑换码（如 DCLI-XXXX-XXXX）"
-              aria-label="VIP 卡密兑换码"
+              placeholder="输入兑换码"
+              aria-label="会员兑换码"
               className="font-mono uppercase tracking-wider"
             />
           </div>
           <Button type="submit" variant="primary" size="md" loading={submitting} className="h-[38px]">
-            {!submitting && <Ticket className="h-4 w-4" />}
-            <span>{isLoggedIn ? (submitting ? '兑换中...' : '立即兑换') : '登录后兑换'}</span>
+            <span>{isLoggedIn ? (submitting ? '兑换中...' : '兑换') : '登录后兑换'}</span>
           </Button>
         </form>
       </div>
 
       {message && (
-        <div className="mt-3.5">
+        <div className="mt-3">
           <FormAlert tone={message.type === 'ok' ? 'success' : 'error'}>{message.text}</FormAlert>
         </div>
       )}

@@ -155,8 +155,8 @@ export function AccountBookmarksManager({
 
   if (items.length === 0) {
     return (
-      <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-        暂无收藏内容，浏览视频、图集或文章时点击「收藏」即可保存至片单。
+      <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+        暂无收藏内容
       </p>
     )
   }
@@ -306,8 +306,8 @@ export function AccountBookmarksManager({
 
       {/* 收藏列表 */}
       {filteredItems.length === 0 ? (
-        <p className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-          当前筛选条件下暂无匹配收藏
+        <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+          暂无匹配内容
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

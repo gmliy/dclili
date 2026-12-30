@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -10,17 +11,17 @@ import type { Article, Gallery, Video } from '@/payload-types'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: '创作投稿',
-  description: '提交原创视频、高清写真图集或深度专栏文章草稿，审核通过后展示于前台与创作者主页。',
+  title: '投稿',
+  description: '提交原创视频、写真或文章，审核通过后公开展示。',
   alternates: { canonical: '/submit' },
   robots: { index: false, follow: false },
 }
 
 const GUIDELINES = [
-  '内容原创性：仅限原创或获授权的影像及文字内容，请勿搬运侵权素材。',
-  '画质与格式：视频支持 .m3u8 或 .mp4 直链；图集/写真支持多图上传（最多 20 张，单张 10MB 以内）。',
-  '审核与发布：提交后将进入待审核队列，管理员通过后自动展示到前台与你的创作者主页。',
-  '排版建议：文章正文使用空行分隔段落，简洁标题更易获得首页编辑精选推荐。',
+  '仅限原创或获授权内容，请勿搬运侵权素材。',
+  '视频支持 .mp4 / .m3u8 链接；写真支持多图上传（最多 20 张，单张 10MB 以内）。',
+  '提交后进入审核队列，通过后自动公开展示。',
+  '文章正文使用空行分隔段落。',
 ]
 
 export default async function SubmitPage() {
@@ -97,73 +98,75 @@ export default async function SubmitPage() {
     .slice(0, 5)
 
   return (
-    <div className="mx-auto max-w-[1160px] space-y-8 pb-6">
+    <div className="mx-auto max-w-[1040px] space-y-7 pb-8">
       <PageHeader
-        title="创作投稿"
-        description="发布高品质视频、高清写真图集与专栏文章，提交后经管理员审核即可自动上线"
+        title="投稿"
+        description="提交原创视频、写真或文章，审核通过后公开展示"
       />
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* 左侧主表单区（65%） */}
+      {/* 默认折叠的投稿须知展开条 */}
+      <details
+        className="group border-b pb-3.5"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[13.5px] font-medium transition-colors hover:opacity-80 [&::-webkit-details-marker]:hidden">
+          <span style={{ color: 'var(--text)' }}>投稿须知</span>
+          <ChevronDown
+            className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
+            style={{ color: 'var(--text-muted)' }}
+          />
+        </summary>
+        <ol
+          className="mt-3 space-y-1.5 text-[12.5px] leading-relaxed"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          {GUIDELINES.map((line, index) => (
+            <li key={index} className="flex gap-2">
+              <span className="tabular-nums font-medium" style={{ color: 'var(--text-muted)' }}>
+                {index + 1}.
+              </span>
+              <span>{line}</span>
+            </li>
+          ))}
+        </ol>
+      </details>
+
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+        {/* 主表单区 */}
         <div className="lg:col-span-8">
           <SubmitForm categories={categories} />
         </div>
 
-        {/* 右侧规范与最近投稿状态（35%） */}
-        <aside className="space-y-6 lg:col-span-4">
-          <section
-            className="rounded-[8px] border p-5"
-            style={{
-              backgroundColor: 'var(--surface-subtle)',
-              borderColor: 'var(--border)',
-            }}
-          >
-            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-              投稿规范与审核说明
-            </h2>
-            <ol className="mt-3.5 space-y-2.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {GUIDELINES.map((line, index) => (
-                <li key={index} className="flex gap-2">
-                  <span className="tabular-nums font-semibold" style={{ color: 'var(--text)' }}>
-                    {index + 1}.
-                  </span>
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section
-            className="rounded-[8px] border p-5"
-            style={{
-              backgroundColor: 'var(--surface)',
-              borderColor: 'var(--border)',
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                最近投稿记录
+        {/* 最近投稿 */}
+        <aside
+          className="border-t pt-7 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <section className="space-y-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
+                最近投稿
               </h2>
               <Link
                 prefetch={false}
                 href="/account?tab=records"
-                className="text-xs font-medium transition-opacity hover:opacity-70"
+                className="text-[12px] transition-colors hover:text-[var(--text)]"
                 style={{ color: 'var(--text-muted)' }}
               >
-                全部记录 →
+                全部 →
               </Link>
             </div>
 
             {recentSubmissions.length === 0 ? (
-              <p className="mt-4 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                暂无投稿记录，完成左侧表单即可发布你的第一篇作品。
+              <p className="py-8 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                暂无投稿记录
               </p>
             ) : (
-              <ul className="mt-4 divide-y" style={{ borderColor: 'var(--border)' }}>
+              <ul className="divide-y border-y" style={{ borderColor: 'var(--border)' }}>
                 {recentSubmissions.map((item) => (
                   <li
                     key={item.key}
-                    className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    className="flex items-start justify-between gap-3 py-3"
                     style={{ borderColor: 'var(--border)' }}
                   >
                     <div className="min-w-0">
@@ -171,17 +174,17 @@ export default async function SubmitPage() {
                         <Link
                           prefetch={false}
                           href={item.href}
-                          className="line-clamp-1 text-xs font-medium hover:underline"
+                          className="line-clamp-1 text-[13px] font-medium hover:underline"
                           style={{ color: 'var(--text)' }}
                         >
                           {item.title}
                         </Link>
                       ) : (
-                        <p className="line-clamp-1 text-xs font-medium" style={{ color: 'var(--text)' }}>
+                        <p className="line-clamp-1 text-[13px] font-medium" style={{ color: 'var(--text)' }}>
                           {item.title}
                         </p>
                       )}
-                      <p className="tabular-nums mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      <p className="tabular-nums mt-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                         {item.typeLabel} · {formatDateTime(item.createdAt)}
                       </p>
                     </div>

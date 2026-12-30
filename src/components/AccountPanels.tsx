@@ -1,15 +1,6 @@
 'use client'
 
-import {
-  Camera,
-  Copy,
-  Crown,
-  KeyRound,
-  LogOut,
-  MailCheck,
-  Save,
-  Ticket,
-} from 'lucide-react'
+import { Camera, Copy, LogOut, MailCheck } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import React, { useEffect, useRef, useState } from 'react'
 
@@ -54,6 +45,7 @@ export function AccountPanels({
     setNickname(initialNickname)
     setBio(initialBio)
   }, [initialAvatarUrl, initialNickname, initialBio])
+
   const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [savingProfile, setSavingProfile] = useState(false)
 
@@ -71,6 +63,24 @@ export function AccountPanels({
   const [sendingVerify, setSendingVerify] = useState(false)
   const [verifyMsg, setVerifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
+  const [batchCount, setBatchCount] = useState('10')
+  const [batchDays, setBatchDays] = useState('30')
+  const [batchNote, setBatchNote] = useState('')
+  const [generatingBatch, setGeneratingBatch] = useState(false)
+  const [generatedCodes, setGeneratedCodes] = useState<string[]>([])
+  const [batchMsg, setBatchMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [copiedBatch, setCopiedBatch] = useState(false)
+
+  const copyBatchTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyBatchTimerRef.current !== null) {
+        window.clearTimeout(copyBatchTimerRef.current)
+      }
+    }
+  }, [])
+
   const handleSendVerificationEmail = async () => {
     if (sendingVerify) return
     setSendingVerify(true)
@@ -81,11 +91,15 @@ export function AccountPanels({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       })
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        message?: string
+        error?: string
+      }
       if (!res.ok || !data.ok) {
-        setVerifyMsg({ type: 'err', text: data.error || '发送验证邮件失败，请稍后重试' })
+        setVerifyMsg({ type: 'err', text: data.error || '发送失败，请稍后重试' })
       } else {
-        setVerifyMsg({ type: 'ok', text: data.message || '验证邮件已发送，请查收邮箱。' })
+        setVerifyMsg({ type: 'ok', text: data.message || '验证邮件已发送，请查收邮箱' })
       }
     } catch {
       setVerifyMsg({ type: 'err', text: '网络异常，请稍后重试' })
@@ -94,22 +108,13 @@ export function AccountPanels({
     }
   }
 
-  // 管理员批量生成兑换码状态
-  const [batchCount, setBatchCount] = useState('10')
-  const [batchDays, setBatchDays] = useState('30')
-  const [batchNote, setBatchNote] = useState('')
-  const [generatingBatch, setGeneratingBatch] = useState(false)
-  const [generatedCodes, setGeneratedCodes] = useState<string[]>([])
-  const [batchMsg, setBatchMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
-  const [copiedBatch, setCopiedBatch] = useState(false)
-
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
 
     if (file.size > 5 * 1024 * 1024) {
-      setAvatarMsg({ type: 'err', text: '头像图片大小需在 5MB 以内' })
+      setAvatarMsg({ type: 'err', text: '图片大小需在 5MB 以内' })
       return
     }
 
@@ -122,16 +127,20 @@ export function AccountPanels({
         method: 'POST',
         body: formData,
       })
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; avatarUrl?: string | null }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        avatarUrl?: string | null
+      }
       if (!res.ok || !data.ok) {
-        setAvatarMsg({ type: 'err', text: data.error || '头像上传失败' })
+        setAvatarMsg({ type: 'err', text: data.error || '上传失败' })
       } else {
         if (data.avatarUrl) setAvatarUrl(data.avatarUrl)
         setAvatarMsg({ type: 'ok', text: '头像已更新' })
         router.refresh()
       }
     } catch {
-      setAvatarMsg({ type: 'err', text: '网络异常，头像上传失败' })
+      setAvatarMsg({ type: 'err', text: '网络异常，上传失败' })
     } finally {
       setUploadingAvatar(false)
     }
@@ -141,7 +150,7 @@ export function AccountPanels({
     e.preventDefault()
     setPasswordMsg(null)
     if (newPassword.length < 8) {
-      setPasswordMsg({ type: 'err', text: '新密码长度至少需要 8 位' })
+      setPasswordMsg({ type: 'err', text: '新密码至少需要 8 位' })
       return
     }
     if (newPassword !== confirmNewPassword) {
@@ -155,11 +164,15 @@ export function AccountPanels({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       })
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; message?: string }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        message?: string
+      }
       if (!res.ok || !data.ok) {
         setPasswordMsg({ type: 'err', text: data.error || '修改密码失败' })
       } else {
-        setPasswordMsg({ type: 'ok', text: data.message || '密码修改成功' })
+        setPasswordMsg({ type: 'ok', text: data.message || '密码已更新' })
         setCurrentPassword('')
         setNewPassword('')
         setConfirmNewPassword('')
@@ -185,7 +198,7 @@ export function AccountPanels({
       if (!res.ok || !data.ok) {
         setProfileMsg({ type: 'err', text: data.error || '保存失败' })
       } else {
-        setProfileMsg({ type: 'ok', text: '个人资料已更新' })
+        setProfileMsg({ type: 'ok', text: '资料已保存' })
         router.refresh()
       }
     } catch {
@@ -215,14 +228,14 @@ export function AccountPanels({
         durationDays?: number
       }
       if (!res.ok || !data.ok) {
-        setRedeemMsg({ type: 'err', text: data.error || '兑换失败' })
+        setRedeemMsg({ type: 'err', text: data.error || '兑换失败，请核对兑换码' })
       } else {
         setRedeemMsg({
           type: 'ok',
           text:
             data.durationDays === 0
-              ? '兑换成功！已为你开通永久 VIP 权益'
-              : `兑换成功！已为你增加 ${data.durationDays} 天 VIP 权益`,
+              ? '兑换成功，已开通永久会员'
+              : `兑换成功，已增加 ${data.durationDays} 天会员`,
         })
         setCode('')
         router.refresh()
@@ -257,12 +270,12 @@ export function AccountPanels({
         codes?: string[]
       }
       if (!res.ok || !data.ok || !data.codes) {
-        setBatchMsg({ type: 'err', text: data.error || '批量生成失败' })
+        setBatchMsg({ type: 'err', text: data.error || '生成失败' })
       } else {
         setGeneratedCodes(data.codes)
         setBatchMsg({
           type: 'ok',
-          text: `已成功生成 ${data.count} 个${data.durationDays === 0 ? '永久 VIP' : ` ${data.durationDays} 天 VIP`} 兑换码`,
+          text: `已生成 ${data.count} 个${data.durationDays === 0 ? '永久' : ` ${data.durationDays} 天`}兑换码`,
         })
       }
     } catch {
@@ -271,16 +284,6 @@ export function AccountPanels({
       setGeneratingBatch(false)
     }
   }
-
-  const copyBatchTimerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copyBatchTimerRef.current !== null) {
-        window.clearTimeout(copyBatchTimerRef.current)
-      }
-    }
-  }, [])
 
   const handleCopyCodes = async () => {
     if (generatedCodes.length === 0) return
@@ -306,7 +309,7 @@ export function AccountPanels({
         copyBatchTimerRef.current = null
       }, 2000)
     } catch {
-      setBatchMsg({ type: 'err', text: '浏览器限制自动复制，请手动全选文本框复制' })
+      setBatchMsg({ type: 'err', text: '复制失败，请手动选中复制' })
     }
   }
 
@@ -317,30 +320,30 @@ export function AccountPanels({
       router.push('/')
       router.refresh()
     } catch {
-      setProfileMsg({ type: 'err', text: '网络异常，退出登录失败，请重试' })
+      setProfileMsg({ type: 'err', text: '网络异常，退出失败' })
     } finally {
       setLoggingOut(false)
     }
   }
 
   return (
-    <div className="space-y-6">
-      {/* 未验证邮箱提醒卡片 */}
+    <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+      {/* 未验证邮箱提示条 */}
       {!emailVerified && (
         <div
-          className="card-surface flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5"
+          className="mb-8 flex flex-col justify-between gap-3 rounded-[8px] border px-4 py-3.5 sm:flex-row sm:items-center"
           style={{
             backgroundColor: 'var(--warning-soft)',
             borderColor: 'var(--warning-border)',
           }}
         >
-          <div className="space-y-1">
-            <p className="flex items-center gap-1.5 text-[14px] font-semibold" style={{ color: 'var(--warning)' }}>
-              <MailCheck className="h-4 w-4" />
-              <span>当前绑定邮箱尚未完成验证</span>
+          <div className="space-y-0.5">
+            <p className="flex items-center gap-1.5 text-[13px] font-medium" style={{ color: 'var(--warning)' }}>
+              <MailCheck className="h-4 w-4 shrink-0" />
+              <span>当前邮箱尚未验证</span>
             </p>
             <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-              完成邮箱验证可保障账号安全并确保顺利接收找回密码与重要通知邮件。
+              验证邮箱以保障账号安全及正常接收找回密码邮件。
             </p>
             {verifyMsg && (
               <p
@@ -354,7 +357,7 @@ export function AccountPanels({
           <Button
             type="button"
             variant="primary"
-            size="md"
+            size="sm"
             loading={sendingVerify}
             onClick={handleSendVerificationEmail}
           >
@@ -363,46 +366,40 @@ export function AccountPanels({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        {/* 个人资料 */}
-        <form onSubmit={handleSaveProfile} className="card-surface space-y-5 p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-2 border-b pb-3.5" style={{ borderColor: 'var(--border)' }}>
-            <div>
-              <h2 className="text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                个人资料
-              </h2>
-              <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                管理公开显示的头像、昵称与个人简介
-              </p>
-            </div>
-            <Button variant="outline" size="sm" onClick={handleLogout} disabled={loggingOut}>
-              <LogOut className="h-3.5 w-3.5" />
-              <span>{loggingOut ? '退出中...' : '退出登录'}</span>
-            </Button>
-          </div>
+      {/* 资料 */}
+      <section className="grid grid-cols-1 gap-5 pb-9 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10">
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
+            资料
+          </h2>
+          <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            头像、昵称与个人简介
+          </p>
+        </div>
 
-          {/* 头像上传 */}
+        <form onSubmit={handleSaveProfile} className="max-w-[540px] space-y-5">
+          {/* 头像 */}
           <div className="flex items-center gap-4">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
                 alt={displayName}
-                width={56}
-                height={56}
+                width={52}
+                height={52}
                 loading="eager"
                 decoding="async"
-                className="h-14 w-14 shrink-0 rounded-full border object-cover"
+                className="h-[52px] w-[52px] shrink-0 rounded-full border object-cover"
                 style={{ borderColor: 'var(--border)' }}
               />
             ) : (
               <span
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold"
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full text-base font-semibold"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
               >
                 {displayName.slice(0, 1).toUpperCase()}
               </span>
             )}
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <input
                 ref={avatarInputRef}
                 type="file"
@@ -420,7 +417,7 @@ export function AccountPanels({
                 <span>{uploadingAvatar ? '上传中...' : '更换头像'}</span>
               </Button>
               <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                支持 JPG / PNG / WebP / GIF / AVIF，不超过 5MB
+                支持常见图片格式，5MB 以内
               </p>
               {avatarMsg && (
                 <p
@@ -441,13 +438,16 @@ export function AccountPanels({
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
               maxLength={32}
-              placeholder="设置你的公开昵称"
+              placeholder="输入昵称"
             />
           </div>
 
           <div className="space-y-1.5">
-            <FieldLabel htmlFor="profile-bio" hint={`${bio.length} / 300`}>
-              个人简介
+            <FieldLabel
+              htmlFor="profile-bio"
+              hint={<span className="tabular-nums">{bio.length} / 300</span>}
+            >
+              简介
             </FieldLabel>
             <Textarea
               id="profile-bio"
@@ -455,7 +455,7 @@ export function AccountPanels({
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               maxLength={300}
-              placeholder="介绍一下你自己..."
+              placeholder="添加简介（选填）"
             />
           </div>
 
@@ -465,178 +465,90 @@ export function AccountPanels({
             </FormAlert>
           )}
 
-          <Button type="submit" variant="primary" size="md" loading={savingProfile}>
-            {!savingProfile && <Save className="h-4 w-4" />}
-            <span>{savingProfile ? '保存中...' : '保存资料'}</span>
-          </Button>
-        </form>
-
-        {/* VIP 会员状态与卡密兑换 */}
-        <form
-          id="vip"
-          onSubmit={handleRedeem}
-          className="card-surface flex flex-col justify-between space-y-5 p-5 sm:p-6"
-          style={{
-            borderColor: isVipActive ? 'var(--border-strong)' : 'var(--border)',
-          }}
-        >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b pb-3.5" style={{ borderColor: 'var(--border)' }}>
-              <h2 className="flex items-center gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                <Crown className="h-4 w-4" />
-                <span>VIP 会员与卡密兑换</span>
-              </h2>
-              <span
-                className="rounded-[4px] px-2 py-0.5 text-[11px] font-semibold"
-                style={
-                  isVipActive
-                    ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
-                    : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
-                }
-              >
-                {role === 'admin' ? '管理员（永久权限）' : isVipActive ? 'VIP 生效中' : '普通会员'}
-              </span>
-            </div>
-
-            <div
-              className="rounded-[8px] border p-4 text-[13px] leading-relaxed"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              {role === 'admin'
-                ? '当前为管理员账号，已拥有全站所有内容的访问与管理权限。'
-                : isVipActive
-                  ? vipExpiresAtText
-                    ? `你的 VIP 会员有效期至：${vipExpiresAtText}。继续兑换卡密将自动顺延有效期。`
-                    : '你当前拥有永久 VIP 会员权益，可畅享全站所有内容。'
-                  : '输入管理员发放的 VIP 兑换码（如 DCLI-XXXX-XXXX-XXXX），即可立即开通或续费 VIP 会员，解锁全站 VIP 视频、高清图集与专栏文章。'}
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="vip-code">输入卡密兑换码</FieldLabel>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="min-w-0 flex-1">
-                  <Input
-                    id="vip-code"
-                    type="text"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    placeholder="例如 DCLI-A1B2-C3D4-E5F6"
-                    className="font-mono uppercase tracking-wider"
-                  />
-                </div>
-                <Button type="submit" variant="primary" size="md" loading={redeeming} className="h-[38px]">
-                  {!redeeming && <Ticket className="h-4 w-4" />}
-                  <span>{redeeming ? '兑换中...' : '立即兑换'}</span>
-                </Button>
-              </div>
-            </div>
-
-            {redeemMsg && (
-              <FormAlert tone={redeemMsg.type === 'ok' ? 'success' : 'error'}>
-                {redeemMsg.text}
-              </FormAlert>
-            )}
-          </div>
-        </form>
-      </div>
-
-      {/* 管理员专属：批量生成 VIP 兑换码 */}
-      {role === 'admin' && (
-        <form onSubmit={handleGenerateBatch} className="card-surface space-y-5 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3.5" style={{ borderColor: 'var(--border)' }}>
-            <h2 className="flex items-center gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-              <Ticket className="h-4 w-4" />
-              <span>管理员工具：批量生成 VIP 兑换码</span>
-            </h2>
-            <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              单次最多生成 50 个，有效天数填 0 表示永久 VIP
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="batch-count">生成数量（1–50）</FieldLabel>
-              <Input
-                id="batch-count"
-                type="number"
-                min={1}
-                max={50}
-                required
-                value={batchCount}
-                onChange={(e) => setBatchCount(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="batch-days">有效天数（0 = 永久）</FieldLabel>
-              <Input
-                id="batch-days"
-                type="number"
-                min={0}
-                max={3650}
-                required
-                value={batchDays}
-                onChange={(e) => setBatchDays(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="batch-note">批次备注（可选）</FieldLabel>
-              <Input
-                id="batch-note"
-                type="text"
-                maxLength={100}
-                value={batchNote}
-                onChange={(e) => setBatchNote(e.target.value)}
-                placeholder="例如：周年活动发卡"
-              />
-            </div>
-          </div>
-
-          {batchMsg && (
-            <FormAlert tone={batchMsg.type === 'ok' ? 'success' : 'error'}>
-              {batchMsg.text}
-            </FormAlert>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button type="submit" variant="primary" size="md" loading={generatingBatch}>
-              {!generatingBatch && <Ticket className="h-4 w-4" />}
-              <span>{generatingBatch ? '生成中...' : '批量生成兑换码'}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <Button type="submit" variant="primary" size="md" loading={savingProfile}>
+              <span>{savingProfile ? '保存中...' : '保存'}</span>
             </Button>
-            {generatedCodes.length > 0 && (
-              <Button variant="outline" size="md" onClick={handleCopyCodes}>
-                <Copy className="h-4 w-4" />
-                <span>{copiedBatch ? '已复制全部' : '一键复制全部'}</span>
-              </Button>
-            )}
+            <Button variant="ghost" size="sm" onClick={handleLogout} disabled={loggingOut}>
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{loggingOut ? '退出中...' : '退出登录'}</span>
+            </Button>
           </div>
-
-          {generatedCodes.length > 0 && (
-            <Textarea
-              readOnly
-              rows={Math.min(generatedCodes.length, 8)}
-              value={generatedCodes.join('\n')}
-              className="font-mono text-[13px] leading-6"
-            />
-          )}
         </form>
-      )}
+      </section>
 
-      {/* 账户安全：修改登录密码 */}
-      <form onSubmit={handleChangePassword} className="card-surface space-y-5 p-5 sm:p-6">
-        <div className="border-b pb-3.5" style={{ borderColor: 'var(--border)' }}>
-          <h2 className="flex items-center gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-            <KeyRound className="h-4 w-4" />
-            <span>账户安全 · 修改登录密码</span>
+      {/* 会员兑换 */}
+      <section
+        id="vip"
+        className="scroll-mt-24 grid grid-cols-1 gap-5 py-9 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
+            会员兑换
           </h2>
+          <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            {role === 'admin'
+              ? '管理员权限'
+              : isVipActive
+                ? vipExpiresAtText
+                  ? `有效至 ${vipExpiresAtText}`
+                  : '永久有效'
+                : '当前为普通账号'}
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <form onSubmit={handleRedeem} className="max-w-[540px] space-y-4">
+          <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            {role === 'admin'
+              ? '当前账号拥有全站访问权限。'
+              : isVipActive
+                ? vipExpiresAtText
+                  ? '继续兑换卡密将在当前有效期基础上自动顺延。'
+                  : '当前已拥有永久会员权益，可浏览全站内容。'
+                : '输入兑换码即可开通或续费会员。'}
+          </p>
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="min-w-0 flex-1">
+              <Input
+                id="vip-code"
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder="输入兑换码"
+                aria-label="会员兑换码"
+                className="font-mono uppercase tracking-wider"
+              />
+            </div>
+            <Button type="submit" variant="primary" size="md" loading={redeeming} className="h-[38px]">
+              <span>{redeeming ? '兑换中...' : '兑换'}</span>
+            </Button>
+          </div>
+
+          {redeemMsg && (
+            <FormAlert tone={redeemMsg.type === 'ok' ? 'success' : 'error'}>
+              {redeemMsg.text}
+            </FormAlert>
+          )}
+        </form>
+      </section>
+
+      {/* 修改密码 */}
+      <section
+        className="grid grid-cols-1 gap-5 py-9 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
+            修改密码
+          </h2>
+          <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            新密码至少 8 位
+          </p>
+        </div>
+
+        <form onSubmit={handleChangePassword} className="max-w-[540px] space-y-4">
           <div className="space-y-1.5">
             <FieldLabel htmlFor="pwd-current">当前密码</FieldLabel>
             <PasswordInput
@@ -646,50 +558,139 @@ export function AccountPanels({
               autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="请输入当前密码"
+              placeholder="输入当前密码"
             />
           </div>
 
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="pwd-new">新密码（至少 8 位）</FieldLabel>
-            <PasswordInput
-              id="pwd-new"
-              controlSize="md"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="请输入至少 8 位新密码"
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="pwd-new">新密码</FieldLabel>
+              <PasswordInput
+                id="pwd-new"
+                controlSize="md"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="至少 8 位"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="pwd-confirm">确认新密码</FieldLabel>
+              <PasswordInput
+                id="pwd-confirm"
+                controlSize="md"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="再次输入新密码"
+              />
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="pwd-confirm">确认新密码</FieldLabel>
-            <PasswordInput
-              id="pwd-confirm"
-              controlSize="md"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              value={confirmNewPassword}
-              onChange={(e) => setConfirmNewPassword(e.target.value)}
-              placeholder="请再次输入新密码"
-            />
+          {passwordMsg && (
+            <FormAlert tone={passwordMsg.type === 'ok' ? 'success' : 'error'}>
+              {passwordMsg.text}
+            </FormAlert>
+          )}
+
+          <div className="pt-1">
+            <Button type="submit" variant="primary" size="md" loading={savingPassword}>
+              <span>{savingPassword ? '提交中...' : '修改密码'}</span>
+            </Button>
           </div>
-        </div>
+        </form>
+      </section>
 
-        {passwordMsg && (
-          <FormAlert tone={passwordMsg.type === 'ok' ? 'success' : 'error'}>
-            {passwordMsg.text}
-          </FormAlert>
-        )}
+      {/* 管理员专属：批量生成兑换码 */}
+      {role === 'admin' && (
+        <section
+          className="grid grid-cols-1 gap-5 pt-9 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="space-y-1">
+            <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
+              批量生成兑换码
+            </h2>
+            <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              单次最多 50 个，0 天表示永久
+            </p>
+          </div>
 
-        <Button type="submit" variant="primary" size="md" loading={savingPassword}>
-          {!savingPassword && <KeyRound className="h-4 w-4" />}
-          <span>{savingPassword ? '修改中...' : '更新密码'}</span>
-        </Button>
-      </form>
+          <form onSubmit={handleGenerateBatch} className="max-w-[540px] space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="batch-count">数量（1–50）</FieldLabel>
+                <Input
+                  id="batch-count"
+                  type="number"
+                  min={1}
+                  max={50}
+                  required
+                  value={batchCount}
+                  onChange={(e) => setBatchCount(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="batch-days">天数（0 = 永久）</FieldLabel>
+                <Input
+                  id="batch-days"
+                  type="number"
+                  min={0}
+                  max={3650}
+                  required
+                  value={batchDays}
+                  onChange={(e) => setBatchDays(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="batch-note">备注（选填）</FieldLabel>
+                <Input
+                  id="batch-note"
+                  type="text"
+                  maxLength={100}
+                  value={batchNote}
+                  onChange={(e) => setBatchNote(e.target.value)}
+                  placeholder="批次备注"
+                />
+              </div>
+            </div>
+
+            {batchMsg && (
+              <FormAlert tone={batchMsg.type === 'ok' ? 'success' : 'error'}>
+                {batchMsg.text}
+              </FormAlert>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button type="submit" variant="primary" size="md" loading={generatingBatch}>
+                <span>{generatingBatch ? '生成中...' : '生成兑换码'}</span>
+              </Button>
+              {generatedCodes.length > 0 && (
+                <Button variant="outline" size="md" onClick={handleCopyCodes}>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>{copiedBatch ? '已复制' : '复制全部'}</span>
+                </Button>
+              )}
+            </div>
+
+            {generatedCodes.length > 0 && (
+              <Textarea
+                readOnly
+                rows={Math.min(generatedCodes.length, 8)}
+                value={generatedCodes.join('\n')}
+                className="font-mono text-[13px] leading-6"
+              />
+            )}
+          </form>
+        </section>
+      )}
     </div>
   )
 }

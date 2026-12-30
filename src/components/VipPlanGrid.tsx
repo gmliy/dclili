@@ -51,7 +51,7 @@ export function VipPlanGrid({
     provider: 'stripe' | 'epay_alipay' | 'epay_wxpay',
   ) => {
     if (isLifetimeVip) {
-      setError('您当前已拥有永久 VIP / 管理员权限，无需重复购买套餐')
+      setError('当前已是永久会员，无需重复购买')
       return
     }
     if (!isLoggedIn) {
@@ -229,7 +229,7 @@ export function VipPlanGrid({
                     }}
                   >
                     <Crown className="h-4 w-4" />
-                    <span>当前已是永久 VIP，无需重复购买</span>
+                    <span>当前已是永久会员</span>
                   </div>
                 ) : (
                   <>
@@ -299,7 +299,7 @@ export function VipPlanGrid({
                         style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
                       >
                         <Crown className="h-4 w-4" />
-                        <span>使用卡密兑换码激活</span>
+                        <span>使用卡密兑换</span>
                       </button>
                     )}
                   </>

@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, FileText, Film, ImagePlus, Images, Send, Star, Upload, X } from 'lucide-react'
+import { FileText, Film, ImagePlus, Images, Star, Upload, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import React, { useEffect, useRef, useState } from 'react'
 
@@ -30,6 +30,12 @@ type PreviewFileItem = {
 const MAX_GALLERY_IMAGES = 20
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_GALLERY_TOTAL_BYTES = 50 * 1024 * 1024
+
+const TYPE_OPTIONS = [
+  { key: 'videos' as const, label: '视频', icon: Film },
+  { key: 'galleries' as const, label: '写真', icon: Images },
+  { key: 'articles' as const, label: '文章', icon: FileText },
+]
 
 export function SubmitForm({ categories }: SubmitFormProps) {
   const [type, setType] = useState<'videos' | 'galleries' | 'articles'>('videos')
@@ -95,7 +101,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
         break
       }
       if (runningBytes + file.size > MAX_GALLERY_TOTAL_BYTES) {
-        limitError = '单次图集投稿图片总大小不能超过 50MB，超出部分已忽略'
+        limitError = '图片总大小不能超过 50MB，超出部分已忽略'
         break
       }
       next.push({
@@ -149,7 +155,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
     if (!file) return
     setError(null)
     if (file.size > MAX_IMAGE_BYTES) {
-      setError(`封面图「${file.name}」超过 10MB 限制，请压缩后再试`)
+      setError(`封面图「${file.name}」超过 10MB 限制`)
       return
     }
     setCoverItem((prev) => {
@@ -283,7 +289,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
         return
       }
       setResetSignal((n) => n + 1)
-      setSuccessMsg(data.message || '投稿已提交，等待管理员审核发布。')
+      setSuccessMsg(data.message || '投稿已提交，审核通过后将公开展示。')
       setTitle('')
       setSummary('')
       setVideoUrl('')
@@ -293,7 +299,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
     } catch (err) {
       setError(
         err instanceof Error && err.message === 'upload_timeout'
-          ? '上传超时，请减少单次图片数量或检查网络后重试'
+          ? '上传超时，请减少图片数量或检查网络后重试'
           : '网络异常，请稍后重试',
       )
       setResetSignal((n) => n + 1)
@@ -303,18 +309,19 @@ export function SubmitForm({ categories }: SubmitFormProps) {
     }
   }
 
-  const renderOptionalCoverUploader = (label: string) => (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-          {label}（选填，单张 ≤ 10MB）
-        </span>
-        {coverItem && (
-          <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {(coverItem.file.size / 1024 / 1024).toFixed(2)} MB
-          </span>
-        )}
-      </div>
+  const renderOptionalCoverUploader = () => (
+    <div className="space-y-1.5">
+      <FieldLabel
+        hint={
+          coverItem ? (
+            <span className="tabular-nums">{(coverItem.file.size / 1024 / 1024).toFixed(2)} MB</span>
+          ) : (
+            '选填，10MB 以内'
+          )
+        }
+      >
+        封面图
+      </FieldLabel>
       <input
         ref={coverInputRef}
         type="file"
@@ -332,25 +339,25 @@ export function SubmitForm({ categories }: SubmitFormProps) {
             alt="封面预览"
             loading="lazy"
             decoding="async"
-            className="h-16 w-28 shrink-0 rounded-[6px] object-cover"
+            className="h-14 w-24 shrink-0 rounded-[6px] object-cover"
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium" style={{ color: 'var(--text)' }}>
+            <p className="truncate text-[12.5px] font-medium" style={{ color: 'var(--text)' }}>
               {coverItem.file.name}
             </p>
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-1 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => coverInputRef.current?.click()}
-                className="inline-flex min-h-8 items-center rounded-[5px] border px-2.5 text-[11px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                className="inline-flex h-7 items-center rounded-[5px] border px-2 text-[11.5px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
                 style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}
               >
-                更换封面
+                更换
               </button>
               <button
                 type="button"
                 onClick={handleRemoveCover}
-                className="inline-flex min-h-8 items-center rounded-[5px] px-2 text-[11px] font-medium transition-opacity hover:opacity-75"
+                className="inline-flex h-7 items-center rounded-[5px] px-2 text-[11.5px] font-medium transition-opacity hover:opacity-75"
                 style={{ color: 'var(--danger)' }}
               >
                 移除
@@ -362,88 +369,59 @@ export function SubmitForm({ categories }: SubmitFormProps) {
         <button
           type="button"
           onClick={() => coverInputRef.current?.click()}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-3 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)]"
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[6px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2.5 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)]"
         >
           <ImagePlus className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-          <span>点击上传自定义封面图（支持 JPG / PNG / WebP / AVIF）</span>
+          <span>上传封面图</span>
         </button>
       )}
     </div>
   )
 
   return (
-    <div
-      className="rounded-[8px] border p-5 sm:p-7"
-      style={{
-        backgroundColor: 'var(--surface)',
-        borderColor: 'var(--border)',
-      }}
-    >
-      {/* 顶部胶囊分段器：发布视频 / 发布图集写真 / 发布专栏文章 */}
+    <div className="space-y-6">
+      {/* 等宽 3 列单行分段控件（绝不折行） */}
       <div
-        className="mb-6 inline-flex flex-wrap rounded-[8px] border p-1"
+        role="tablist"
+        aria-label="投稿类型"
+        className="grid w-full grid-cols-3 rounded-[8px] border p-1 sm:max-w-[360px]"
         style={{
           backgroundColor: 'var(--surface-subtle)',
           borderColor: 'var(--border)',
         }}
       >
-        <button
-          type="button"
-          onClick={() => {
-            setType('videos')
-            setError(null)
-            setSuccessMsg(null)
-          }}
-          className="inline-flex min-h-10 items-center gap-2 rounded-[6px] px-4 text-sm font-medium transition-colors"
-          style={
-            type === 'videos'
-              ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-              : { color: 'var(--text-secondary)' }
-          }
-        >
-          <Film className="h-4 w-4" />
-          <span>发布视频</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setType('galleries')
-            setError(null)
-            setSuccessMsg(null)
-          }}
-          className="inline-flex min-h-10 items-center gap-2 rounded-[6px] px-4 text-sm font-medium transition-colors"
-          style={
-            type === 'galleries'
-              ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-              : { color: 'var(--text-secondary)' }
-          }
-        >
-          <Images className="h-4 w-4" />
-          <span>发布图集/写真</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setType('articles')
-            setError(null)
-            setSuccessMsg(null)
-          }}
-          className="inline-flex min-h-10 items-center gap-2 rounded-[6px] px-4 text-sm font-medium transition-colors"
-          style={
-            type === 'articles'
-              ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-              : { color: 'var(--text-secondary)' }
-          }
-        >
-          <FileText className="h-4 w-4" />
-          <span>发布专栏文章</span>
-        </button>
+        {TYPE_OPTIONS.map((opt) => {
+          const Icon = opt.icon
+          const active = type === opt.key
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setType(opt.key)
+                setError(null)
+                setSuccessMsg(null)
+              }}
+              className="flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13px] font-medium transition-colors"
+              style={
+                active
+                  ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{opt.label}</span>
+            </button>
+          )
+        })}
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-1.5">
           <FieldLabel htmlFor="sub-title" hint={<span className="tabular-nums">{title.length} / 120</span>}>
-            作品标题
+            标题
           </FieldLabel>
           <Input
             id="sub-title"
@@ -453,20 +431,18 @@ export function SubmitForm({ categories }: SubmitFormProps) {
             maxLength={120}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="请输入清晰、克制的标题"
+            placeholder="输入标题"
           />
         </div>
 
         {categories.length > 0 && (
-          <div className="space-y-2">
-            <span className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              所属分类（选填）
-            </span>
-            <div className="flex flex-wrap gap-2">
+          <div className="space-y-1.5">
+            <FieldLabel hint="选填">分类</FieldLabel>
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setCategoryId('')}
-                className="min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-colors"
+                className="h-8 rounded-[6px] border px-2.5 text-[12px] font-medium transition-colors"
                 style={
                   categoryId === ''
                     ? {
@@ -475,13 +451,13 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                         color: 'var(--accent-ink)',
                       }
                     : {
-                        backgroundColor: 'var(--surface-subtle)',
+                        backgroundColor: 'var(--surface)',
                         borderColor: 'var(--border)',
                         color: 'var(--text-secondary)',
                       }
                 }
               >
-                不指定分类
+                不指定
               </button>
               {categories.map((cat) => {
                 const selected = categoryId === String(cat.id)
@@ -490,7 +466,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                     key={cat.id}
                     type="button"
                     onClick={() => setCategoryId(String(cat.id))}
-                    className="min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-colors"
+                    className="h-8 rounded-[6px] border px-2.5 text-[12px] font-medium transition-colors"
                     style={
                       selected
                         ? {
@@ -499,7 +475,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                             color: 'var(--accent-ink)',
                           }
                         : {
-                            backgroundColor: 'var(--surface-subtle)',
+                            backgroundColor: 'var(--surface)',
                             borderColor: 'var(--border)',
                             color: 'var(--text-secondary)',
                           }
@@ -516,23 +492,27 @@ export function SubmitForm({ categories }: SubmitFormProps) {
         {type === 'videos' ? (
           <>
             <div className="space-y-1.5">
-              <FieldLabel htmlFor="sub-url">视频播放源 / M3U8 地址（支持 .m3u8 或 .mp4）</FieldLabel>
+              <FieldLabel htmlFor="sub-url" hint="支持 .mp4 / .m3u8">
+                视频链接
+              </FieldLabel>
               <Input
                 id="sub-url"
                 type="url"
                 required
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
-                placeholder="https://cdn.example.com/video/index.m3u8"
+                placeholder="https://example.com/video.mp4"
                 className="font-mono"
               />
             </div>
 
-            {renderOptionalCoverUploader('视频封面图')}
+            {renderOptionalCoverUploader()}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <FieldLabel htmlFor="sub-duration" hint="选填">视频时长</FieldLabel>
+                <FieldLabel htmlFor="sub-duration" hint="选填">
+                  时长
+                </FieldLabel>
                 <Input
                   id="sub-duration"
                   type="text"
@@ -543,23 +523,23 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 />
               </div>
               <div className="space-y-1.5">
-                <FieldLabel htmlFor="sub-quality">画质规格</FieldLabel>
+                <FieldLabel htmlFor="sub-quality">画质</FieldLabel>
                 <Select
                   id="sub-quality"
                   value={quality}
                   onChange={(e) => setQuality(e.target.value as '4K' | '1080P' | '720P' | 'HDR')}
                 >
-                  <option value="1080P">1080P 高清</option>
-                  <option value="4K">4K 超清</option>
-                  <option value="HDR">HDR 臻彩</option>
-                  <option value="720P">720P 标清</option>
+                  <option value="1080P">1080P</option>
+                  <option value="4K">4K</option>
+                  <option value="HDR">HDR</option>
+                  <option value="720P">720P</option>
                 </Select>
               </div>
             </div>
 
             <div className="space-y-1.5">
               <FieldLabel htmlFor="sub-desc" hint={<span className="tabular-nums">{summary.length} / 1000</span>}>
-                作品简介（选填）
+                简介
               </FieldLabel>
               <Textarea
                 id="sub-desc"
@@ -567,21 +547,19 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 maxLength={1000}
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
-                placeholder="介绍一下影像创作背景、器材或视觉看点..."
+                placeholder="添加简介（选填）"
               />
             </div>
           </>
         ) : type === 'galleries' ? (
           <>
-            <div className="space-y-2">
-              <span className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                图集展示类型
-              </span>
-              <div className="flex flex-wrap gap-2">
+            <div className="space-y-1.5">
+              <FieldLabel>版式</FieldLabel>
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => setGalleryType('portrait')}
-                  className="min-h-9 rounded-[6px] border px-3.5 text-xs font-medium transition-colors"
+                  className="h-8 rounded-[6px] border px-3 text-[12px] font-medium transition-colors"
                   style={
                     galleryType === 'portrait'
                       ? {
@@ -590,18 +568,18 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                           color: 'var(--accent-ink)',
                         }
                       : {
-                          backgroundColor: 'var(--surface-subtle)',
+                          backgroundColor: 'var(--surface)',
                           borderColor: 'var(--border)',
                           color: 'var(--text-secondary)',
                         }
                   }
                 >
-                  人像写真（3:4 竖图）
+                  竖图（3:4）
                 </button>
                 <button
                   type="button"
                   onClick={() => setGalleryType('photo')}
-                  className="min-h-9 rounded-[6px] border px-3.5 text-xs font-medium transition-colors"
+                  className="h-8 rounded-[6px] border px-3 text-[12px] font-medium transition-colors"
                   style={
                     galleryType === 'photo'
                       ? {
@@ -610,27 +588,28 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                           color: 'var(--accent-ink)',
                         }
                       : {
-                          backgroundColor: 'var(--surface-subtle)',
+                          backgroundColor: 'var(--surface)',
                           borderColor: 'var(--border)',
                           color: 'var(--text-secondary)',
                         }
                   }
                 >
-                  精选图集（4:3 横图）
+                  横图（4:3）
                 </button>
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  上传图片（首张作为封面，最多 {MAX_GALLERY_IMAGES} 张，单张 ≤ 10MB，总计 ≤ 50MB）
-                </span>
-                <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  已选 {galleryItems.length} / {MAX_GALLERY_IMAGES} ·{' '}
-                  {(galleryItems.reduce((sum, item) => sum + item.file.size, 0) / 1024 / 1024).toFixed(1)} / 50 MB
-                </span>
-              </div>
+              <FieldLabel
+                hint={
+                  <span className="tabular-nums">
+                    {galleryItems.length} / {MAX_GALLERY_IMAGES} ·{' '}
+                    {(galleryItems.reduce((sum, item) => sum + item.file.size, 0) / 1024 / 1024).toFixed(1)} / 50 MB
+                  </span>
+                }
+              >
+                图片
+              </FieldLabel>
 
               <input
                 ref={fileInputRef}
@@ -652,16 +631,19 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-[8px] border border-dashed px-4 py-5 text-xs transition-colors hover:bg-[var(--surface-hover)]"
+                  className="flex min-h-[88px] w-full flex-col items-center justify-center gap-1.5 rounded-[8px] border border-dashed px-4 py-4 text-[12.5px] transition-colors hover:bg-[var(--surface-hover)]"
                   style={{
                     borderColor: dragActive ? 'var(--accent)' : 'var(--border-strong)',
                     backgroundColor: dragActive ? 'var(--surface-hover)' : 'var(--surface-subtle)',
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  <Upload className="h-5 w-5" style={{ color: 'var(--text-muted)' }} />
+                  <Upload className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
                   <span className="font-medium" style={{ color: 'var(--text)' }}>
-                    {dragActive ? '松开鼠标即可添加到图集' : '点击或拖拽多张图片到此区域（支持 JPG / PNG / WebP / AVIF）'}
+                    {dragActive ? '松开添加到列表' : '点击或拖拽上传图片'}
+                  </span>
+                  <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    首张作为封面，最多 {MAX_GALLERY_IMAGES} 张，单张 10MB 以内
                   </span>
                 </button>
               </div>
@@ -677,7 +659,10 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                         borderColor: idx === 0 ? 'var(--accent)' : 'var(--border)',
                       }}
                     >
-                      <div className="relative aspect-[4/3] w-full overflow-hidden" style={{ backgroundColor: 'var(--surface-muted)' }}>
+                      <div
+                        className="relative aspect-[4/3] w-full overflow-hidden"
+                        style={{ backgroundColor: 'var(--surface-muted)' }}
+                      >
                         <img
                           src={item.previewUrl}
                           alt={item.file.name}
@@ -703,7 +688,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                         </button>
                       </div>
                       <div className="flex items-center justify-between gap-1.5 px-2 py-1.5">
-                        <span className="min-w-0 truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        <span className="tabular-nums min-w-0 truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                           {(item.file.size / 1024 / 1024).toFixed(2)} MB
                         </span>
                         {idx > 0 ? (
@@ -717,7 +702,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                             <span>设为封面</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                          <span className="tabular-nums text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
                             #1
                           </span>
                         )}
@@ -730,7 +715,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
 
             <div className="space-y-1.5">
               <FieldLabel htmlFor="sub-gallery-desc" hint={<span className="tabular-nums">{summary.length} / 1000</span>}>
-                图集简介（选填）
+                简介
               </FieldLabel>
               <Textarea
                 id="sub-gallery-desc"
@@ -738,29 +723,31 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 maxLength={1000}
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
-                placeholder="介绍一下拍摄主题、出镜模特或器材信息..."
+                placeholder="添加简介（选填）"
               />
             </div>
           </>
         ) : (
           <>
-            {renderOptionalCoverUploader('文章封面图')}
+            {renderOptionalCoverUploader()}
 
             <div className="space-y-1.5">
-              <FieldLabel htmlFor="sub-summary" hint="选填">文章摘要</FieldLabel>
+              <FieldLabel htmlFor="sub-summary" hint="选填">
+                简介
+              </FieldLabel>
               <Input
                 id="sub-summary"
                 type="text"
                 maxLength={300}
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
-                placeholder="一句话概括文章核心观点"
+                placeholder="添加简介（选填）"
               />
             </div>
 
             <div className="space-y-1.5">
               <FieldLabel htmlFor="sub-content" hint={<span className="tabular-nums">{content.length} 字</span>}>
-                文章正文（使用空行自动分段）
+                正文
               </FieldLabel>
               <Textarea
                 id="sub-content"
@@ -770,7 +757,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 maxLength={50000}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="在这里输入正文内容，使用空行分隔段落..."
+                placeholder="输入正文内容，空行分段"
               />
             </div>
           </>
@@ -783,19 +770,19 @@ export function SubmitForm({ categories }: SubmitFormProps) {
 
         {submitting && uploadProgress && (
           <div
-            className="space-y-1.5 rounded-[8px] border px-3.5 py-3"
+            className="space-y-1.5 rounded-[6px] border px-3.5 py-2.5"
             style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
             role="progressbar"
             aria-valuenow={uploadProgress.percent}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label="图片上传进度"
+            aria-label="上传进度"
           >
-            <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center justify-between gap-2 text-[12px]">
               <span className="font-medium" style={{ color: 'var(--text)' }}>
                 {uploadProgress.percent >= 100
-                  ? '上传完成，服务端正在压缩并生成多尺寸缩略图...'
-                  : `正在上传媒体文件 (${uploadProgress.percent}%)`}
+                  ? '上传完成，正在处理...'
+                  : `上传中 (${uploadProgress.percent}%)`}
               </span>
               <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {(uploadProgress.loaded / 1024 / 1024).toFixed(2)} / {(uploadProgress.total / 1024 / 1024).toFixed(2)} MB
@@ -816,9 +803,8 @@ export function SubmitForm({ categories }: SubmitFormProps) {
           </div>
         )}
 
-        <div className="border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+        <div className="pt-2">
           <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full sm:w-auto">
-            {!submitting && <Send className="h-4 w-4" />}
             <span>{submitting ? '提交中...' : '提交审核'}</span>
           </Button>
         </div>

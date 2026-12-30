@@ -2,17 +2,16 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Crown,
   Film,
   Images,
-  Receipt,
   ShieldCheck,
 } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
-import { EmptyState } from '@/components/EmptyState'
 import { type DisplayPlan, VipPlanGrid } from '@/components/VipPlanGrid'
 import { VipRedeemCard } from '@/components/VipRedeemCard'
 import { formatPrice, getPaymentCapabilities } from '@/lib/payment'
@@ -43,8 +42,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings()
   const siteName = settings.siteName || 'DCLILI'
   return buildPageMetadata({
-    title: 'VIP 会员中心',
-    description: `开通或续费 ${siteName} VIP 会员，解锁全站 VIP 专属视频、高清图集与专栏文章`,
+    title: `${siteName} 会员`,
+    description: `开通或续费 ${siteName} 会员，全站高清视频、原图写真与专栏文章无限制浏览`,
     path: '/vip',
     settings,
   })
@@ -53,38 +52,38 @@ export async function generateMetadata(): Promise<Metadata> {
 const VIP_PERKS = [
   {
     icon: Film,
-    title: '全站高清视频无限制',
-    description: '解锁所有 VIP 专属影像与多线路高清播放源，无广告干扰，支持流畅切线与进度记忆。',
+    title: '高清视频',
+    description: '全站视频无限制观看，支持多线路切换与播放进度记忆。',
   },
   {
     icon: Images,
-    title: '高清写真与原图全览',
-    description: '完整浏览高分辨率摄影套图与专题合集，畅享沉浸式全屏画廊与快捷切换体验。',
+    title: '原图写真',
+    description: '完整浏览高分辨率写真套图与专题画廊。',
   },
   {
     icon: BookOpen,
-    title: '深度专栏全文畅读',
-    description: '阅读所有编辑部深度特稿、人物专访与视觉文化评论，随时收藏与回看。',
+    title: '专栏文章',
+    description: '无限制阅读全站专栏文章与专题长文。',
   },
   {
     icon: ShieldCheck,
-    title: '权益即开即用与顺延',
-    description: '在线支付或卡密兑换成功后即时生效，重复续费自动在现有有效期基础上累加顺延。',
+    title: '即时生效',
+    description: '开通或兑换后立即生效，续费自动顺延剩余时长。',
   },
 ]
 
 const VIP_FAQS = [
   {
-    q: '支付或兑换卡密后多久生效？',
-    a: '支付完成回调或提交有效兑换码后系统立即自动开通 VIP 权限，无需人工等待。',
+    q: '开通或兑换后多久生效？',
+    a: '支付完成或兑换成功后立即生效，刷新页面即可浏览全站会员内容。',
   },
   {
-    q: '在 VIP 有效期内再次续费会覆盖原时长吗？',
-    a: '不会覆盖。系统会自动在您当前剩余有效期的基础上顺延对应天数；若兑换永久卡密，则直接升级为永久 VIP。',
+    q: '有效期内续费会覆盖剩余时长吗？',
+    a: '不会。新购或兑换的时长会在当前剩余有效期基础上自动顺延；永久会员不受影响。',
   },
   {
-    q: '在哪里使用管理员发放的 VIP 兑换码？',
-    a: '您可直接在本页下方「卡密兑换激活」区域，或前往「个人中心 → 账号与 VIP」输入如 DCLI-XXXX-XXXX-XXXX 立即激活。',
+    q: '兑换码如何使用？',
+    a: '登录账号后，在本页「卡密兑换」或「个人中心」输入兑换码提交即可完成开通或续费。',
   },
 ]
 
@@ -93,11 +92,14 @@ export default async function VipPage({
 }: {
   searchParams: Promise<{ canceled?: string; failed?: string; paid?: string }>
 }) {
-  const [{ canceled, failed, paid }, user, payload] = await Promise.all([
+  const [{ canceled, failed, paid }, user, payload, settings] = await Promise.all([
     searchParams,
     getCurrentUser(),
     getPayloadClient(),
+    getSiteSettings(),
   ])
+
+  const siteName = settings.siteName || 'DCLILI'
 
   const [plansRes, recentOrdersRes] = await Promise.all([
     getCachedOrCompute(
@@ -201,13 +203,15 @@ export default async function VipPage({
   const breadcrumbJsonLd = buildBreadcrumbJsonLd(
     [
       { name: '首页', path: '/' },
-      { name: 'VIP 会员中心', path: '/vip' },
+      { name: '会员', path: '/vip' },
     ],
     getServerUrl(),
   )
 
+  const hasPlans = plans.length > 0
+
   return (
-    <div className="mx-auto max-w-[1160px] space-y-12 pb-6">
+    <div className="mx-auto max-w-[960px] space-y-10 pb-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, '\\u003c') }}
@@ -216,138 +220,111 @@ export default async function VipPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
       />
-      {/* 极简会员顶栏与实时状态（干净通透，无厚重黑框） */}
-      <section className="space-y-6 border-b pb-8" style={{ borderColor: 'var(--border)' }}>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-end">
-          <div className="space-y-2.5 lg:col-span-7">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                <Crown className="h-3.5 w-3.5" style={{ color: 'var(--text)' }} />
-                VIP 会员
-              </span>
-              {vipActive && !isExpiringSoon && (
-                <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[12px] font-medium" style={{ color: 'var(--text)' }}>
-                  {isLifetimeVip ? '永久权益生效中' : '当前已生效'}
-                </span>
-              )}
-              {isExpiringSoon && (
-                <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-medium" style={{ backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }}>
-                  <Clock className="h-3.5 w-3.5" />
-                  剩余约 {remainingDays} 天
-                </span>
-              )}
-              {isExpired && (
-                <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  已过期
-                </span>
-              )}
-            </div>
 
-            <h1 className="page-title">
-              解锁全站高清影像、写真套图与深度专栏
-            </h1>
-
-            <p className="max-w-xl text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              一次开通，跨设备畅享无限制流媒体播放、原始画幅高清写真与专栏全文阅读。
+      {/* 极简页头 */}
+      <header className="space-y-4 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="space-y-1.5">
+            <h1 className="page-title">{siteName} 会员</h1>
+            <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              全站高清视频、原图写真与专栏文章无限制浏览
             </p>
           </div>
 
-          <div
-            className="rounded-[10px] border p-5 lg:col-span-5"
-            style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>当前状态</span>
-              <span
-                className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                style={
-                  vipActive
-                    ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { backgroundColor: 'var(--bg)', color: 'var(--text-secondary)' }
-                }
-              >
-                {!user
-                  ? '未登录'
-                  : user.role === 'admin'
-                    ? '管理员'
-                    : isLifetimeVip
-                      ? '永久 VIP'
+          <div className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
+            {!user ? (
+              <Link prefetch={false} href="/login?redirect=/vip" className="btn-outline h-8 px-3 text-[12.5px]">
+                登录账号
+              </Link>
+            ) : (
+              <>
+                <span
+                  className="inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[12px] font-medium"
+                  style={
+                    isExpiringSoon
+                      ? { backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }
                       : vipActive
-                        ? 'VIP 生效中'
-                        : isExpired
-                          ? '已过期'
-                          : '普通会员'}
-              </span>
-            </div>
-
-            <p className="mt-2.5 text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {!user
-                ? '登录账号后即可在线订阅会员，或使用卡密兑换码立即激活权益。'
-                : isLifetimeVip
-                  ? '你当前拥有永久 VIP / 管理员权限，可无限制访问全站全部高清内容。'
-                  : vipActive && user.vipExpiresAt
-                    ? `你的 VIP 权益有效至 ${formatDateTime(user.vipExpiresAt)}，续费将自动顺延时长。`
-                    : isExpired && user.vipExpiresAt
-                      ? `你的 VIP 已于 ${formatDateTime(user.vipExpiresAt)} 到期，选择套餐或输入卡密即可重新激活。`
-                      : '当前为普通会员账号，选择方案在线开通或输入卡密即可解锁全站内容。'}
-            </p>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {!user ? (
-                <Link prefetch={false} href="/login?redirect=/vip" className="btn-primary h-8 px-4 text-[13px]">
-                  登录账号
-                </Link>
-              ) : (
-                <Link prefetch={false} href="/account?tab=records" className="btn-outline h-8 px-3 text-[13px]">
-                  <Receipt className="h-3.5 w-3.5" />
-                  <span>我的订单</span>
-                </Link>
-              )}
-              <a href="#redeem" className="btn-ghost h-8 px-2.5 text-[13px]">
-                卡密兑换 ↓
-              </a>
-            </div>
+                        ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
+                        : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
+                  }
+                >
+                  {isExpiringSoon ? (
+                    <Clock className="h-3.5 w-3.5" />
+                  ) : vipActive ? (
+                    <Crown className="h-3.5 w-3.5" />
+                  ) : null}
+                  <span>
+                    {user.role === 'admin'
+                      ? '管理员'
+                      : isLifetimeVip
+                        ? '永久会员'
+                        : isExpiringSoon
+                          ? `剩余 ${remainingDays} 天`
+                          : vipActive
+                            ? '会员生效中'
+                            : isExpired
+                              ? '已过期'
+                              : '普通账号'}
+                  </span>
+                </span>
+                {vipActive && !isLifetimeVip && user.vipExpiresAt && (
+                  <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                    至 {formatDateTime(user.vipExpiresAt)}
+                  </span>
+                )}
+                {recentOrders.length > 0 && (
+                  <Link
+                    prefetch={false}
+                    href="/account?tab=records"
+                    className="transition-colors hover:text-[var(--text)]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    订单记录 →
+                  </Link>
+                )}
+              </>
+            )}
           </div>
         </div>
-      </section>
+      </header>
 
       {/* 支付结果状态反馈 */}
       {paid === '1' && (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-sm"
+          className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-[13px]"
           style={{
             backgroundColor: 'var(--success-soft)',
-            borderColor: 'var(--success)',
+            borderColor: 'var(--success-border)',
             color: 'var(--success)',
           }}
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>支付已完成，你的 VIP 会员权益已自动生效。</span>
+          <span>支付已完成，会员权益已自动生效。</span>
         </div>
       )}
 
       {(canceled === '1' || failed === '1') && (
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-sm"
+          className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-[13px]"
           style={{
             backgroundColor: failed === '1' ? 'var(--danger-soft)' : 'var(--warning-soft)',
-            borderColor: failed === '1' ? 'var(--danger)' : 'var(--warning)',
+            borderColor: failed === '1' ? 'var(--danger-border)' : 'var(--warning-border)',
             color: failed === '1' ? 'var(--danger)' : 'var(--warning)',
           }}
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>
             {failed === '1'
-              ? '本次支付未能完成，请检查支付方式后重新尝试，或使用卡密兑换。'
-              : '你已取消本次支付，如需开通可随时重新选择下方会员方案。'}
+              ? '支付未完成，请重试或使用卡密兑换。'
+              : '已取消本次支付，可随时重新开通。'}
           </span>
         </div>
       )}
 
-      {/* 套餐价格网格 */}
-      {plans.length > 0 ? (
+      {/* 在线套餐（仅有上架套餐时展示）+ 卡密兑换（无套餐时直接置顶为主操作区） */}
+      {hasPlans && (
         <VipPlanGrid
           plans={plans}
           stripeEnabled={caps.stripeEnabled}
@@ -355,54 +332,43 @@ export default async function VipPage({
           isLoggedIn={Boolean(user)}
           isLifetimeVip={isLifetimeVip}
         />
-      ) : (
-        <EmptyState
-          title="暂未上架在线会员套餐"
-          description="管理员可在 /admin 后台的「会员套餐」中添加月卡/季卡/年卡套餐，或直接使用下方 VIP 卡密兑换码开通会员。"
-          actionLabel={user?.role === 'admin' ? '前往后台添加套餐' : '前往个人中心'}
-          actionHref={user?.role === 'admin' ? '/admin/collections/plans' : '/account#vip'}
-        />
       )}
 
-      {/* 内联卡密兑换区 */}
-      <VipRedeemCard isLoggedIn={Boolean(user)} />
+      <VipRedeemCard isLoggedIn={Boolean(user)} primary={!hasPlans} />
 
-      {/* 最近订单状态速览（已登录且存在订单时展示） */}
+      {/* 最近订单速览（仅已登录且存在订单时展示） */}
       {user && recentOrders.length > 0 && (
-        <section className="cv-auto space-y-4">
+        <section className="cv-auto space-y-3 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              最近订单状态
+            <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
+              最近订单
             </h2>
             <Link
               prefetch={false}
               href="/account?tab=records"
-              className="text-[13px] font-medium hover:underline"
-              style={{ color: 'var(--text-secondary)' }}
+              className="text-[12.5px] transition-colors hover:text-[var(--text)]"
+              style={{ color: 'var(--text-muted)' }}
             >
               全部订单 →
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="divide-y border-y" style={{ borderColor: 'var(--border)' }}>
             {recentOrders.map((order) => (
               <div
                 key={order.id}
-                className="flex items-center justify-between gap-3 rounded-[8px] border px-4 py-3.5"
-                style={{
-                  backgroundColor: 'var(--surface)',
-                  borderColor: 'var(--border)',
-                }}
+                className="flex items-center justify-between gap-3 py-3"
+                style={{ borderColor: 'var(--border)' }}
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium" style={{ color: 'var(--text)' }}>
+                  <p className="truncate text-[13.5px] font-medium" style={{ color: 'var(--text)' }}>
                     {order.planName}
                   </p>
-                  <p className="tabular-nums mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <p className="tabular-nums mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
                     {formatPrice(order.amountCents, order.currency)} · {formatDateTime(order.createdAt)}
                   </p>
                 </div>
                 <span
-                  className="shrink-0 rounded-[4px] px-2 py-0.5 text-xs font-medium"
+                  className="shrink-0 rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium"
                   style={
                     order.status === 'paid'
                       ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
@@ -419,42 +385,59 @@ export default async function VipPage({
         </section>
       )}
 
-      {/* 会员核心权益 */}
-      <section className="cv-auto space-y-6 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
-        <h2 className="section-title">会员核心权益</h2>
+      {/* 会员权益（紧凑 2×2 网格） */}
+      <section className="cv-auto space-y-5 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+        <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+          会员权益
+        </h2>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
           {VIP_PERKS.map((perk) => {
             const Icon = perk.icon
             return (
-              <div key={perk.title} className="space-y-2">
-                <Icon className="h-5 w-5" style={{ color: 'var(--text)' }} strokeWidth={1.7} />
-                <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
-                  {perk.title}
-                </h3>
-                <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {perk.description}
-                </p>
+              <div key={perk.title} className="flex items-start gap-3">
+                <Icon
+                  className="mt-0.5 h-[18px] w-[18px] shrink-0"
+                  style={{ color: 'var(--text)' }}
+                  strokeWidth={1.7}
+                />
+                <div className="space-y-0.5">
+                  <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
+                    {perk.title}
+                  </h3>
+                  <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {perk.description}
+                  </p>
+                </div>
               </div>
             )
           })}
         </div>
       </section>
 
-      {/* 常见问题 */}
-      <section className="cv-auto space-y-6 border-t pt-10" style={{ borderColor: 'var(--border)' }}>
-        <h2 className="section-title">常见问题</h2>
+      {/* 常见问题（默认折叠手风琴） */}
+      <section className="cv-auto space-y-3 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+        <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+          常见问题
+        </h2>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="divide-y border-y" style={{ borderColor: 'var(--border)' }}>
           {VIP_FAQS.map((item) => (
-            <div key={item.q} className="space-y-1.5">
-              <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
-                {item.q}
-              </h3>
-              <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <details key={item.q} className="group" style={{ borderColor: 'var(--border)' }}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[14px] font-medium transition-colors hover:opacity-80 [&::-webkit-details-marker]:hidden">
+                <span style={{ color: 'var(--text)' }}>{item.q}</span>
+                <ChevronDown
+                  className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
+                  style={{ color: 'var(--text-muted)' }}
+                />
+              </summary>
+              <p
+                className="pb-4 text-[13px] leading-relaxed"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 {item.a}
               </p>
-            </div>
+            </details>
           ))}
         </div>
       </section>

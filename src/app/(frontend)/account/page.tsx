@@ -1,15 +1,4 @@
-import {
-  Bell,
-  Bookmark as BookmarkIcon,
-  CheckCircle2,
-  Crown,
-  FilePlus2,
-  Heart,
-  History,
-  Receipt,
-  ShieldCheck,
-  Users,
-} from 'lucide-react'
+import { CheckCircle2, Crown, ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next'
 import nextDynamic from 'next/dynamic'
 import Link from 'next/link'
@@ -26,18 +15,18 @@ import {
   fetchArticlesForList,
   fetchGalleriesForList,
   fetchVideosForList,
+  formatDate,
   formatDateTime,
   getCurrentUser,
-  formatDate,
   getDisplayName,
   getMediaUrl,
-  resolveMediaUrl,
   getPayloadClient,
   getPublishedWhere,
   getSiteSettings,
   getVipRemainingDays,
   hasVipAccess,
   hydrateCreatorAvatars,
+  resolveMediaUrl,
 } from '@/lib/payload'
 import type {
   Article,
@@ -71,7 +60,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteName = settings.siteName || 'DCLILI'
   return {
     title: '个人中心',
-    description: `管理你的 ${siteName} 账号资料、VIP 会员、订单、投稿记录、浏览足迹、收藏、点赞与关注列表`,
+    description: `管理 ${siteName} 账号资料、会员、收藏、点赞、关注与投稿记录`,
     alternates: { canonical: '/account' },
     robots: { index: false, follow: false },
   }
@@ -279,17 +268,13 @@ export default async function AccountPage({
   })
 
   if (stalePendingIds.length > 0) {
-    // 页面数据已在内存中同步标记为已关闭，后台异步落库不阻塞个人中心首屏渲染
     void Promise.all(
       stalePendingIds.map((id) =>
         payload
           .update({
             collection: 'orders',
             where: {
-              and: [
-                { id: { equals: id } },
-                { status: { equals: 'pending' } },
-              ],
+              and: [{ id: { equals: id } }, { status: { equals: 'pending' } }],
             },
             data: { status: 'failed' },
             context: { skipOrderVipSync: true },
@@ -362,7 +347,8 @@ export default async function AccountPage({
     } else if (bm.targetType === 'galleries') {
       const g = bookmarkedGalleryMap.get(bm.targetId)
       if (!g) continue
-      const imgCount = typeof g.imageCount === 'number' && g.imageCount > 0 ? g.imageCount : g.images?.length ?? 0
+      const imgCount =
+        typeof g.imageCount === 'number' && g.imageCount > 0 ? g.imageCount : (g.images?.length ?? 0)
       bookmarkCardItems.push({
         bookmarkId: bm.id,
         targetType: 'galleries',
@@ -407,207 +393,174 @@ export default async function AccountPage({
   const totalRecordsCount = submissions.length + orders.length
 
   const overviewStats = [
-    { label: '收藏作品', value: totalBookmarked },
-    { label: '点赞记录', value: totalLiked },
-    { label: '关注创作者', value: followedAuthors.length },
-    { label: '原创投稿', value: submissions.length },
+    { label: '收藏', value: totalBookmarked },
+    { label: '点赞', value: totalLiked },
+    { label: '关注', value: followedAuthors.length },
+    { label: '投稿', value: submissions.length },
   ]
 
   return (
-    <div className="space-y-8 pb-6">
+    <div className="mx-auto max-w-[1040px] space-y-7 pb-8">
+      {/* 会员即将到期提醒 */}
       {vipDaysLeft !== null && vipDaysLeft <= 7 && (
         <div
-          className="flex flex-col justify-between gap-3 rounded-[8px] border px-5 py-4 sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-[8px] border px-4 py-3.5 sm:flex-row sm:items-center"
           style={{
             backgroundColor: 'var(--vip-soft)',
             borderColor: 'var(--vip-border)',
             color: 'var(--vip-text)',
           }}
         >
-          <div className="flex items-start gap-3">
-            <Crown className="mt-0.5 h-5 w-5 shrink-0" />
-            <div className="space-y-0.5 text-sm">
-              <p className="font-semibold">
-                你的 VIP 会员将于 {vipDaysLeft} 天后到期（{formatDateTime(user.vipExpiresAt)}）
-              </p>
-              <p className="text-xs opacity-85">
-                提前续费将在现有到期时间基础上自动顺延，不影响已购权益。
-              </p>
-            </div>
-          </div>
-          <Link
-            prefetch={false}
-            href="/vip"
-            className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-[6px] px-4 text-xs font-semibold transition-opacity hover:opacity-90"
-            style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
-          >
-            立即续费 VIP
+          <p className="text-[13px] leading-relaxed">
+            <span className="font-medium">
+              会员将于 {vipDaysLeft} 天后到期（{formatDateTime(user.vipExpiresAt)}）
+            </span>
+            <span className="ml-1.5" style={{ color: 'var(--text-secondary)' }}>
+              续费将自动顺延时长
+            </span>
+          </p>
+          <Link prefetch={false} href="/vip" className="btn-primary h-8 px-3.5 text-[12.5px]">
+            立即续费
           </Link>
         </div>
       )}
 
-      {/* 极简会员工作台顶栏 */}
-      <header className="space-y-6 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-4">
+      {/* 极简顶部信息 + 单行 4 列数据条 */}
+      <header className="space-y-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-3.5">
             {initialAvatarUrl ? (
               <img
                 src={initialAvatarUrl}
                 alt={displayName}
-                width={64}
-                height={64}
+                width={56}
+                height={56}
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
-                className="h-14 w-14 shrink-0 rounded-full border object-cover sm:h-16 sm:w-16"
+                className="h-12 w-12 shrink-0 rounded-full border object-cover sm:h-14 sm:w-14"
                 style={{ borderColor: 'var(--border)' }}
               />
             ) : (
               <span
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold sm:h-16 sm:w-16"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-semibold sm:h-14 sm:w-14"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
               >
                 {displayName.slice(0, 1).toUpperCase()}
               </span>
             )}
 
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-[22px] font-semibold tracking-tight sm:text-[26px]" style={{ color: 'var(--text)' }}>
+                <h1
+                  className="truncate text-[20px] font-semibold tracking-[-0.02em] sm:text-[24px]"
+                  style={{ color: 'var(--text)' }}
+                >
                   {displayName}
                 </h1>
                 <span
-                  className="inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[11px] font-semibold"
+                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium"
                   style={
                     vipActive
                       ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
-                      : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)' }
+                      : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
                   }
                 >
                   {vipActive && <Crown className="h-3 w-3" />}
-                  {user.role === 'admin' ? '管理员' : vipActive ? 'VIP 会员' : '普通会员'}
+                  {user.role === 'admin' ? '管理员' : vipActive ? '会员' : '普通账号'}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="truncate text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
-                  {user.email}
-                  {vipActive && user.vipExpiresAt ? ` · VIP 有效期至 ${formatDateTime(user.vipExpiresAt)}` : ''}
-                </p>
-                <span
-                  className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 text-[11px] font-medium"
-                  style={
-                    user.emailVerified !== false
-                      ? {
-                          backgroundColor: 'var(--success-soft)',
-                          borderColor: 'var(--success-border)',
-                          color: 'var(--success)',
-                        }
-                      : {
-                          backgroundColor: 'var(--warning-soft)',
-                          borderColor: 'var(--warning-border)',
-                          color: 'var(--warning)',
-                        }
-                  }
-                >
-                  {user.emailVerified !== false ? '邮箱已验证' : '邮箱未验证'}
-                </span>
+
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="truncate">{user.email}</span>
+                {vipActive && user.vipExpiresAt && (
+                  <span className="tabular-nums">· 有效至 {formatDateTime(user.vipExpiresAt)}</span>
+                )}
+                {user.emailVerified === false && (
+                  <span style={{ color: 'var(--warning)' }}>· 邮箱未验证</span>
+                )}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              prefetch={false}
-              href="/notifications"
-              className="btn-outline h-9 px-3.5 text-[13px]"
-            >
-              <Bell className="h-4 w-4" />
-              <span>消息通知</span>
-            </Link>
-            <Link
-              prefetch={false}
-              href="/vip"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[7px] px-4 text-[13px] font-semibold transition-opacity hover:opacity-90"
-              style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
-            >
-              <Crown className="h-4 w-4" />
-              <span>VIP 套餐中心</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link prefetch={false} href="/vip" className="btn-primary h-9 px-4 text-[13px]">
+              <Crown className="h-3.5 w-3.5" />
+              <span>开通会员</span>
             </Link>
             {user.role === 'admin' && (
               <>
-                <Link
-                  prefetch={false}
-                  href="/admin-tools"
-                  className="btn-secondary h-9 px-3.5 text-[13px]"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>运营工具箱</span>
+                <Link prefetch={false} href="/admin-tools" className="btn-outline h-9 px-3 text-[13px]">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>运营工具</span>
                 </Link>
-                <Link
-                  prefetch={false}
-                  href="/admin"
-                  className="btn-secondary h-9 px-3.5 text-[13px]"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>内容管理后台</span>
+                <Link prefetch={false} href="/admin" className="btn-outline h-9 px-3 text-[13px]">
+                  <span>后台</span>
                 </Link>
               </>
             )}
           </div>
         </div>
 
-        {/* 真实数据概览卡片条 */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {/* 紧凑单行 4 列数据条 */}
+        <dl
+          className="grid grid-cols-4 divide-x border-y py-3"
+          style={{ borderColor: 'var(--border)' }}
+        >
           {overviewStats.map((stat) => (
             <div
               key={stat.label}
-              className="rounded-[9px] border px-4 py-3.5"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-              }}
+              className="flex flex-col items-center justify-center px-2 text-center sm:flex-row sm:items-baseline sm:gap-2"
+              style={{ borderColor: 'var(--border)' }}
             >
-              <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              <dt className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 {stat.label}
-              </p>
-              <p className="tabular-nums mt-1 text-[22px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+              </dt>
+              <dd
+                className="tabular-nums text-[16px] font-semibold tracking-tight sm:text-[18px]"
+                style={{ color: 'var(--text)' }}
+              >
                 {stat.value}
-              </p>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       </header>
 
-      {paid === '1' && (() => {
-        const matchedOrder = paidOrderNo ? orders.find((o) => o.orderNo === paidOrderNo) : undefined
-        const isConfirmedPaid = matchedOrder?.status === 'paid'
-        return (
-          <div
-            className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-sm"
-            style={
-              isConfirmedPaid
-                ? {
-                    backgroundColor: 'var(--success-soft)',
-                    borderColor: 'var(--success)',
-                    color: 'var(--success)',
-                  }
-                : {
-                    backgroundColor: 'var(--warning-soft)',
-                    borderColor: 'var(--warning)',
-                    color: 'var(--warning)',
-                  }
-            }
-          >
-            <OrderStatusPoller active={!isConfirmedPaid} orderNo={paidOrderNo || undefined} />
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>
-              {isConfirmedPaid
-                ? `订单 ${matchedOrder.orderNo} 已确认到账，VIP 权益已生效。`
-                : `已返回支付结果页${paidOrderNo ? `（订单号 ${paidOrderNo}）` : ''}，系统正在自动刷新等待支付渠道异步回调确认...`}
-            </span>
-          </div>
-        )
-      })()}
+      {/* 支付结果提示 */}
+      {paid === '1' &&
+        (() => {
+          const matchedOrder = paidOrderNo
+            ? orders.find((o) => o.orderNo === paidOrderNo)
+            : undefined
+          const isConfirmedPaid = matchedOrder?.status === 'paid'
+          return (
+            <div
+              className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-[13px]"
+              style={
+                isConfirmedPaid
+                  ? {
+                      backgroundColor: 'var(--success-soft)',
+                      borderColor: 'var(--success-border)',
+                      color: 'var(--success)',
+                    }
+                  : {
+                      backgroundColor: 'var(--warning-soft)',
+                      borderColor: 'var(--warning-border)',
+                      color: 'var(--warning)',
+                    }
+              }
+            >
+              <OrderStatusPoller active={!isConfirmedPaid} orderNo={paidOrderNo || undefined} />
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>
+                {isConfirmedPaid
+                  ? `订单 ${matchedOrder.orderNo} 已确认到账，会员权益已生效。`
+                  : `已返回支付结果页${paidOrderNo ? `（订单号 ${paidOrderNo}）` : ''}，正在确认支付状态...`}
+              </span>
+            </div>
+          )
+        })()}
 
       <AccountTabs
         defaultTab={defaultTab}
@@ -628,15 +581,14 @@ export default async function AccountPage({
         }
         activitySlot={
           <>
-            {/* 最近浏览足迹 */}
+            {/* 最近浏览 */}
             {totalHistory > 0 && (
               <section id="history" className="scroll-mt-24 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                    <History className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-                    <span>最近浏览足迹</span>
-                    <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                      ({totalHistory})
+                  <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                    <span>最近浏览</span>
+                    <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {totalHistory}
                     </span>
                   </h2>
                   <ClearHistoryButton />
@@ -664,36 +616,30 @@ export default async function AccountPage({
             )}
 
             {/* 我的收藏 */}
-            <section className="cv-auto space-y-4">
-              <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                <BookmarkIcon className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-                <span>我的收藏</span>
-                <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                  ({totalBookmarked})
+            <section
+              className={`cv-auto space-y-4 ${totalHistory > 0 ? 'border-t pt-8' : ''}`}
+              style={totalHistory > 0 ? { borderColor: 'var(--border)' } : undefined}
+            >
+              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                <span>收藏</span>
+                <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                  {totalBookmarked}
                 </span>
               </h2>
               <AccountBookmarksManager initialItems={bookmarkCardItems} initialFolder={rawFolder} />
             </section>
 
             {/* 我的点赞 */}
-            <section className="cv-auto space-y-4">
-              <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                <Heart className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-                <span>我赞过的内容</span>
-                <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                  ({totalLiked})
+            <section className="cv-auto space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                <span>点赞</span>
+                <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                  {totalLiked}
                 </span>
               </h2>
               {totalLiked === 0 ? (
-                <p
-                  className="rounded-[8px] border p-6 text-sm"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  还没有点赞记录。
+                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                  暂无点赞记录
                 </p>
               ) : (
                 <div className="space-y-6">
@@ -719,24 +665,16 @@ export default async function AccountPage({
             </section>
 
             {/* 我的关注 */}
-            <section className="space-y-4">
-              <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                <Users className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-                <span>我关注的作者</span>
-                <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                  ({followedAuthors.length})
+            <section className="space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                <span>关注</span>
+                <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                  {followedAuthors.length}
                 </span>
               </h2>
               {followedAuthors.length === 0 ? (
-                <p
-                  className="rounded-[8px] border p-6 text-sm"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  还没有关注任何作者。
+                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                  暂无关注的作者
                 </p>
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -750,55 +688,32 @@ export default async function AccountPage({
         }
         recordsSlot={
           <>
-            {/* 我的投稿记录 */}
+            {/* 投稿记录 */}
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                  <FilePlus2 className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-                  <span>我的投稿记录</span>
-                  <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                    ({submissions.length})
+                <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                  <span>投稿记录</span>
+                  <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                    {submissions.length}
                   </span>
                 </h2>
-                <Link
-                  prefetch={false}
-                  href="/submit"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium transition-opacity hover:opacity-85"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  去发布新投稿
+                <Link prefetch={false} href="/submit" className="btn-outline h-8 px-3 text-[12.5px]">
+                  去投稿
                 </Link>
               </div>
               {submissions.length === 0 ? (
-                <p
-                  className="rounded-[8px] border p-6 text-sm"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  还没有投稿记录，点击右上角「去发布新投稿」提交你的原创视频或文章。
+                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                  暂无投稿记录
                 </p>
               ) : (
-                <div
-                  className="overflow-x-auto rounded-[8px] border"
-                  style={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--border)',
-                  }}
-                >
-                  <table className="w-full min-w-[520px] text-left text-sm">
-                    <thead style={{ backgroundColor: 'var(--surface-subtle)' }}>
-                      <tr className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        <th className="px-4 py-3 font-medium">类型</th>
+                <div className="overflow-x-auto border-y" style={{ borderColor: 'var(--border)' }}>
+                  <table className="w-full min-w-[520px] text-left text-[13px]">
+                    <thead>
+                      <tr className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        <th className="py-3 pr-4 font-medium">类型</th>
                         <th className="px-4 py-3 font-medium">标题</th>
-                        <th className="px-4 py-3 font-medium">审核状态</th>
-                        <th className="px-4 py-3 font-medium">提交时间</th>
+                        <th className="px-4 py-3 font-medium">状态</th>
+                        <th className="py-3 pl-4 text-right font-medium">时间</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -808,12 +723,17 @@ export default async function AccountPage({
                           className="border-t"
                           style={{ borderColor: 'var(--border)' }}
                         >
-                          <td className="px-4 py-3 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                          <td className="py-3 pr-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
                             {item.typeLabel}
                           </td>
                           <td className="px-4 py-3 font-medium">
                             {item.href ? (
-                              <Link prefetch={false} href={item.href} className="hover:underline" style={{ color: 'var(--text)' }}>
+                              <Link
+                                prefetch={false}
+                                href={item.href}
+                                className="hover:underline"
+                                style={{ color: 'var(--text)' }}
+                              >
                                 {item.title}
                               </Link>
                             ) : (
@@ -822,7 +742,7 @@ export default async function AccountPage({
                           </td>
                           <td className="px-4 py-3">
                             <span
-                              className="rounded-[4px] px-2 py-0.5 text-xs font-medium"
+                              className="rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium"
                               style={
                                 item.status === 'published'
                                   ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
@@ -832,7 +752,10 @@ export default async function AccountPage({
                               {item.status === 'published' ? '已发布' : '审核中'}
                             </span>
                           </td>
-                          <td className="tabular-nums px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                          <td
+                            className="tabular-nums py-3 pl-4 text-right text-[12px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
                             {formatDateTime(item.createdAt)}
                           </td>
                         </tr>
@@ -843,31 +766,28 @@ export default async function AccountPage({
               )}
             </section>
 
-            {/* 我的订单记录 */}
-            {orders.length > 0 && (
-              <section className="cv-auto space-y-4">
-                <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                  <Receipt className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-                  <span>我的订单记录</span>
-                  <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                    ({orders.length})
-                  </span>
-                </h2>
-                <div
-                  className="overflow-x-auto rounded-[8px] border"
-                  style={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--border)',
-                  }}
-                >
-                  <table className="w-full min-w-[540px] text-left text-sm">
-                    <thead style={{ backgroundColor: 'var(--surface-subtle)' }}>
-                      <tr className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        <th className="px-4 py-3 font-medium">订单号</th>
+            {/* 订单记录 */}
+            <section className="cv-auto space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                <span>订单记录</span>
+                <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                  {orders.length}
+                </span>
+              </h2>
+              {orders.length === 0 ? (
+                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                  暂无订单记录
+                </p>
+              ) : (
+                <div className="overflow-x-auto border-y" style={{ borderColor: 'var(--border)' }}>
+                  <table className="w-full min-w-[540px] text-left text-[13px]">
+                    <thead>
+                      <tr className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        <th className="py-3 pr-4 font-medium">订单号</th>
                         <th className="px-4 py-3 font-medium">套餐</th>
                         <th className="px-4 py-3 font-medium">金额</th>
                         <th className="px-4 py-3 font-medium">状态</th>
-                        <th className="px-4 py-3 font-medium">时间</th>
+                        <th className="py-3 pl-4 text-right font-medium">时间</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -877,7 +797,7 @@ export default async function AccountPage({
                           className="border-t"
                           style={{ borderColor: 'var(--border)' }}
                         >
-                          <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--text-secondary)' }}>
+                          <td className="py-3 pr-4 font-mono text-[12px]" style={{ color: 'var(--text-secondary)' }}>
                             {order.orderNo}
                           </td>
                           <td className="px-4 py-3 font-medium" style={{ color: 'var(--text)' }}>
@@ -889,7 +809,7 @@ export default async function AccountPage({
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2">
                               <span
-                                className="rounded-[4px] px-2 py-0.5 text-xs font-medium"
+                                className="rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium"
                                 style={
                                   order.status === 'paid'
                                     ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
@@ -904,7 +824,7 @@ export default async function AccountPage({
                                 <Link
                                   prefetch={false}
                                   href="/vip"
-                                  className="text-xs font-medium underline underline-offset-2"
+                                  className="text-[12px] font-medium underline underline-offset-2"
                                   style={{ color: 'var(--text)' }}
                                 >
                                   重新开通
@@ -912,7 +832,10 @@ export default async function AccountPage({
                               )}
                             </div>
                           </td>
-                          <td className="tabular-nums px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                          <td
+                            className="tabular-nums py-3 pl-4 text-right text-[12px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
                             {formatDateTime(order.paidAt || order.createdAt)}
                           </td>
                         </tr>
@@ -920,8 +843,8 @@ export default async function AccountPage({
                     </tbody>
                   </table>
                 </div>
-              </section>
-            )}
+              )}
+            </section>
           </>
         }
       />

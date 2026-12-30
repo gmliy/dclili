@@ -14,11 +14,10 @@ type SiteFooterProps = {
 
 const CORE_LINKS = [
   { href: '/photosets', label: '写真' },
-  { href: '/galleries', label: '图集' },
   { href: '/videos', label: '视频' },
   { href: '/articles', label: '文章' },
   { href: '/tags', label: '标签' },
-  { href: '/vip', label: 'VIP 会员' },
+  { href: '/vip', label: '会员' },
 ] as const
 
 export function SiteFooter({
