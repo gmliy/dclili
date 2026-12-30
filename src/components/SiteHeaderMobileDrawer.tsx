@@ -4,7 +4,6 @@ import {
   Bookmark,
   Camera,
   Compass,
-  Crown,
   ExternalLink,
   FileText,
   Film,
@@ -61,7 +60,6 @@ const CORE_CHANNEL_LINKS = [
   { href: '/photosets', label: '写真', icon: Camera },
   { href: '/videos', label: '视频', icon: Film },
   { href: '/articles', label: '文章', icon: FileText },
-  { href: '/vip', label: '会员', icon: Crown },
 ] as const
 
 const BROWSE_LINKS = [

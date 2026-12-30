@@ -19,8 +19,10 @@ export type LightboxImageItem = {
   height?: number | null
 }
 
-const STREAM_INITIAL_COUNT = 8
-const STREAM_STEP_COUNT = 12
+const BATCH_INITIAL_COUNT = 15
+const BATCH_STEP_COUNT = 15
+
+export type GalleryViewMode = 'stage' | 'stream' | 'grid'
 
 export function GalleryLightbox({
   items,
@@ -57,8 +59,9 @@ export function GalleryLightbox({
     })
   }
 
-  const [viewMode, setViewMode] = useState<'stage' | 'stream'>('stage')
-  const [streamVisibleCount, setStreamVisibleCount] = useState(STREAM_INITIAL_COUNT)
+  const [viewMode, setViewMode] = useState<GalleryViewMode>('stage')
+  const [streamVisibleCount, setStreamVisibleCount] = useState(BATCH_INITIAL_COUNT)
+  const [gridVisibleCount, setGridVisibleCount] = useState(BATCH_INITIAL_COUNT)
   const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const [zoomed, setZoomed] = useState(false)
   const [stageLoading, setStageLoading] = useState(false)
@@ -89,7 +92,8 @@ export function GalleryLightbox({
     setZoomed(false)
     setStageLoading(false)
     setFsLoading(false)
-    setStreamVisibleCount(STREAM_INITIAL_COUNT)
+    setStreamVisibleCount(BATCH_INITIAL_COUNT)
+    setGridVisibleCount(BATCH_INITIAL_COUNT)
     if (!storageKey || items.length < 6) {
       setCurrentIndex(0)
       setRestoredFromIndex(null)
@@ -231,7 +235,7 @@ export function GalleryLightbox({
     return lockBodyScroll()
   }, [fullscreenOpen])
 
-  // 胶片条自动居中当前缩略图（仅横向滚动）
+  // 胶片条自动居中当前缩略图（仅计算并设置容器自身 scrollLeft，严禁调用 scrollIntoView 带动整页滚动）
   useEffect(() => {
     if (viewMode !== 'stage') {
       hasMountedFilmstripRef.current = false
@@ -244,11 +248,14 @@ export function GalleryLightbox({
     const container = filmstripRef.current
     const thumb = activeThumbRef.current
     if (!container || !thumb) return
-    const targetLeft = thumb.offsetLeft - (container.clientWidth - thumb.clientWidth) / 2
-    container.scrollTo({
-      left: Math.max(0, targetLeft),
-      behavior: 'smooth',
-    })
+    const containerRect = container.getBoundingClientRect()
+    const thumbRect = thumb.getBoundingClientRect()
+    const targetLeft =
+      container.scrollLeft +
+      (thumbRect.left - containerRect.left) -
+      (container.clientWidth - thumbRect.width) / 2
+    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth)
+    container.scrollLeft = Math.min(maxScrollLeft, Math.max(0, targetLeft))
   }, [safeIndex, viewMode])
 
   // 静默预加载相邻大图
@@ -314,8 +321,9 @@ export function GalleryLightbox({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {/* 柔和浮起分段切换器（白底轻阴影，不抢主 CTA 视觉权重） */}
+          {/* 柔和浮起三模式分段切换器：单张 | 连看 | 缩略图（PC 与手机统一展示全部 3 个模式） */}
           <div
+            data-testid="gallery-mode-switcher"
             className="inline-flex items-center rounded-full border p-[2px]"
             style={{
               backgroundColor: 'var(--surface-subtle)',
@@ -326,6 +334,7 @@ export function GalleryLightbox({
           >
             <button
               type="button"
+              data-gallery-mode="stage"
               aria-pressed={viewMode === 'stage'}
               onClick={() => setViewMode('stage')}
               className={`h-7 rounded-full px-2.5 text-[12px] font-medium transition-all ${
@@ -341,9 +350,10 @@ export function GalleryLightbox({
             </button>
             <button
               type="button"
+              data-gallery-mode="stream"
               aria-pressed={viewMode === 'stream'}
               onClick={() => {
-                setStreamVisibleCount(STREAM_INITIAL_COUNT)
+                setStreamVisibleCount(BATCH_INITIAL_COUNT)
                 setViewMode('stream')
               }}
               className={`h-7 rounded-full px-2.5 text-[12px] font-medium transition-all ${
@@ -355,7 +365,26 @@ export function GalleryLightbox({
                   : { color: 'var(--text-muted)' }
               }
             >
-              长图
+              连看
+            </button>
+            <button
+              type="button"
+              data-gallery-mode="grid"
+              aria-pressed={viewMode === 'grid'}
+              onClick={() => {
+                setGridVisibleCount(BATCH_INITIAL_COUNT)
+                setViewMode('grid')
+              }}
+              className={`h-7 rounded-full px-2.5 text-[12px] font-medium transition-all ${
+                viewMode === 'grid' ? 'shadow-xs' : 'hover:text-[var(--text)]'
+              }`}
+              style={
+                viewMode === 'grid'
+                  ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                  : { color: 'var(--text-muted)' }
+              }
+            >
+              缩略图
             </button>
           </div>
 
@@ -595,26 +624,27 @@ export function GalleryLightbox({
             </div>
           )}
         </div>
-      ) : (
-        /* 模式二：按需分批展开长图流（首屏仅展示 8 张避免整页过长，支持分批加载/全部展开/收起） */
+      ) : viewMode === 'stream' ? (
+        /* 模式二：连看（竖向单列连续滚动浏览：PC 限宽居中、手机满宽，每次默认 15 张） */
         <div ref={streamTopRef} className="space-y-4">
           {(() => {
             const shownCount = Math.min(streamVisibleCount, items.length)
             const visibleStreamItems = items.slice(0, shownCount)
             const remaining = Math.max(0, items.length - shownCount)
-            const nextBatch = Math.min(STREAM_STEP_COUNT, remaining)
+            const nextBatch = Math.min(BATCH_STEP_COUNT, remaining)
             const streamProgress = items.length > 0 ? (shownCount / items.length) * 100 : 100
 
             return (
               <>
                 <div
-                  className={`-mx-2.5 grid grid-cols-1 gap-1.5 transition-colors sm:mx-0 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 ${
-                    darkCanvas ? 'p-1.5 sm:rounded-[14px] sm:p-3' : ''
+                  data-testid="gallery-stream-list"
+                  className={`-mx-2.5 flex flex-col gap-2 transition-colors sm:mx-auto sm:max-w-[780px] sm:gap-3.5 ${
+                    darkCanvas ? 'p-1.5 sm:rounded-[14px] sm:p-4' : ''
                   }`}
                   style={darkCanvas ? { backgroundColor: '#0e0e0e' } : undefined}
                 >
                   {visibleStreamItems.map((item, idx) => (
-                    <figure key={item.id} className="group">
+                    <figure key={item.id} data-testid="gallery-stream-item" className="group">
                       <button
                         type="button"
                         onClick={() => {
@@ -634,23 +664,23 @@ export function GalleryLightbox({
                               ? `${item.thumbUrl} 720w, ${item.largeUrl} 1440w`
                               : undefined
                           }
-                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                          sizes="(max-width: 780px) 100vw, 780px"
                           alt={item.alt}
                           width={item.width ?? undefined}
                           height={item.height ?? undefined}
                           loading={idx < 4 ? 'eager' : 'lazy'}
                           decoding="async"
-                          className="media-zoom block h-auto w-full object-cover"
+                          className="block h-auto w-full object-contain"
                           style={
                             item.width && item.height
                               ? { aspectRatio: `${item.width} / ${item.height}` }
                               : undefined
                           }
                         />
-                        <span className="glass-floating-dark tabular-nums pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-medium opacity-85 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
-                          {String(idx + 1).padStart(2, '0')}
+                        <span className="glass-floating-dark tabular-nums pointer-events-none absolute left-2.5 top-2.5 rounded-full px-2 py-0.5 text-[10px] font-medium opacity-85 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+                          {String(idx + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}
                         </span>
-                        <span className="glass-floating-dark pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100">
+                        <span className="glass-floating-dark pointer-events-none absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100">
                           <Expand className="h-3.5 w-3.5" />
                         </span>
                       </button>
@@ -666,7 +696,7 @@ export function GalleryLightbox({
                   ))}
                 </div>
 
-                {items.length > STREAM_INITIAL_COUNT && (
+                {items.length > BATCH_INITIAL_COUNT && (
                   <div
                     className="space-y-3 rounded-[14px] border px-4 py-4 text-center"
                     style={{
@@ -699,7 +729,7 @@ export function GalleryLightbox({
                         <>
                           <button
                             type="button"
-                            onClick={() => setStreamVisibleCount((c) => Math.min(items.length, c + STREAM_STEP_COUNT))}
+                            onClick={() => setStreamVisibleCount((c) => Math.min(items.length, c + BATCH_STEP_COUNT))}
                             className="btn-primary h-9 rounded-full px-4 text-[12.5px] font-medium"
                           >
                             <ChevronDown className="h-3.5 w-3.5" />
@@ -715,17 +745,153 @@ export function GalleryLightbox({
                         </>
                       ) : null}
 
-                      {shownCount > STREAM_INITIAL_COUNT && (
+                      {shownCount > BATCH_INITIAL_COUNT && (
                         <button
                           type="button"
                           onClick={() => {
-                            setStreamVisibleCount(STREAM_INITIAL_COUNT)
-                            streamTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                            setStreamVisibleCount(BATCH_INITIAL_COUNT)
+                            const top = (streamTopRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 80
+                            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
                           }}
                           className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
                         >
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>收起长图</span>
+                          <span>收起</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('stage')}
+                        className="btn-ghost h-9 rounded-full px-3 text-[12px]"
+                      >
+                        切回单张
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )
+          })()}
+        </div>
+      ) : (
+        /* 模式三：缩略图网格一览（PC 3 列、手机 3 列，每次默认 15 张满 5 行不缺角） */
+        <div ref={streamTopRef} className="space-y-4">
+          {(() => {
+            const shownCount = Math.min(gridVisibleCount, items.length)
+            const visibleGridItems = items.slice(0, shownCount)
+            const remaining = Math.max(0, items.length - shownCount)
+            const nextBatch = Math.min(BATCH_STEP_COUNT, remaining)
+            const gridProgress = items.length > 0 ? (shownCount / items.length) * 100 : 100
+
+            return (
+              <>
+                <div
+                  data-testid="gallery-grid-list"
+                  className={`grid grid-cols-3 gap-1.5 transition-colors sm:gap-2.5 ${
+                    darkCanvas ? 'rounded-[12px] p-1.5 sm:rounded-[14px] sm:p-3' : ''
+                  }`}
+                  style={darkCanvas ? { backgroundColor: '#0e0e0e' } : undefined}
+                >
+                  {visibleGridItems.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid="gallery-grid-item"
+                      onClick={() => {
+                        setRestoredFromIndex(null)
+                        setCurrentIndex(idx)
+                        setFsLoading(false)
+                        setFullscreenOpen(true)
+                      }}
+                      className="group relative aspect-[3/4] w-full cursor-zoom-in overflow-hidden rounded-[8px] text-left sm:rounded-[10px]"
+                      style={{ backgroundColor: darkCanvas ? '#1a1a1a' : 'var(--surface-muted)' }}
+                      aria-label={`查看大图 ${idx + 1} / ${items.length}`}
+                    >
+                      <img
+                        src={item.thumbUrl || item.largeUrl}
+                        srcSet={
+                          item.stripThumbUrl && item.thumbUrl && item.stripThumbUrl !== item.thumbUrl
+                            ? `${item.stripThumbUrl} 360w, ${item.thumbUrl} 720w`
+                            : undefined
+                        }
+                        sizes="(max-width: 640px) 33vw, 280px"
+                        alt={item.alt}
+                        loading={idx < 6 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        className="media-zoom block h-full w-full object-cover object-top"
+                      />
+                      <span className="glass-floating-dark tabular-nums pointer-events-none absolute left-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium opacity-85 transition-opacity sm:left-2 sm:top-2 sm:px-2 sm:opacity-0 sm:group-hover:opacity-100">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="glass-floating-dark pointer-events-none absolute right-2 top-2 hidden h-7 w-7 items-center justify-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 sm:flex">
+                        <Expand className="h-3.5 w-3.5" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {items.length > BATCH_INITIAL_COUNT && (
+                  <div
+                    className="space-y-3 rounded-[14px] border px-4 py-4 text-center"
+                    style={{
+                      backgroundColor: 'var(--surface-subtle)',
+                      borderColor: 'var(--border)',
+                    }}
+                  >
+                    <div className="mx-auto max-w-xs space-y-1.5">
+                      <p className="tabular-nums text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        已展示 {shownCount} / {items.length} 张
+                        {remaining > 0 ? ` · 还有 ${remaining} 张未展开` : ' · 已全部展开'}
+                      </p>
+                      <div
+                        className="h-[3px] w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: 'var(--border-strong)' }}
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300 ease-out"
+                          style={{
+                            width: `${gridProgress}%`,
+                            backgroundColor: 'var(--text)',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {remaining > 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setGridVisibleCount((c) => Math.min(items.length, c + BATCH_STEP_COUNT))}
+                            className="btn-primary h-9 rounded-full px-4 text-[12.5px] font-medium"
+                          >
+                            <ChevronDown className="h-3.5 w-3.5" />
+                            <span className="tabular-nums">展开下 {nextBatch} 张</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGridVisibleCount(items.length)}
+                            className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                          >
+                            <span className="tabular-nums">展开全部 ({remaining})</span>
+                          </button>
+                        </>
+                      ) : null}
+
+                      {shownCount > BATCH_INITIAL_COUNT && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGridVisibleCount(BATCH_INITIAL_COUNT)
+                            const top = (streamTopRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 80
+                            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+                          }}
+                          className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                        >
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          <span>收起</span>
                         </button>
                       )}
 

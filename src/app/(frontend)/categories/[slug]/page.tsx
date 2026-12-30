@@ -277,7 +277,6 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         <Breadcrumb
           items={[
             { label: '首页', href: '/' },
-            { label: '栏目分类', href: '/categories' },
             { label: category.name },
           ]}
           currentPath={catPath}

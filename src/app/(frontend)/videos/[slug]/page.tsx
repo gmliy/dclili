@@ -12,6 +12,7 @@ import nextDynamic from 'next/dynamic'
 import { AccessBadge, formatCompactCount, VideoCard } from '@/components/ContentCards'
 import { EngagementBar } from '@/components/EngagementBar'
 import { PrevNextNav } from '@/components/PrevNextNav'
+import { ScrollToTopOnMount } from '@/components/ScrollToTopOnMount'
 import { SeriesMembershipCard } from '@/components/SeriesMembershipCard'
 import { VideoDescriptionBox } from '@/components/VideoDescriptionBox'
 import { ViewTracker } from '@/components/ViewTracker'
@@ -288,17 +289,8 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
 
   const breadcrumbItems = [
     { label: '首页', href: '/' },
-    { label: '视频', href: '/videos' },
     ...(categories[0]
-      ? [{ label: categories[0].name, href: `/videos?category=${encodeURIComponent(categories[0].slug)}` }]
-      : []),
-    { label: video.title },
-  ]
-  const mobileBreadcrumbItems = [
-    { label: '首页', href: '/' },
-    { label: '视频', href: '/videos' },
-    ...(categories[0]
-      ? [{ label: categories[0].name, href: `/videos?category=${encodeURIComponent(categories[0].slug)}` }]
+      ? [{ label: categories[0].name, href: `/categories/${encodeURIComponent(categories[0].slug)}` }]
       : []),
   ]
 
@@ -325,6 +317,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <ScrollToTopOnMount routeKey={video.slug} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -333,7 +326,6 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
 
       <Breadcrumb
         items={breadcrumbItems}
-        mobileItems={mobileBreadcrumbItems}
         currentPath={currentPath}
         className="mb-0"
       />

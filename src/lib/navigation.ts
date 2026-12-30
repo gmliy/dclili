@@ -34,12 +34,11 @@ export const DEFAULT_HEADER_NAV_ITEMS: NavItem[] = [
   { href: '/photosets', label: '写真' },
   { href: '/videos', label: '视频' },
   { href: '/articles', label: '文章' },
-  { href: '/vip', label: '会员' },
 ]
 
 /**
  * 合并默认核心频道与后台自定义导航项：
- * 始终保留核心频道（首页 / 写真 / 视频 / 文章 / 会员），后台自定义项追加在其后并按链接去重。
+ * 始终保留核心频道（首页 / 写真 / 视频 / 文章），后台自定义项追加在其后并按链接去重。
  * 若后台自定义项与核心频道链接一致且带有子菜单，则保留其子菜单挂载到该核心频道上。
  */
 export function mergeHeaderNavItems(customItems: ReadonlyArray<NavItem>, maxItems = 12): NavItem[] {

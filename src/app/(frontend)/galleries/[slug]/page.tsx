@@ -13,6 +13,7 @@ import { AccessBadge, formatCompactCount, GalleryCard } from '@/components/Conte
 import { EngagementBar } from '@/components/EngagementBar'
 import type { LightboxImageItem } from '@/components/GalleryLightbox'
 import { PrevNextNav } from '@/components/PrevNextNav'
+import { ScrollToTopOnMount } from '@/components/ScrollToTopOnMount'
 import { SeriesMembershipCard } from '@/components/SeriesMembershipCard'
 import { fetchSeriesContainingItem } from '@/lib/series'
 import { ViewTracker } from '@/components/ViewTracker'
@@ -466,25 +467,16 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
     ...(publicImageObjects.length > 0 ? { associatedMedia: publicImageObjects } : {}),
   }
 
-  const channelName = currentGalleryType === 'portrait' ? '写真' : '图集'
   const breadcrumbItems = [
     { label: '首页', href: '/' },
-    { label: channelName, href: backHref },
     ...(categories[0]
-      ? [{ label: categories[0].name, href: `${backHref}?category=${encodeURIComponent(categories[0].slug)}` }]
-      : []),
-    { label: gallery.title },
-  ]
-  const mobileBreadcrumbItems = [
-    { label: '首页', href: '/' },
-    { label: channelName, href: backHref },
-    ...(categories[0]
-      ? [{ label: categories[0].name, href: `${backHref}?category=${encodeURIComponent(categories[0].slug)}` }]
+      ? [{ label: categories[0].name, href: `/categories/${encodeURIComponent(categories[0].slug)}` }]
       : []),
   ]
 
   return (
     <div className="space-y-6 sm:space-y-8">
+      <ScrollToTopOnMount routeKey={gallery.slug} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -493,7 +485,6 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
 
       <Breadcrumb
         items={breadcrumbItems}
-        mobileItems={mobileBreadcrumbItems}
         currentPath={currentPath}
         className="mb-0"
       />

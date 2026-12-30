@@ -81,11 +81,12 @@ export function Breadcrumb({
                     /
                   </span>
                 )}
-                {item.href && !isLast ? (
+                {item.href ? (
                   <Link
                     prefetch={false}
                     href={item.href}
-                    className="whitespace-nowrap py-1 transition-colors hover:text-[var(--text)]"
+                    className={`py-1 transition-colors hover:text-[var(--text)] ${isLast ? 'truncate font-medium' : 'whitespace-nowrap'}`}
+                    style={isLast ? { color: 'var(--text-secondary)' } : undefined}
                   >
                     {item.label}
                   </Link>

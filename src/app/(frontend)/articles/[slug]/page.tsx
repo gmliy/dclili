@@ -14,6 +14,7 @@ import { ArticleCard, formatCompactCount } from '@/components/ContentCards'
 import { EngagementBar } from '@/components/EngagementBar'
 import { RichTextRenderer } from '@/components/RichTextRenderer'
 import { PrevNextNav } from '@/components/PrevNextNav'
+import { ScrollToTopOnMount } from '@/components/ScrollToTopOnMount'
 import { SeriesMembershipCard } from '@/components/SeriesMembershipCard'
 import { ViewTracker } from '@/components/ViewTracker'
 import { fetchPrevNextItems } from '@/lib/prevNext'
@@ -293,22 +294,14 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
 
   const breadcrumbItems = [
     { label: '首页', href: '/' },
-    { label: '文章', href: '/articles' },
     ...(categories[0]
-      ? [{ label: categories[0].name, href: `/articles?category=${encodeURIComponent(categories[0].slug)}` }]
-      : []),
-    { label: article.title },
-  ]
-  const mobileBreadcrumbItems = [
-    { label: '首页', href: '/' },
-    { label: '文章', href: '/articles' },
-    ...(categories[0]
-      ? [{ label: categories[0].name, href: `/articles?category=${encodeURIComponent(categories[0].slug)}` }]
+      ? [{ label: categories[0].name, href: `/categories/${encodeURIComponent(categories[0].slug)}` }]
       : []),
   ]
 
   return (
     <div className="pb-6">
+      <ScrollToTopOnMount routeKey={article.slug} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -327,52 +320,38 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         >
           <Breadcrumb
             items={breadcrumbItems}
-            mobileItems={mobileBreadcrumbItems}
             currentPath={currentPath}
             className="mb-4"
           />
 
           {/* 杂志风文头 */}
           <header data-testid="article-header" className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {accessLevel === 'vip' && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wider"
-                  style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
-                >
-                  <Crown className="h-3 w-3" />
-                  VIP 专属
-                </span>
-              )}
-              {accessLevel === 'login' && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <Lock className="h-3 w-3" />
-                  登录免费阅读
-                </span>
-              )}
-              {categories.map((cat) => (
-                <Link
-                  prefetch={false}
-                  key={cat.id}
-                  href={`/articles?category=${encodeURIComponent(cat.slug)}`}
-                  className="rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors hover:border-[var(--text)]"
-                  style={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {cat.name}
-                </Link>
-              ))}
-            </div>
+            {(accessLevel === 'vip' || accessLevel === 'login') && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {accessLevel === 'vip' && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wider"
+                    style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
+                  >
+                    <Crown className="h-3 w-3" />
+                    VIP 专属
+                  </span>
+                )}
+                {accessLevel === 'login' && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                    style={{
+                      backgroundColor: 'var(--surface-subtle)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <Lock className="h-3 w-3" />
+                    登录免费阅读
+                  </span>
+                )}
+              </div>
+            )}
 
             <h1
               className="text-[24px] font-semibold leading-[1.26] tracking-[-0.025em] sm:text-[32px]"
