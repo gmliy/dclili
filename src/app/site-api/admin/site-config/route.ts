@@ -107,7 +107,7 @@ export async function GET(request: Request) {
           siteTagline: settings.siteTagline || '',
           footerText: settings.footerText || '',
           allowRegistration: settings.allowRegistration !== false,
-          requireEmailVerification: settings.requireEmailVerification === true,
+          requireEmailVerification: emailCfg.configured ? settings.requireEmailVerification === true : false,
           commentRequireApproval: settings.commentRequireApproval === true,
           emailConfigured: emailCfg.configured,
           emailProvider: emailCfg.provider,

@@ -279,6 +279,96 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
   }
 }
 
+async function checkAdminMobileOverlayDrawer(page, label) {
+  await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
+  const before = await page.evaluate(() => {
+    const wrap = document.querySelector('.template-default__wrap')
+    return {
+      vw: window.innerWidth,
+      wrapWidth: wrap ? Math.round(wrap.getBoundingClientRect().width) : 0,
+    }
+  })
+
+  const toggler = page.locator('.app-header__mobile-nav-toggler:visible').first()
+  if ((await toggler.count()) === 0) {
+    fail(`${label} mobile nav toggler visible (<1024px)`, `vw=${before.vw}`)
+    return
+  }
+
+  await toggler.click()
+  await page.waitForTimeout(300)
+
+  const openMetrics = await page.evaluate(() => {
+    const vw = window.innerWidth
+    const sidebar = document.querySelector('.nav.dc-sidebar')
+    const wrap = document.querySelector('.template-default__wrap')
+    const closeBtn = document.querySelector('.dc-sidebar__mobile-close')
+    const backdrop = document.querySelector('.dc-sidebar__backdrop')
+    const sStyle = sidebar ? window.getComputedStyle(sidebar) : null
+    const sRect = sidebar ? sidebar.getBoundingClientRect() : null
+    const wRect = wrap ? wrap.getBoundingClientRect() : null
+    const cRect = closeBtn ? closeBtn.getBoundingClientRect() : null
+    const bStyle = backdrop ? window.getComputedStyle(backdrop) : null
+    return {
+      vw,
+      navOpen: Boolean(sidebar && sidebar.classList.contains('nav--nav-open')),
+      sidebarPosition: sStyle?.position || 'missing',
+      sidebarWidth: sRect ? Math.round(sRect.width) : 0,
+      wrapWidth: wRect ? Math.round(wRect.width) : 0,
+      closeWidth: cRect ? Math.round(cRect.width) : 0,
+      closeHeight: cRect ? Math.round(cRect.height) : 0,
+      backdropDisplay: bStyle?.display || 'missing',
+    }
+  })
+
+  if (
+    openMetrics.navOpen &&
+    openMetrics.sidebarPosition === 'fixed' &&
+    openMetrics.wrapWidth >= openMetrics.vw - 2 &&
+    Math.abs(openMetrics.wrapWidth - before.wrapWidth) <= 2 &&
+    openMetrics.backdropDisplay === 'block'
+  ) {
+    pass(
+      `${label} admin sidebar overlay drawer does not squeeze main content`,
+      `pos=${openMetrics.sidebarPosition}, wrap=${openMetrics.wrapWidth}px (before=${before.wrapWidth}px), sidebar=${openMetrics.sidebarWidth}px`,
+    )
+  } else {
+    fail(
+      `${label} admin sidebar overlay drawer does not squeeze main content`,
+      JSON.stringify({ before, openMetrics }),
+    )
+  }
+
+  if (openMetrics.closeWidth >= 44 && openMetrics.closeHeight >= 44) {
+    pass(
+      `${label} admin sidebar close button dimensions >= 44x44`,
+      `${openMetrics.closeWidth}x${openMetrics.closeHeight}px`,
+    )
+  } else {
+    fail(
+      `${label} admin sidebar close button dimensions >= 44x44`,
+      `${openMetrics.closeWidth}x${openMetrics.closeHeight}px`,
+    )
+  }
+
+  const closeBtn = page.locator('.dc-sidebar__mobile-close').first()
+  await closeBtn.click()
+  await page.waitForTimeout(300)
+
+  const afterClose = await page.evaluate(() => {
+    const sidebar = document.querySelector('.nav.dc-sidebar')
+    return {
+      navOpen: Boolean(sidebar && sidebar.classList.contains('nav--nav-open')),
+    }
+  })
+
+  if (!afterClose.navOpen) {
+    pass(`${label} admin sidebar close button closes drawer`, 'nav--nav-open removed')
+  } else {
+    fail(`${label} admin sidebar close button closes drawer`, JSON.stringify(afterClose))
+  }
+}
+
 async function checkEditPageStickyNoOverlap(page, label) {
   await page.goto(`${BASE_URL}/admin/collections/videos/create`, { waitUntil: 'networkidle' })
   await page.evaluate(() => window.scrollTo(0, 520))
@@ -661,6 +751,9 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
   })
 
   await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin`)
+  if (isMobile) {
+    await checkAdminMobileOverlayDrawer(authPage, `[${vpName}] /admin`)
+  }
   if (!isMobile) {
     // Open desktop sidebar and verify zero clipping in sidebar-open mode (matching user screenshot)
     const desktopNavToggler = authPage.locator('.template-default__nav-toggler-wrapper .nav-toggler').first()
@@ -805,12 +898,31 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
         const subCount = document.querySelectorAll('[aria-label="站点设置分类"] [role="tab"]').length
         const lockedSwitches = Array.from(document.querySelectorAll('button[role="switch"][disabled]'))
         const lockedOff = lockedSwitches.every((btn) => btn.getAttribute('aria-checked') === 'false')
-        return { subCount, lockedCount: lockedSwitches.length, lockedOff }
+        const emailLabel = Array.from(document.querySelectorAll('label')).find((el) =>
+          (el.textContent || '').includes('新用户注册需验证邮箱'),
+        )
+        const emailSwitchId = emailLabel ? emailLabel.getAttribute('for') : null
+        const emailSwitch = emailSwitchId ? document.getElementById(emailSwitchId) : null
+        return {
+          subCount,
+          lockedCount: lockedSwitches.length,
+          lockedOff,
+          emailSwitchFound: Boolean(emailSwitch),
+          emailAriaChecked: emailSwitch ? emailSwitch.getAttribute('aria-checked') : null,
+          emailDisabled: emailSwitch ? emailSwitch.hasAttribute('disabled') : false,
+        }
       })
-      if (notifyCheck.subCount === 4 && notifyCheck.lockedCount >= 1 && notifyCheck.lockedOff) {
-        pass(`[${vpName}] /admin-tools?tab=notify sub-tabs & locked switch off`, JSON.stringify(notifyCheck))
+      if (
+        notifyCheck.subCount === 4 &&
+        notifyCheck.lockedCount >= 1 &&
+        notifyCheck.lockedOff &&
+        notifyCheck.emailSwitchFound &&
+        notifyCheck.emailAriaChecked === 'false' &&
+        notifyCheck.emailDisabled
+      ) {
+        pass(`[${vpName}] /admin-tools?tab=notify sub-tabs & email-verify switch locked off`, JSON.stringify(notifyCheck))
       } else {
-        fail(`[${vpName}] /admin-tools?tab=notify sub-tabs & locked switch off`, JSON.stringify(notifyCheck))
+        fail(`[${vpName}] /admin-tools?tab=notify sub-tabs & email-verify switch locked off`, JSON.stringify(notifyCheck))
       }
       await authPage.screenshot({
         path: path.join(SCREENSHOT_DIR, `admin-tools-settings-${vpName.toLowerCase()}.png`),
@@ -885,10 +997,13 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
 
-  // Admin dashboard + edit sticky bar check at tablet viewport
+  // Admin dashboard + overlay drawer (<1024px) + edit sticky bar check at tablet viewport
   await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
   await checkOverflowAndControls(page, `[${vpName}] /admin`, false)
   await checkAdminDashboardLayoutIntegrity(page, `[${vpName}] /admin`)
+  if (viewport.width < 1024) {
+    await checkAdminMobileOverlayDrawer(page, `[${vpName}] /admin`)
+  }
   await checkEditPageStickyNoOverlap(page, `[${vpName}] /admin/collections/videos/create`)
 
   const tabs = [

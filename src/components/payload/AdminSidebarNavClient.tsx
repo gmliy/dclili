@@ -1,6 +1,6 @@
 'use client'
 
-import { Hamburger, Logout, useNav } from '@payloadcms/ui'
+import { Logout, useNav } from '@payloadcms/ui'
 import {
   Activity,
   Bell,
@@ -29,10 +29,11 @@ import {
   UserCheck,
   Users,
   Wrench,
+  X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 
 export type NavItemDef = {
   key: string
@@ -110,6 +111,23 @@ export function AdminSidebarNavClient({
     setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }))
   }
 
+  const closeIfMobile = useCallback(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setNavOpen(false)
+    }
+  }, [setNavOpen])
+
+  useEffect(() => {
+    if (!navOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && window.innerWidth < 1024) {
+        setNavOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [navOpen, setNavOpen])
+
   const isItemActive = (item: NavItemDef) => {
     if (item.exact) return pathname === item.href
     return pathname === item.href || pathname.startsWith(`${item.href}/`)
@@ -126,11 +144,17 @@ export function AdminSidebarNavClient({
     .join(' ')
 
   return (
-    <aside className={asideClass} inert={!navOpen ? true : undefined}>
+    <>
+      <div
+        className={`dc-sidebar__backdrop ${navOpen ? 'is-open' : ''}`}
+        aria-hidden="true"
+        onClick={() => setNavOpen(false)}
+      />
+      <aside className={asideClass} inert={!navOpen ? true : undefined}>
       <div className="nav__scroll dc-sidebar__inner" ref={navRef}>
         {/* 顶部品牌栏（与主顶栏 56px 齐平，左侧预留 Payload 折叠按钮位） */}
         <div className="dc-sidebar__head">
-          <Link href="/admin" prefetch={false} className="dc-sidebar__brand">
+          <Link href="/admin" prefetch={false} className="dc-sidebar__brand" onClick={closeIfMobile}>
             <span className="dc-sidebar__brand-mark" aria-hidden="true">
               DC
             </span>
@@ -145,7 +169,7 @@ export function AdminSidebarNavClient({
             tabIndex={!navOpen ? -1 : undefined}
             aria-label="关闭侧边导航"
           >
-            <Hamburger isActive />
+            <X className="dc-sidebar__close-icon" strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
 
@@ -177,7 +201,12 @@ export function AdminSidebarNavClient({
                 {!isCollapsed && (
                   <div className="dc-sidebar__list">
                     {group.hint ? (
-                      <Link href="/admin-tools" prefetch={false} className="dc-sidebar__group-hint">
+                      <Link
+                        href="/admin-tools"
+                        prefetch={false}
+                        className="dc-sidebar__group-hint"
+                        onClick={closeIfMobile}
+                      >
                         {group.hint} →
                       </Link>
                     ) : null}
@@ -191,6 +220,7 @@ export function AdminSidebarNavClient({
                           prefetch={false}
                           aria-current={active ? 'page' : undefined}
                           className={`dc-sidebar__item ${active ? 'is-active' : ''}`}
+                          onClick={closeIfMobile}
                         >
                           <Icon className="dc-sidebar__item-icon" strokeWidth={1.75} />
                           <span className="dc-sidebar__item-label">{item.label}</span>
@@ -209,7 +239,7 @@ export function AdminSidebarNavClient({
 
         {/* 底部常驻操作区 */}
         <div className="dc-sidebar__footer">
-          <Link href="/" prefetch={false} className="dc-sidebar__front-link">
+          <Link href="/" prefetch={false} className="dc-sidebar__front-link" onClick={closeIfMobile}>
             <ExternalLink className="dc-sidebar__item-icon" strokeWidth={1.75} />
             <span>访问站点前台</span>
           </Link>
@@ -225,5 +255,6 @@ export function AdminSidebarNavClient({
         </div>
       </div>
     </aside>
+    </>
   )
 }

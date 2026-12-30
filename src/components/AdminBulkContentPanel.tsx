@@ -436,14 +436,14 @@ export function AdminBulkContentPanel({
           )}
         </div>
 
-        {/* iPad / PC 多维内联筛选网格（搜索框独立加宽，避免 placeholder 被截断） */}
-        <div className="hidden gap-2.5 md:grid md:grid-cols-6 @4xl:grid-cols-12">
+        {/* iPad / PC 多维内联筛选网格（1280px 桌面端单行排布，避免全部标签单独掉行） */}
+        <div className="hidden gap-2 md:grid md:grid-cols-6 @4xl:grid-cols-[minmax(200px,2.1fr)_repeat(5,minmax(0,1fr))]">
           <form
             onSubmit={(e) => {
               e.preventDefault()
               void loadList(1)
             }}
-            className="flex min-w-0 items-center gap-1.5 md:col-span-6 @4xl:col-span-4"
+            className="flex min-w-0 items-center gap-1.5 md:col-span-6 @4xl:col-span-1"
           >
             <div className="relative min-w-0 flex-1">
               <Search
@@ -478,7 +478,7 @@ export function AdminBulkContentPanel({
             aria-label="按发布状态筛选"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-2 @4xl:col-span-2"
+            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-2 @4xl:col-span-1"
             style={selectStyle}
           >
             <option value="all">全部状态</option>
@@ -491,7 +491,7 @@ export function AdminBulkContentPanel({
             aria-label="按权限等级筛选"
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-2 @4xl:col-span-2"
+            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-2 @4xl:col-span-1"
             style={selectStyle}
           >
             <option value="all">全部权限</option>
@@ -504,7 +504,7 @@ export function AdminBulkContentPanel({
             aria-label="排序方式"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'created' | 'published' | 'views')}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-2 @4xl:col-span-2"
+            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-2 @4xl:col-span-1"
             style={selectStyle}
           >
             <option value="created">按最新创建</option>
@@ -516,7 +516,7 @@ export function AdminBulkContentPanel({
             aria-label="按分类筛选"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-3 @4xl:col-span-2"
+            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-3 @4xl:col-span-1"
             style={selectStyle}
           >
             <option value="">全部分类</option>
@@ -531,7 +531,7 @@ export function AdminBulkContentPanel({
             aria-label="按标签筛选"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-3 @4xl:col-span-3"
+            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-3 @4xl:col-span-1"
             style={selectStyle}
           >
             <option value="">全部标签</option>

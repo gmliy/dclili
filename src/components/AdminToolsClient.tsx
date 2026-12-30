@@ -2349,7 +2349,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   <button
                     type="button"
                     onClick={() => setGallerySourceMode('upload')}
-                    className="inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                    className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded-[5px] px-3 py-1.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:min-h-[32px] sm:px-2.5 sm:py-1"
                     style={
                       gallerySourceMode === 'upload'
                         ? {
@@ -2373,7 +2373,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   <button
                     type="button"
                     onClick={() => setGallerySourceMode('server')}
-                    className="inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                    className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded-[5px] px-3 py-1.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:min-h-[32px] sm:px-2.5 sm:py-1"
                     style={
                       gallerySourceMode === 'server'
                         ? {
@@ -2526,10 +2526,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                         <button
                           type="button"
                           onClick={() => void loadServerFiles(serverParentDir)}
-                          className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[11px] hover:bg-[var(--surface-hover)]"
+                          className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded border px-3 text-xs hover:bg-[var(--surface-hover)] sm:min-h-8 sm:px-2.5 sm:text-[11px]"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                         >
-                          <FolderUp className="h-3 w-3" />
+                          <FolderUp className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                           上级
                         </button>
                       )}
@@ -2537,10 +2537,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                         type="button"
                         onClick={() => void loadServerFiles(serverCurrentDir)}
                         disabled={loadingServerFiles}
-                        className="inline-flex h-7 items-center gap-1 rounded border px-2 text-[11px] hover:bg-[var(--surface-hover)]"
+                        className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded border px-3 text-xs hover:bg-[var(--surface-hover)] sm:min-h-8 sm:px-2.5 sm:text-[11px]"
                         style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                       >
-                        <RefreshCw className={`h-3 w-3 ${loadingServerFiles ? 'animate-spin' : ''}`} />
+                        <RefreshCw className={`h-3.5 w-3.5 sm:h-3 sm:w-3 ${loadingServerFiles ? 'animate-spin' : ''}`} />
                         刷新
                       </button>
                     </div>
@@ -2837,7 +2837,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               <button
                 type="button"
                 onClick={() => void loadImportJobs()}
-                className="inline-flex h-8 items-center gap-1 rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)]"
+                className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)] sm:min-h-8"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${hasActiveImportJob ? 'animate-spin' : ''}`} />
@@ -3341,19 +3341,19 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
                   图片压缩画质、尺寸与原图保留设置
                 </h2>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  实时控制后台单图上传、压缩包整包导入以及历史大图压缩的画质与大小；浏览器上传的临时压缩包在导入完成后会自动删除。
+                <p className="mt-1 text-xs leading-relaxed text-pretty" style={{ color: 'var(--text-muted)' }}>
+                  实时控制单图上传、压缩包导入与历史大图压缩的画质和尺寸；临时压缩包导入完成后自动清理。
                 </p>
               </div>
               <button
                 type="button"
                 disabled={busyKey === 'save-img-cfg'}
                 onClick={() => void handleSaveImageSettings()}
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:min-h-9"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
               >
                 {busyKey === 'save-img-cfg' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
@@ -3377,13 +3377,13 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                     className="h-9 w-28 rounded-[6px] border px-2.5 text-base sm:text-xs"
                     style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
                   />
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1.5">
                     {[1600, 1920, 2400, 3200].map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         onClick={() => setImgCfg((prev) => ({ ...prev, maxDimension: preset }))}
-                        className="rounded border px-2 py-1 text-[11px]"
+                        className="touch-manipulation min-h-[36px] rounded border px-2.5 text-xs sm:min-h-7 sm:px-2 sm:text-[11px]"
                         style={{
                           borderColor: imgCfg.maxDimension === preset ? 'var(--accent)' : 'var(--border)',
                           color: imgCfg.maxDimension === preset ? 'var(--text)' : 'var(--text-muted)',

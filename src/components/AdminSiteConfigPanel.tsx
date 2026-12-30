@@ -196,15 +196,16 @@ export function AdminSiteConfigPanel({
         return
       }
       if (data.basicConfig) {
+        const emailConfigured = data.basicConfig.emailConfigured === true
         setBasicConfig({
           siteName: data.basicConfig.siteName || 'DCLILI',
           logoText: data.basicConfig.logoText || 'DC',
           siteTagline: data.basicConfig.siteTagline || '',
           footerText: data.basicConfig.footerText || '',
           allowRegistration: data.basicConfig.allowRegistration !== false,
-          requireEmailVerification: data.basicConfig.requireEmailVerification === true,
+          requireEmailVerification: emailConfigured ? data.basicConfig.requireEmailVerification === true : false,
           commentRequireApproval: data.basicConfig.commentRequireApproval === true,
-          emailConfigured: data.basicConfig.emailConfigured === true,
+          emailConfigured,
           emailProvider: data.basicConfig.emailProvider || 'none',
         })
       }
@@ -268,7 +269,7 @@ export function AdminSiteConfigPanel({
           siteTagline: basicConfig.siteTagline,
           footerText: basicConfig.footerText,
           allowRegistration: basicConfig.allowRegistration,
-          requireEmailVerification: basicConfig.requireEmailVerification,
+          requireEmailVerification: basicConfig.emailConfigured ? basicConfig.requireEmailVerification : false,
           commentRequireApproval: basicConfig.commentRequireApproval,
         }),
       })
@@ -771,19 +772,18 @@ export function AdminSiteConfigPanel({
           <div
             className="rounded-[8px] border p-3.5"
             style={{
-              borderColor:
-                !basicConfig.emailConfigured && !basicConfig.requireEmailVerification
-                  ? 'var(--warning-border)'
-                  : 'var(--border)',
+              borderColor: !basicConfig.emailConfigured
+                ? 'var(--warning-border)'
+                : 'var(--border)',
               backgroundColor: 'var(--surface-subtle)',
             }}
           >
             <ToggleSwitch
-              checked={basicConfig.emailConfigured ? basicConfig.requireEmailVerification : basicConfig.requireEmailVerification}
-              disabled={!basicConfig.emailConfigured && !basicConfig.requireEmailVerification}
+              checked={basicConfig.emailConfigured ? basicConfig.requireEmailVerification : false}
+              disabled={!basicConfig.emailConfigured}
               disabledText="已关闭 · 已锁定"
               onChange={(next) => {
-                if (next && !basicConfig.emailConfigured) {
+                if (!basicConfig.emailConfigured) {
                   onMessage('err', '尚未配置发信服务，请先前往「服务集成」配置 SMTP / Resend 后再开启邮箱验证')
                   return
                 }
