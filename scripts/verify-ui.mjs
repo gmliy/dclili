@@ -1692,7 +1692,7 @@ async function runFrontendPolishSuite(browser, token) {
       if ((await targetCardLink.count()) > 0) {
         await targetCardLink.click()
         await page.waitForURL((u) => u.pathname.startsWith('/galleries/'), { timeout: 10000 })
-        await page.waitForLoadState('networkidle')
+        await page.locator('[data-testid="breadcrumb-desktop"]').waitFor({ state: 'visible', timeout: 10000 })
         await page.waitForTimeout(200)
         const scrollY = await page.evaluate(() => window.scrollY)
         if (scrollY === 0) {
@@ -1704,6 +1704,7 @@ async function runFrontendPolishSuite(browser, token) {
         await page.goto(`${BASE_URL}/galleries/${encodeURIComponent(targetSlug)}`, {
           waitUntil: 'networkidle',
         })
+        await page.locator('[data-testid="breadcrumb-desktop"]').waitFor({ state: 'visible', timeout: 10000 })
       }
 
       const galleryBcCheck = await page.evaluate((expectedCat) => {
@@ -2015,7 +2016,7 @@ async function runFrontendPolishSuite(browser, token) {
           } else {
             fail(`[Frontend ${vp.name}px] mobile drawer main nav excludes 会员`, `vipLinks=${drawerHasVip}`)
           }
-          await vpPage.locator('button[aria-label="关闭菜单"]').first().click()
+          await vpPage.locator('[role="dialog"][aria-label="导航菜单"] button[aria-label="关闭菜单"]').first().click()
           await vpPage.waitForTimeout(150)
         }
 
