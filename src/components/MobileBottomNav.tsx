@@ -1,36 +1,79 @@
 'use client'
 
-import { Camera, FileText, Film, Home, User as UserIcon } from 'lucide-react'
+import {
+  Camera,
+  Compass,
+  Crown,
+  FileText,
+  Film,
+  Flame,
+  FolderOpen,
+  Hash,
+  Heart,
+  Home,
+  Image as ImageIcon,
+  Layers,
+  Link2,
+  Rss,
+  Search,
+  Star,
+  User as UserIcon,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
+import {
+  DEFAULT_MOBILE_BOTTOM_NAV_ITEMS,
+  isExternalNavHref,
+  isNavHrefActive,
+  type BottomNavTab,
+} from '@/lib/navigation'
+import type { MobileBottomNavIcon } from '@/payload-types'
+
 type MobileBottomNavProps = {
   isLoggedIn: boolean
+  items?: BottomNavTab[]
 }
 
-export function MobileBottomNav({ isLoggedIn }: MobileBottomNavProps) {
+const BOTTOM_NAV_ICON_MAP: Record<MobileBottomNavIcon, LucideIcon> = {
+  home: Home,
+  film: Film,
+  camera: Camera,
+  image: ImageIcon,
+  'file-text': FileText,
+  user: UserIcon,
+  compass: Compass,
+  folder: FolderOpen,
+  layers: Layers,
+  hash: Hash,
+  users: Users,
+  crown: Crown,
+  search: Search,
+  rss: Rss,
+  flame: Flame,
+  star: Star,
+  heart: Heart,
+  link: Link2,
+}
+
+export function MobileBottomNav({ isLoggedIn, items }: MobileBottomNavProps) {
   const pathname = usePathname()
 
-  const tabs = [
-    { href: '/', label: '首页', icon: Home },
-    { href: '/videos', label: '视频', icon: Film },
-    { href: '/photosets', label: '写真', icon: Camera },
-    { href: '/articles', label: '文章', icon: FileText },
-    { href: isLoggedIn ? '/account' : '/login', label: isLoggedIn ? '我的' : '登录', icon: UserIcon },
-  ]
+  const sourceTabs = Array.isArray(items) && items.length > 0 ? items : DEFAULT_MOBILE_BOTTOM_NAV_ITEMS
 
-  const isActive = (href: string) => {
-    if (href === '/') return pathname === '/'
-    if (href === '/photosets') {
-      return (
-        pathname === '/photosets' ||
-        pathname.startsWith('/photosets/') ||
-        pathname === '/galleries' ||
-        pathname.startsWith('/galleries/')
-      )
+  const tabs = sourceTabs.map((item) => {
+    const href = item.isAccountPreset ? (isLoggedIn ? '/account' : '/login') : item.href
+    const label = item.isDefaultAccount ? (isLoggedIn ? '我的' : '登录') : item.label
+    const Icon = BOTTOM_NAV_ICON_MAP[item.icon] ?? Link2
+    return {
+      ...item,
+      href,
+      label,
+      Icon,
     }
-    return pathname === href || pathname.startsWith(`${href}/`)
-  }
+  })
 
   return (
     <nav
@@ -41,31 +84,62 @@ export function MobileBottomNav({ isLoggedIn }: MobileBottomNavProps) {
         paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
-      <div className="mx-auto grid h-14 max-w-lg grid-cols-5">
-        {tabs.map((tab) => {
-          const Icon = tab.icon
-          const active = isActive(tab.href)
-          return (
-            <Link
-              prefetch={false}
-              key={tab.href}
-              href={tab.href}
-              aria-current={active ? 'page' : undefined}
-              className="relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors"
-              style={{
-                color: active ? 'var(--text)' : 'var(--text-muted)',
-                fontWeight: active ? 600 : 400,
-              }}
-            >
+      <div
+        className="mx-auto grid h-14 max-w-lg"
+        style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+      >
+        {tabs.map((tab, idx) => {
+          const { Icon } = tab
+          const isExternal = isExternalNavHref(tab.href)
+          const openNew = isExternal || tab.openInNewTab === true
+          const active = !isExternal && isNavHrefActive(pathname, tab.href)
+
+          const commonClass =
+            'relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-[11px] transition-colors'
+          const commonStyle = {
+            color: active ? 'var(--text)' : 'var(--text-muted)',
+            fontWeight: active ? 600 : 400,
+          }
+
+          const content = (
+            <>
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-6 top-0 h-[2px] rounded-b-full"
+                  className="absolute inset-x-5 top-0 h-[2px] rounded-b-full"
                   style={{ backgroundColor: 'var(--text)' }}
                 />
               )}
-              <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.1 : 1.6} />
-              <span>{tab.label}</span>
+              <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={active ? 2.1 : 1.6} />
+              <span className="max-w-full truncate">{tab.label}</span>
+            </>
+          )
+
+          if (openNew) {
+            return (
+              <a
+                key={`${tab.href}-${idx}`}
+                href={tab.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={commonClass}
+                style={commonStyle}
+              >
+                {content}
+              </a>
+            )
+          }
+
+          return (
+            <Link
+              prefetch={false}
+              key={`${tab.href}-${idx}`}
+              href={tab.href}
+              aria-current={active ? 'page' : undefined}
+              className={commonClass}
+              style={commonStyle}
+            >
+              {content}
             </Link>
           )
         })}

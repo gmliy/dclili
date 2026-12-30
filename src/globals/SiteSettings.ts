@@ -139,7 +139,7 @@ export const SiteSettings: GlobalConfig = {
         },
         {
           label: '公告与导航',
-          description: '配置前台顶部全站公告横幅与顶部自定义导航菜单。',
+          description: '配置前台顶部全站公告横幅、顶部自定义导航菜单与移动端底部导航栏。',
           fields: [
             {
               type: 'row',
@@ -206,7 +206,7 @@ export const SiteSettings: GlobalConfig = {
             },
             {
               name: 'headerNavItems',
-              label: '顶部自定义导航菜单（留空显示默认：首页 / 视频 / 写真 / 图集 / 文章）',
+              label: '顶部自定义导航菜单（留空显示默认：首页 / 视频 / 写真 / 文章）',
               type: 'array',
               labels: {
                 singular: '导航菜单项',
@@ -214,7 +214,7 @@ export const SiteSettings: GlobalConfig = {
               },
               admin: {
                 description:
-                  '可自由增删、改名或拖拽排序；支持站内路径（如 /videos、/categories/你的栏目、/tags/某标签、/vip）或外部链接',
+                  '可自由增删、改名或拖拽排序；支持直接关联站内分类（自动解析为 /categories/<slug>）或自定义站内/外部链接',
               },
               fields: [
                 {
@@ -226,18 +226,21 @@ export const SiteSettings: GlobalConfig = {
                       type: 'text',
                       required: true,
                       admin: {
-                        width: '40%',
+                        width: '50%',
                         placeholder: '例如：首页 / 视频 / 日系写真',
                       },
                     },
                     {
-                      name: 'href',
-                      label: '跳转链接',
-                      type: 'text',
-                      required: true,
+                      name: 'linkType',
+                      label: '链接类型',
+                      type: 'select',
+                      defaultValue: 'custom',
+                      options: [
+                        { label: '自定义链接', value: 'custom' },
+                        { label: '站内分类', value: 'category' },
+                      ],
                       admin: {
-                        width: '45%',
-                        placeholder: '例如：/videos 或 /categories/portrait',
+                        width: '30%',
                       },
                     },
                     {
@@ -246,10 +249,44 @@ export const SiteSettings: GlobalConfig = {
                       type: 'checkbox',
                       defaultValue: false,
                       admin: {
-                        width: '15%',
+                        width: '20%',
                       },
                     },
                   ],
+                },
+                {
+                  name: 'category',
+                  label: '关联站内分类',
+                  type: 'relationship',
+                  relationTo: 'categories',
+                  hasMany: false,
+                  admin: {
+                    condition: (_data, siblingData) => siblingData?.linkType === 'category',
+                    description: '直接从分类集合选择，前台自动解析为 /categories/<slug>',
+                  },
+                  validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+                    if (siblingData?.linkType === 'category' && !value) {
+                      return '请选择要关联的站内分类'
+                    }
+                    return true
+                  },
+                },
+                {
+                  name: 'href',
+                  label: '跳转链接',
+                  type: 'text',
+                  admin: {
+                    condition: (_data, siblingData) => (siblingData?.linkType || 'custom') !== 'category',
+                    placeholder: '例如：/videos 或 /categories/portrait 或 https://...',
+                  },
+                  validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+                    if ((siblingData?.linkType || 'custom') !== 'category') {
+                      if (typeof value !== 'string' || !value.trim()) {
+                        return '请填写跳转链接'
+                      }
+                    }
+                    return true
+                  },
                 },
                 {
                   name: 'children',
@@ -269,18 +306,21 @@ export const SiteSettings: GlobalConfig = {
                           type: 'text',
                           required: true,
                           admin: {
-                            width: '40%',
+                            width: '50%',
                             placeholder: '例如：日系写真 / 4K 精选',
                           },
                         },
                         {
-                          name: 'href',
-                          label: '跳转链接',
-                          type: 'text',
-                          required: true,
+                          name: 'linkType',
+                          label: '链接类型',
+                          type: 'select',
+                          defaultValue: 'custom',
+                          options: [
+                            { label: '自定义链接', value: 'custom' },
+                            { label: '站内分类', value: 'category' },
+                          ],
                           admin: {
-                            width: '45%',
-                            placeholder: '例如：/categories/japanese',
+                            width: '30%',
                           },
                         },
                         {
@@ -289,10 +329,200 @@ export const SiteSettings: GlobalConfig = {
                           type: 'checkbox',
                           defaultValue: false,
                           admin: {
-                            width: '15%',
+                            width: '20%',
                           },
                         },
                       ],
+                    },
+                    {
+                      name: 'category',
+                      label: '关联站内分类',
+                      type: 'relationship',
+                      relationTo: 'categories',
+                      hasMany: false,
+                      admin: {
+                        condition: (_data, siblingData) => siblingData?.linkType === 'category',
+                        description: '直接从分类集合选择，前台自动解析为 /categories/<slug>',
+                      },
+                      validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+                        if (siblingData?.linkType === 'category' && !value) {
+                          return '请选择要关联的站内分类'
+                        }
+                        return true
+                      },
+                    },
+                    {
+                      name: 'href',
+                      label: '跳转链接',
+                      type: 'text',
+                      admin: {
+                        condition: (_data, siblingData) => (siblingData?.linkType || 'custom') !== 'category',
+                        placeholder: '例如：/categories/japanese',
+                      },
+                      validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+                        if ((siblingData?.linkType || 'custom') !== 'category') {
+                          if (typeof value !== 'string' || !value.trim()) {
+                            return '请填写跳转链接'
+                          }
+                        }
+                        return true
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              name: 'mobileBottomNavItems',
+              label: '移动端底部导航栏（留空显示默认 5 项：首页 / 视频 / 写真 / 文章 / 我的）',
+              type: 'array',
+              maxRows: 6,
+              labels: {
+                singular: '底部导航项',
+                plural: '底部导航项',
+              },
+              admin: {
+                description:
+                  '自定义移动端底部 Tab 栏的名称、链接与内置图标（建议配置 4~5 项）；留空时自动回退默认 5 项（首页 / 视频 / 写真 / 文章 / 我的）',
+              },
+              fields: [
+                {
+                  type: 'row',
+                  fields: [
+                    {
+                      name: 'label',
+                      label: '显示名称',
+                      type: 'text',
+                      required: true,
+                      admin: {
+                        width: '40%',
+                        placeholder: '例如：首页 / 视频 / 写真 / 我的',
+                      },
+                    },
+                    {
+                      name: 'linkType',
+                      label: '链接类型',
+                      type: 'select',
+                      defaultValue: 'preset',
+                      options: [
+                        { label: '固定页面', value: 'preset' },
+                        { label: '站内分类', value: 'category' },
+                        { label: '自定义 URL', value: 'custom' },
+                      ],
+                      admin: {
+                        width: '30%',
+                      },
+                    },
+                    {
+                      name: 'icon',
+                      label: '内置图标',
+                      type: 'select',
+                      defaultValue: 'home',
+                      options: [
+                        { label: '首页 (Home)', value: 'home' },
+                        { label: '视频 (Film)', value: 'film' },
+                        { label: '写真 / 相机 (Camera)', value: 'camera' },
+                        { label: '图集 / 图片 (Image)', value: 'image' },
+                        { label: '文章 (FileText)', value: 'file-text' },
+                        { label: '我的 / 用户 (User)', value: 'user' },
+                        { label: '发现 / 指南针 (Compass)', value: 'compass' },
+                        { label: '分类 / 文件夹 (Folder)', value: 'folder' },
+                        { label: '合集 / 图层 (Layers)', value: 'layers' },
+                        { label: '标签 (Hash)', value: 'hash' },
+                        { label: '创作者 (Users)', value: 'users' },
+                        { label: '会员 / 皇冠 (Crown)', value: 'crown' },
+                        { label: '搜索 (Search)', value: 'search' },
+                        { label: '关注 / 订阅 (Rss)', value: 'rss' },
+                        { label: '热门 / 火焰 (Flame)', value: 'flame' },
+                        { label: '精选 / 星星 (Star)', value: 'star' },
+                        { label: '收藏 / 爱心 (Heart)', value: 'heart' },
+                        { label: '链接 (Link)', value: 'link' },
+                      ],
+                      admin: {
+                        width: '30%',
+                      },
+                    },
+                  ],
+                },
+                {
+                  name: 'presetPage',
+                  label: '选择固定页面',
+                  type: 'select',
+                  defaultValue: 'home',
+                  options: [
+                    { label: '首页 (/)', value: 'home' },
+                    { label: '视频 (/videos)', value: 'videos' },
+                    { label: '写真 (/photosets)', value: 'photosets' },
+                    { label: '图集 (/galleries)', value: 'galleries' },
+                    { label: '文章 (/articles)', value: 'articles' },
+                    { label: '发现 (/explore)', value: 'explore' },
+                    { label: '合集 (/series)', value: 'series' },
+                    { label: '全部分类 (/categories)', value: 'categories' },
+                    { label: '标签 (/tags)', value: 'tags' },
+                    { label: '创作者 (/creators)', value: 'creators' },
+                    { label: '关注 (/following)', value: 'following' },
+                    { label: '发布 (/submit)', value: 'submit' },
+                    { label: '会员 (/vip)', value: 'vip' },
+                    { label: '搜索 (/search)', value: 'search' },
+                    { label: '我的 / 登录（已登录跳 /account，未登录跳 /login）', value: 'account' },
+                  ],
+                  admin: {
+                    condition: (_data, siblingData) => (siblingData?.linkType || 'preset') === 'preset',
+                  },
+                  validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+                    if ((siblingData?.linkType || 'preset') === 'preset' && !value) {
+                      return '请选择固定页面'
+                    }
+                    return true
+                  },
+                },
+                {
+                  name: 'category',
+                  label: '关联站内分类',
+                  type: 'relationship',
+                  relationTo: 'categories',
+                  hasMany: false,
+                  admin: {
+                    condition: (_data, siblingData) => siblingData?.linkType === 'category',
+                    description: '直接从分类集合选择，前台自动解析为 /categories/<slug>',
+                  },
+                  validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+                    if (siblingData?.linkType === 'category' && !value) {
+                      return '请选择要关联的站内分类'
+                    }
+                    return true
+                  },
+                },
+                {
+                  type: 'row',
+                  fields: [
+                    {
+                      name: 'href',
+                      label: '自定义链接',
+                      type: 'text',
+                      admin: {
+                        width: '75%',
+                        condition: (_data, siblingData) => siblingData?.linkType === 'custom',
+                        placeholder: '例如：/vip 或 /tags/4k 或 https://...',
+                      },
+                      validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
+                        if (siblingData?.linkType === 'custom') {
+                          if (typeof value !== 'string' || !value.trim()) {
+                            return '请填写自定义链接'
+                          }
+                        }
+                        return true
+                      },
+                    },
+                    {
+                      name: 'openInNewTab',
+                      label: '新窗口打开',
+                      type: 'checkbox',
+                      defaultValue: false,
+                      admin: {
+                        width: '25%',
+                        condition: (_data, siblingData) => siblingData?.linkType === 'custom',
+                      },
                     },
                   ],
                 },

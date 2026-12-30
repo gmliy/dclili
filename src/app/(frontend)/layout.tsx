@@ -21,6 +21,7 @@ import {
   parseHotSearchKeywords,
   resolveHeaderNavItems,
   resolveMediaUrl,
+  resolveMobileBottomNavItems,
 } from '@/lib/payload'
 import { collectFooterSocialLinks, normalizeSocialHandle, parseSeoKeywords, resolveOgImage } from '@/lib/seo'
 
@@ -299,7 +300,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
           socialLinks={collectFooterSocialLinks(settings)}
         />
         <BackToTopButton />
-        <MobileBottomNav isLoggedIn={Boolean(user)} />
+        <MobileBottomNav isLoggedIn={Boolean(user)} items={resolveMobileBottomNavItems(settings)} />
       </body>
     </html>
   )

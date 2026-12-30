@@ -24,6 +24,7 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import {
   DEFAULT_HEADER_NAV_ITEMS,
   isExternalNavHref,
+  isNavHrefActive,
   sanitizeNavItems,
   type NavItem,
 } from '@/lib/navigation'
@@ -258,18 +259,7 @@ export function SiteHeader({
     }
   }
 
-  const isActive = (href: string) => {
-    if (href === '/') return pathname === '/'
-    if (href === '/photosets') {
-      return (
-        pathname === '/photosets' ||
-        pathname.startsWith('/photosets/') ||
-        pathname === '/galleries' ||
-        pathname.startsWith('/galleries/')
-      )
-    }
-    return pathname === href || pathname.startsWith(`${href}/`)
-  }
+  const isActive = (href: string) => isNavHrefActive(pathname, href)
 
   const badgeText = unreadCount > 99 ? '99+' : String(unreadCount)
   const userLabel = user ? user.nickname || user.email.split('@')[0] : ''

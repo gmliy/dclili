@@ -26,6 +26,7 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import {
   WATCH_LATER_HREF,
   isExternalNavHref,
+  isNavHrefActive,
   normalizeComparableHref,
   sanitizeNavItems,
   type NavItem,
@@ -112,11 +113,7 @@ export function SiteHeaderMobileDrawer({
 
   if (typeof document === 'undefined') return null
 
-  const isActive = (href: string) => {
-    if (href.includes('?')) return false
-    if (href === '/') return pathname === '/'
-    return pathname === href || pathname.startsWith(`${href}/`)
-  }
+  const isActive = (href: string) => isNavHrefActive(pathname, href)
 
   // 后台自定义导航兜底：过滤空值/# 无效链接，去重底部 Tab 与内置菜单，单独分组渲染
   const safeCustomSource = sanitizeNavItems(navItems)
@@ -177,20 +174,13 @@ export function SiteHeaderMobileDrawer({
           overscrollBehavior: 'contain',
         }}
       >
-        {/* 顶栏 */}
+        {/* 极简顶栏：仅保留右侧关闭按钮，高度紧凑 */}
         <div
-          className="flex h-[52px] shrink-0 items-center justify-between border-b px-5"
+          className="flex shrink-0 items-center justify-end border-b px-3 pb-1.5 pt-[max(0.375rem,env(safe-area-inset-top))]"
           style={{
             borderColor: 'var(--border-subtle)',
-            paddingTop: 'env(safe-area-inset-top)',
           }}
         >
-          <span
-            className="text-[12px] font-medium tracking-[0.14em] uppercase"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            导航
-          </span>
           <button
             type="button"
             onClick={onClose}
@@ -202,148 +192,124 @@ export function SiteHeaderMobileDrawer({
           </button>
         </div>
 
-        {/* 主列表：按「浏览 / 个人 / 更多（自定义）/ 管理」清晰分组 */}
+        {/* 主列表：无分组文字标题，以极简细分割线与留白自然分组 */}
         <nav
-          className="overscroll-contain flex-1 overflow-y-auto px-3 py-3"
+          className="overscroll-contain flex-1 overflow-y-auto px-3 py-2.5"
           style={{ overscrollBehavior: 'contain' }}
           aria-label="侧边导航"
         >
           {/* 浏览分组 */}
-          <div>
-            <p
-              className="mb-1 px-3 text-[11px] font-medium tracking-[0.06em]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              浏览
-            </p>
-            <div className="space-y-0.5">
-              {BROWSE_LINKS.map((item) => {
-                const Icon = item.icon
-                const active = isActive(item.href)
-                return (
-                  <Link
-                    prefetch={false}
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={onClose}
-                    className={rowClass(active)}
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <Icon
-                        className="h-4 w-4 shrink-0"
-                        strokeWidth={1.5}
-                        style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                  </Link>
-                )
-              })}
-            </div>
+          <div className="space-y-0.5">
+            {BROWSE_LINKS.map((item) => {
+              const Icon = item.icon
+              const active = isActive(item.href)
+              return (
+                <Link
+                  prefetch={false}
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={onClose}
+                  className={rowClass(active)}
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Icon
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={1.5}
+                      style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                </Link>
+              )
+            })}
           </div>
 
-          <div className="my-3 border-t" style={{ borderColor: 'var(--border)' }} />
+          <div className="mx-2 my-3.5 border-t" style={{ borderColor: 'var(--border)' }} />
 
           {/* 个人分组 */}
-          <div>
-            <p
-              className="mb-1 px-3 text-[11px] font-medium tracking-[0.06em]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              个人
-            </p>
-            <div className="space-y-0.5">
-              {PERSONAL_LINKS.map((item) => {
-                const Icon = item.icon
-                const active = isActive(item.href)
-                const showDot = 'hasDot' in item && item.hasDot && hasFollowingUpdate
-                return (
-                  <Link
-                    prefetch={false}
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={onClose}
-                    className={rowClass(active)}
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <Icon
-                        className="h-4 w-4 shrink-0"
-                        strokeWidth={1.5}
-                        style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {showDot && (
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: 'var(--danger)' }}
-                        aria-label="有新更新"
-                      />
-                    )}
-                  </Link>
-                )
-              })}
-            </div>
+          <div className="space-y-0.5">
+            {PERSONAL_LINKS.map((item) => {
+              const Icon = item.icon
+              const active = isActive(item.href)
+              const showDot = 'hasDot' in item && item.hasDot && hasFollowingUpdate
+              return (
+                <Link
+                  prefetch={false}
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={onClose}
+                  className={rowClass(active)}
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Icon
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={1.5}
+                      style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {showDot && (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: 'var(--danger)' }}
+                      aria-label="有新更新"
+                    />
+                  )}
+                </Link>
+              )
+            })}
           </div>
 
           {/* 后台有效自定义导航单独分组（自动补齐 16px、1.5px 描边默认线性图标） */}
           {extraCustomNav.length > 0 && (
             <>
-              <div className="my-3 border-t" style={{ borderColor: 'var(--border)' }} />
-              <div>
-                <p
-                  className="mb-1 px-3 text-[11px] font-medium tracking-[0.06em]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  更多
-                </p>
-                <div className="space-y-0.5">
-                  {extraCustomNav.map((item, idx) => {
-                    const isExternal = isExternalNavHref(item.href)
-                    const openNew = isExternal || item.openInNewTab === true
-                    const active = !isExternal && isActive(item.href)
-                    const DefaultIcon = openNew ? ExternalLink : Link2
-                    const content = (
-                      <span className="flex min-w-0 items-center gap-3">
-                        <DefaultIcon
-                          className="h-4 w-4 shrink-0"
-                          strokeWidth={1.5}
-                          style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                    )
+              <div className="mx-2 my-3.5 border-t" style={{ borderColor: 'var(--border)' }} />
+              <div className="space-y-0.5">
+                {extraCustomNav.map((item, idx) => {
+                  const isExternal = isExternalNavHref(item.href)
+                  const openNew = isExternal || item.openInNewTab === true
+                  const active = !isExternal && isActive(item.href)
+                  const DefaultIcon = openNew ? ExternalLink : Link2
+                  const content = (
+                    <span className="flex min-w-0 items-center gap-3">
+                      <DefaultIcon
+                        className="h-4 w-4 shrink-0"
+                        strokeWidth={1.5}
+                        style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                  )
 
-                    if (openNew) {
-                      return (
-                        <a
-                          key={`custom-${item.href}-${idx}`}
-                          href={item.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={onClose}
-                          className={rowClass(false)}
-                        >
-                          {content}
-                        </a>
-                      )
-                    }
+                  if (openNew) {
                     return (
-                      <Link
-                        prefetch={false}
+                      <a
                         key={`custom-${item.href}-${idx}`}
                         href={item.href}
-                        aria-current={active ? 'page' : undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         onClick={onClose}
-                        className={rowClass(active)}
+                        className={rowClass(false)}
                       >
                         {content}
-                      </Link>
+                      </a>
                     )
-                  })}
-                </div>
+                  }
+                  return (
+                    <Link
+                      prefetch={false}
+                      key={`custom-${item.href}-${idx}`}
+                      href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={onClose}
+                      className={rowClass(active)}
+                    >
+                      {content}
+                    </Link>
+                  )
+                })}
               </div>
             </>
           )}
@@ -351,39 +317,31 @@ export function SiteHeaderMobileDrawer({
           {/* 管理员快捷入口 */}
           {user?.role === 'admin' && (
             <>
-              <div className="my-3 border-t" style={{ borderColor: 'var(--border)' }} />
-              <div>
-                <p
-                  className="mb-1 px-3 text-[11px] font-medium tracking-[0.06em]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  管理
-                </p>
-                <div className="space-y-0.5">
-                  {ADMIN_LINKS.map((item) => {
-                    const Icon = item.icon
-                    const active = isActive(item.href)
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        prefetch={false}
-                        aria-current={active ? 'page' : undefined}
-                        onClick={onClose}
-                        className={rowClass(active)}
-                      >
-                        <span className="flex min-w-0 items-center gap-3">
-                          <Icon
-                            className="h-4 w-4 shrink-0"
-                            strokeWidth={1.5}
-                            style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                      </Link>
-                    )
-                  })}
-                </div>
+              <div className="mx-2 my-3.5 border-t" style={{ borderColor: 'var(--border)' }} />
+              <div className="space-y-0.5">
+                {ADMIN_LINKS.map((item) => {
+                  const Icon = item.icon
+                  const active = isActive(item.href)
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      prefetch={false}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={onClose}
+                      className={rowClass(active)}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon
+                          className="h-4 w-4 shrink-0"
+                          strokeWidth={1.5}
+                          style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                    </Link>
+                  )
+                })}
               </div>
             </>
           )}

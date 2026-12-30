@@ -16,7 +16,14 @@ import {
   setSiteSettingsInFlight,
 } from '@/lib/runtimeCache'
 import { createPresignedS3GetUrl, isS3SignedUrlEnabled } from '@/lib/s3Presign'
-import { DEFAULT_HEADER_NAV_ITEMS, sanitizeNavItems, type NavItem } from '@/lib/navigation'
+import {
+  DEFAULT_HEADER_NAV_ITEMS,
+  DEFAULT_MOBILE_BOTTOM_NAV_ITEMS,
+  sanitizeMobileBottomNavItems,
+  sanitizeNavItems,
+  type BottomNavTab,
+  type NavItem,
+} from '@/lib/navigation'
 import { sanitizeHref } from '@/lib/url'
 import type {
   AccessLevel,
@@ -73,6 +80,7 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   heroTitle: '视频、高清图集与深度文章',
   heroDescription: '一站式聚合多形态内容，支持 HLS 流媒体播放、全屏图集灯箱与移动端舒适阅读。',
   headerNavItems: [],
+  mobileBottomNavItems: [],
   heroBanners: [],
   hotSearchKeywords: '高清写真, 人像摄影, 4K 影像, 黑白胶片, 独家特写',
   footerText: '视频 / 图集 / 文章综合内容平台',
@@ -117,6 +125,41 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
 
     if (!settings) return DEFAULT_SITE_SETTINGS
 
+    let headerNavItems = settings.headerNavItems || []
+    let mobileBottomNavItems = settings.mobileBottomNavItems || []
+
+    const hasUnpopulatedNavCategory =
+      headerNavItems.some(
+        (item) =>
+          typeof item?.category === 'number' ||
+          (Array.isArray(item?.children) && item.children.some((c) => typeof c?.category === 'number')),
+      ) || mobileBottomNavItems.some((item) => typeof item?.category === 'number')
+
+    if (hasUnpopulatedNavCategory) {
+      const cats = await getCachedCategories().catch(() => [])
+      const catById = new Map<number, Category>()
+      for (const c of cats) catById.set(c.id, c)
+      const resolveCat = (ref: number | Category | null | undefined) =>
+        typeof ref === 'number' ? (catById.get(ref) ?? ref) : ref
+
+      headerNavItems = headerNavItems.map((item) => ({
+        ...item,
+        category: resolveCat(item.category),
+        ...(Array.isArray(item.children)
+          ? {
+              children: item.children.map((c) => ({
+                ...c,
+                category: resolveCat(c.category),
+              })),
+            }
+          : {}),
+      }))
+      mobileBottomNavItems = mobileBottomNavItems.map((item) => ({
+        ...item,
+        category: resolveCat(item.category),
+      }))
+    }
+
     const normalized: SiteSetting = {
       ...DEFAULT_SITE_SETTINGS,
       ...settings,
@@ -130,7 +173,8 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
           ? settings.hotSearchKeywords.trim()
           : DEFAULT_SITE_SETTINGS.hotSearchKeywords,
       footerText: settings.footerText?.trim() || DEFAULT_SITE_SETTINGS.footerText,
-      headerNavItems: settings.headerNavItems || [],
+      headerNavItems,
+      mobileBottomNavItems,
       heroBanners: settings.heroBanners || [],
       allowRegistration: settings.allowRegistration !== false,
       requireEmailVerification: settings.requireEmailVerification === true,
@@ -486,10 +530,22 @@ export function safeDecodeSlug(rawSlug: string): string | null {
   }
 }
 
-export function resolveHeaderNavItems(settings: SiteSetting): NavItem[] {
+export function resolveHeaderNavItems(
+  settings: SiteSetting,
+  categorySlugById?: ReadonlyMap<number, string>,
+): NavItem[] {
   const raw = Array.isArray(settings.headerNavItems) ? settings.headerNavItems : []
-  const cleaned = sanitizeNavItems(raw, 12, 16)
+  const cleaned = sanitizeNavItems(raw, 12, 16, categorySlugById)
   return cleaned.length > 0 ? cleaned : DEFAULT_HEADER_NAV_ITEMS
+}
+
+export function resolveMobileBottomNavItems(
+  settings: SiteSetting,
+  categorySlugById?: ReadonlyMap<number, string>,
+): BottomNavTab[] {
+  const raw = Array.isArray(settings.mobileBottomNavItems) ? settings.mobileBottomNavItems : []
+  const cleaned = sanitizeMobileBottomNavItems(raw, 6, categorySlugById)
+  return cleaned.length > 0 ? cleaned : DEFAULT_MOBILE_BOTTOM_NAV_ITEMS
 }
 
 /**

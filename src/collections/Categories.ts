@@ -1,8 +1,23 @@
 import type { CollectionConfig } from 'payload'
 
 import { isAdmin } from '../access/roles'
-import { invalidateContentListCache, invalidateTaxonomyListCache, invalidateTaxonomyStatsCache } from '../lib/runtimeCache'
+import {
+  invalidateContentListCache,
+  invalidateSiteSettingsCache,
+  invalidateTaxonomyListCache,
+  invalidateTaxonomyStatsCache,
+} from '../lib/runtimeCache'
 import { formatSlug } from '../utils/slugify'
+
+async function revalidateLayoutForNav() {
+  invalidateSiteSettingsCache()
+  try {
+    const { revalidatePath } = await import('next/cache')
+    revalidatePath('/', 'layout')
+  } catch {
+    // Ignore when executed outside Next.js request lifecycle
+  }
+}
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
@@ -23,17 +38,19 @@ export const Categories: CollectionConfig = {
   },
   hooks: {
     afterChange: [
-      () => {
+      async () => {
         invalidateTaxonomyListCache()
         invalidateTaxonomyStatsCache()
         invalidateContentListCache()
+        await revalidateLayoutForNav()
       },
     ],
     afterDelete: [
-      () => {
+      async () => {
         invalidateTaxonomyListCache()
         invalidateTaxonomyStatsCache()
         invalidateContentListCache()
+        await revalidateLayoutForNav()
       },
     ],
   },

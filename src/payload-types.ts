@@ -289,19 +289,75 @@ export interface Notification {
   createdAt: string
 }
 
+export type HeaderNavLinkType = 'custom' | 'category'
+
 export interface HeaderNavChildItem {
   id?: string | null
   label: string
-  href: string
+  linkType?: HeaderNavLinkType | null
+  category?: number | Category | null
+  href?: string | null
   openInNewTab?: boolean | null
 }
 
 export interface HeaderNavItem {
   id?: string | null
   label: string
-  href: string
+  linkType?: HeaderNavLinkType | null
+  category?: number | Category | null
+  href?: string | null
   openInNewTab?: boolean | null
   children?: HeaderNavChildItem[] | null
+}
+
+export type MobileBottomNavLinkType = 'preset' | 'category' | 'custom'
+
+export type MobileBottomNavPresetPage =
+  | 'home'
+  | 'videos'
+  | 'photosets'
+  | 'galleries'
+  | 'articles'
+  | 'explore'
+  | 'series'
+  | 'categories'
+  | 'tags'
+  | 'creators'
+  | 'following'
+  | 'submit'
+  | 'vip'
+  | 'search'
+  | 'account'
+
+export type MobileBottomNavIcon =
+  | 'home'
+  | 'film'
+  | 'camera'
+  | 'image'
+  | 'file-text'
+  | 'user'
+  | 'compass'
+  | 'folder'
+  | 'layers'
+  | 'hash'
+  | 'users'
+  | 'crown'
+  | 'search'
+  | 'rss'
+  | 'flame'
+  | 'star'
+  | 'heart'
+  | 'link'
+
+export interface MobileBottomNavItem {
+  id?: string | null
+  label: string
+  linkType?: MobileBottomNavLinkType | null
+  icon?: MobileBottomNavIcon | null
+  presetPage?: MobileBottomNavPresetPage | null
+  category?: number | Category | null
+  href?: string | null
+  openInNewTab?: boolean | null
 }
 
 export interface HeroBannerItem {
@@ -342,6 +398,7 @@ export interface SiteSetting {
   heroTitle?: string | null
   heroDescription?: string | null
   headerNavItems?: HeaderNavItem[] | null
+  mobileBottomNavItems?: MobileBottomNavItem[] | null
   heroBanners?: HeroBannerItem[] | null
   hotSearchKeywords?: string | null
   footerText?: string | null
