@@ -62,9 +62,9 @@ export default buildConfig({
       baseDir: path.resolve(dirname),
     },
     components: {
+      Nav: '/components/payload/AdminSidebarNav#AdminSidebarNav',
       actions: ['/components/payload/AdminHeaderActions#AdminHeaderActions'],
       beforeDashboard: ['/components/payload/AdminDashboardOverview#AdminDashboardOverview'],
-      beforeNavLinks: ['/components/payload/AdminNavLinks#AdminNavLinks'],
       providers: ['/components/payload/AdminThemeSyncProvider#AdminThemeSyncProvider'],
       graphics: {
         Icon: '/components/payload/AdminBrand#AdminIcon',

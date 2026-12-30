@@ -1,3 +1,12 @@
+import {
+  ArrowUpRight,
+  BarChart3,
+  CheckCircle2,
+  KeyRound,
+  Link2,
+  Settings,
+  Ticket,
+} from 'lucide-react'
 import Link from 'next/link'
 import type { ServerProps } from 'payload'
 import React from 'react'
@@ -179,7 +188,12 @@ export async function AdminDashboardOverview(props: ServerProps) {
     }
 
     const items: PendingItem[] = []
-    for (const r of prRes.docs as Array<{ id: number; reason?: string | null; targetType?: string | null; targetId?: number | null }>) {
+    for (const r of prRes.docs as Array<{
+      id: number
+      reason?: string | null
+      targetType?: string | null
+      targetId?: number | null
+    }>) {
       const targetLabel = (r.targetType && TARGET_TYPE_LABELS[r.targetType]) || r.targetType || '内容'
       const reasonLabel = (r.reason && REPORT_REASON_LABELS[r.reason]) || r.reason || '待核查'
       items.push({
@@ -193,27 +207,27 @@ export async function AdminDashboardOverview(props: ServerProps) {
     for (const v of dvRes.docs as Array<{ id: number; title?: string | null }>) {
       items.push({
         key: `v-${v.id}`,
-        badge: '视频草稿',
+        badge: '视频',
         title: v.title || `未命名视频 #${v.id}`,
-        meta: '待审核 / 发布',
+        meta: '待审核',
         href: `/admin/collections/videos/${v.id}`,
       })
     }
     for (const g of dgRes.docs as Array<{ id: number; title?: string | null }>) {
       items.push({
         key: `g-${g.id}`,
-        badge: '图集草稿',
+        badge: '图集',
         title: g.title || `未命名图集 #${g.id}`,
-        meta: '待审核 / 发布',
+        meta: '待审核',
         href: `/admin/collections/galleries/${g.id}`,
       })
     }
     for (const a of daRes.docs as Array<{ id: number; title?: string | null }>) {
       items.push({
         key: `a-${a.id}`,
-        badge: '文章草稿',
+        badge: '文章',
         title: a.title || `未命名文章 #${a.id}`,
-        meta: '待审核 / 发布',
+        meta: '待审核',
         href: `/admin/collections/articles/${a.id}`,
       })
     }
@@ -227,28 +241,32 @@ export async function AdminDashboardOverview(props: ServerProps) {
   const adminEmail = typeof user?.email === 'string' ? user.email : '管理员'
 
   return (
-    <section className="dc-dash" aria-label="控制台概览">
-      {/* 顶部欢迎栏与快捷新建操作 */}
-      <div className="dc-dash__hero">
+    <section className="dc-dash" aria-label="工作台总览">
+      {/* 开放式极简页头：直接落于画布之上，告别套娃盒子 */}
+      <header className="dc-dash__hero">
         <div className="dc-dash__hero-copy">
-          <div className="dc-dash__eyebrow">
-            <span>{siteName} 管理控制台</span>
-            <span className="dc-dash__dot" aria-hidden="true" />
-            <span>{adminEmail}</span>
-          </div>
-          <h1 className="dc-dash__title">工作台概览</h1>
-          <div className="dc-dash__status-row">
-            <Link href="/admin-tools?tab=integrations" prefetch={false} className="dc-dash__pill">
-              <span className={`dc-dash__indicator ${emailConfigured ? 'is-ok' : 'is-warn'}`} />
-              <span>{emailConfigured ? `邮件发信就绪（${emailProvider === 'resend' ? 'Resend' : 'SMTP'}）` : '邮件发信未配置'}</span>
-            </Link>
-            <Link href="/admin-tools?tab=notify" prefetch={false} className="dc-dash__pill">
-              <span className={`dc-dash__indicator ${allowRegistration ? 'is-ok' : 'is-muted'}`} />
+          <h1 className="dc-dash__title">工作台</h1>
+          <div className="dc-dash__status-line">
+            <span className="dc-dash__meta-item">{siteName}</span>
+            <span className="dc-dash__sep" aria-hidden="true">·</span>
+            <Link href="/admin-tools?tab=integrations" prefetch={false} className="dc-dash__status-link">
+              <span className={`dc-dash__dot ${emailConfigured ? 'is-ok' : 'is-warn'}`} />
               <span>
-                注册{allowRegistration ? '开放' : '关闭'}
-                {requireEmailVerification ? ' · 需邮箱验证' : ''}
+                {emailConfigured
+                  ? `邮件发信就绪（${emailProvider === 'resend' ? 'Resend' : 'SMTP'}）`
+                  : '邮件发信未配置'}
               </span>
             </Link>
+            <span className="dc-dash__sep" aria-hidden="true">·</span>
+            <Link href="/admin/globals/site-settings" prefetch={false} className="dc-dash__status-link">
+              <span className={`dc-dash__dot ${allowRegistration ? 'is-ok' : 'is-muted'}`} />
+              <span>
+                注册{allowRegistration ? '开放' : '关闭'}
+                {requireEmailVerification ? '（需验证邮箱）' : ''}
+              </span>
+            </Link>
+            <span className="dc-dash__sep dc-dash__sep--desktop" aria-hidden="true">·</span>
+            <span className="dc-dash__meta-item dc-dash__meta-item--desktop">{adminEmail}</span>
           </div>
         </div>
 
@@ -257,18 +275,15 @@ export async function AdminDashboardOverview(props: ServerProps) {
             + 发布视频
           </Link>
           <Link href="/admin/collections/galleries/create" prefetch={false} className="dc-dash__btn">
-            + 新建图集
-          </Link>
-          <Link href="/admin/collections/articles/create" prefetch={false} className="dc-dash__btn">
-            + 新建文章
+            新建图集
           </Link>
           <Link href="/admin-tools?tab=bulk" prefetch={false} className="dc-dash__btn">
             批量导入
           </Link>
         </div>
-      </div>
+      </header>
 
-      {/* 核心数据指标卡片 */}
+      {/* 4 列宽松指标卡 */}
       <div className="dc-dash__kpis">
         <Link href="/admin/collections/users" prefetch={false} className="dc-dash__kpi">
           <span className="dc-dash__kpi-label">注册用户</span>
@@ -287,8 +302,12 @@ export async function AdminDashboardOverview(props: ServerProps) {
           </span>
         </Link>
 
-        <Link href="/admin-tools?tab=review" prefetch={false} className={`dc-dash__kpi ${totalPending > 0 ? 'dc-dash__kpi--alert' : ''}`}>
-          <span className="dc-dash__kpi-label">待审待办</span>
+        <Link
+          href="/admin-tools?tab=review"
+          prefetch={false}
+          className={`dc-dash__kpi ${totalPending > 0 ? 'dc-dash__kpi--alert' : ''}`}
+        >
+          <span className="dc-dash__kpi-label">待处理事项</span>
           <strong className="dc-dash__kpi-value">{totalPending}</strong>
           <span className="dc-dash__kpi-sub">
             草稿 {draftCount} · 评论 {pendingCommentsCount} · 举报 {pendingReportsCount}
@@ -296,31 +315,29 @@ export async function AdminDashboardOverview(props: ServerProps) {
         </Link>
 
         <Link href="/admin/collections/orders" prefetch={false} className="dc-dash__kpi">
-          <span className="dc-dash__kpi-label">已付订单 / 营收</span>
+          <span className="dc-dash__kpi-label">已付订单 / 媒体库</span>
           <strong className="dc-dash__kpi-value">{paidOrdersCount}</strong>
-          <span className="dc-dash__kpi-sub">{formatCents(revenueCnyCents, revenueUsdCents)}</span>
-        </Link>
-
-        <Link href="/admin/collections/media" prefetch={false} className="dc-dash__kpi">
-          <span className="dc-dash__kpi-label">媒体库资源</span>
-          <strong className="dc-dash__kpi-value">{mediaCount}</strong>
-          <span className="dc-dash__kpi-sub">点击浏览媒体与孤儿清理</span>
+          <span className="dc-dash__kpi-sub">
+            {formatCents(revenueCnyCents, revenueUsdCents)} · 媒体 {mediaCount}
+          </span>
         </Link>
       </div>
 
-      {/* 双栏工作区：待办队列 + 高频运营工具直达 */}
+      {/* 宽松双栏工作区：无嵌套重边框 */}
       <div className="dc-dash__panels">
         <div className="dc-dash__panel">
           <div className="dc-dash__panel-head">
             <h2>待处理队列</h2>
             <Link href="/admin-tools?tab=review" prefetch={false} className="dc-dash__panel-more">
-              全部待办 →
+              查看全部 →
             </Link>
           </div>
 
           {pendingItems.length === 0 ? (
             <div className="dc-dash__empty">
-              <p>当前没有待审核稿件或未处理举报，一切运行正常。</p>
+              <CheckCircle2 className="dc-dash__empty-icon" strokeWidth={1.6} />
+              <p className="dc-dash__empty-title">暂无待办事项</p>
+              <p className="dc-dash__empty-sub">当前没有待审核稿件或未处理举报，站点运行平稳。</p>
             </div>
           ) : (
             <ul className="dc-dash__list">
@@ -339,43 +356,69 @@ export async function AdminDashboardOverview(props: ServerProps) {
 
         <div className="dc-dash__panel">
           <div className="dc-dash__panel-head">
-            <h2>高频运营直达</h2>
+            <h2>常用功能直达</h2>
             <Link href="/admin-tools" prefetch={false} className="dc-dash__panel-more">
               打开工具箱 →
             </Link>
           </div>
 
-          <div className="dc-dash__shortcuts">
-            <Link href="/admin-tools?tab=notify" prefetch={false} className="dc-dash__shortcut">
-              <strong>站点设置与注册开关</strong>
-              <span>基础信息、邮箱验证开关、公告与 SEO</span>
+          <div className="dc-dash__quick-rows">
+            <Link href="/admin/globals/site-settings" prefetch={false} className="dc-dash__quick-row">
+              <span className="dc-dash__quick-icon">
+                <Settings size={15} strokeWidth={1.75} />
+              </span>
+              <div className="dc-dash__quick-copy">
+                <strong>站点设置与注册策略</strong>
+                <span>品牌信息、注册与邮箱验证、公告导航、SEO 与图片压缩</span>
+              </div>
+              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
             </Link>
-            <Link href="/admin-tools?tab=integrations" prefetch={false} className="dc-dash__shortcut">
-              <strong>邮件 SMTP 与服务密钥</strong>
-              <span>SMTP/Resend 发信校验、支付、Turnstile、R2</span>
+
+            <Link href="/admin-tools?tab=integrations" prefetch={false} className="dc-dash__quick-row">
+              <span className="dc-dash__quick-icon">
+                <KeyRound size={15} strokeWidth={1.75} />
+              </span>
+              <div className="dc-dash__quick-copy">
+                <strong>邮件发信与第三方密钥</strong>
+                <span>SMTP / Resend 连通性校验、在线支付、人机验证与对象存储</span>
+              </div>
+              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
             </Link>
-            <Link href="/admin-tools?tab=analytics" prefetch={false} className="dc-dash__shortcut">
-              <strong>数据看板与定时排期</strong>
-              <span>日趋势转化、热门搜索词与 VIP 到期提醒</span>
+
+            <Link href="/admin-tools?tab=analytics" prefetch={false} className="dc-dash__quick-row">
+              <span className="dc-dash__quick-icon">
+                <BarChart3 size={15} strokeWidth={1.75} />
+              </span>
+              <div className="dc-dash__quick-copy">
+                <strong>数据看板与定时排期</strong>
+                <span>转化趋势、热门搜索词统计与定时内容发布队列</span>
+              </div>
+              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
             </Link>
-            <Link href="/admin-tools?tab=vip" prefetch={false} className="dc-dash__shortcut">
-              <strong>VIP 卡密与会员发放</strong>
-              <span>批量制卡、渠道核销报表与手动赠 VIP</span>
+
+            <Link href="/admin-tools?tab=vip" prefetch={false} className="dc-dash__quick-row">
+              <span className="dc-dash__quick-icon">
+                <Ticket size={15} strokeWidth={1.75} />
+              </span>
+              <div className="dc-dash__quick-copy">
+                <strong>VIP 卡密与会员发放</strong>
+                <span>批量制卡、导出核销报表与手动赠送会员时长</span>
+              </div>
+              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
             </Link>
-            <Link href="/admin-tools?tab=media" prefetch={false} className="dc-dash__shortcut">
-              <strong>媒体瘦身与孤儿清理</strong>
-              <span>WebP 压缩策略、历史大图瘦身与系统维护</span>
-            </Link>
-            <Link href="/admin-tools?tab=links" prefetch={false} className="dc-dash__shortcut">
-              <strong>资源巡检与死链测活</strong>
-              <span>全站缺图/404 封面检测与视频线路巡检</span>
+
+            <Link href="/admin-tools?tab=links" prefetch={false} className="dc-dash__quick-row">
+              <span className="dc-dash__quick-icon">
+                <Link2 size={15} strokeWidth={1.75} />
+              </span>
+              <div className="dc-dash__quick-copy">
+                <strong>资源巡检与媒体维护</strong>
+                <span>全站缺图与死链批量测活、历史大图瘦身与孤儿清理</span>
+              </div>
+              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
             </Link>
           </div>
         </div>
-      </div>
-
-      <div className="dc-dash__divider-label">
-        <span>数据模型与全部模块</span>
       </div>
     </section>
   )

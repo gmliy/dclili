@@ -471,113 +471,103 @@ export function AdminIntegrationsPanel({
   ]
 
   return (
-    <form onSubmit={handleSave} className="space-y-4">
+    <form onSubmit={handleSave} className="max-w-[920px] space-y-5">
+      {/* 单行合并式服务分栏 + 操作按钮（消除双重顶栏堆叠） */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border p-4"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="flex flex-wrap items-center justify-between gap-3 border-b"
+        style={{ borderColor: 'var(--border)' }}
       >
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-              第三方服务与密钥集成中心
-            </h2>
-            {hasUnsavedChanges && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+        <div
+          role="tablist"
+          aria-label="服务集成类别"
+          className="no-scrollbar flex flex-1 items-center gap-5 overflow-x-auto"
+        >
+          {sectionTabs.map((tab) => {
+            const active = activeSection === tab.key
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveSection(tab.key)}
+                className="relative inline-flex shrink-0 items-center gap-2 pb-3 pt-1 text-[13px] transition-colors"
                 style={{
-                  backgroundColor: 'var(--warning-soft, rgba(217,119,6,0.1))',
-                  borderColor: 'var(--warning, #d97706)',
-                  color: 'var(--warning, #b45309)',
+                  color: active ? 'var(--text)' : 'var(--text-muted)',
+                  fontWeight: active ? 600 : 500,
                 }}
               >
-                有未保存修改
-              </span>
-            )}
-          </div>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            按服务分组配置，所有密钥均使用 AES-256-GCM 服务端加密存储，留空自动回退服务器 .env 环境变量。
-          </p>
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor: tab.configured
+                      ? 'var(--success, #16a34a)'
+                      : 'var(--border-strong)',
+                  }}
+                />
+                {tab.icon}
+                <span>{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                    style={{
+                      backgroundColor: 'var(--surface-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+                {active && (
+                  <span
+                    className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                )}
+              </button>
+            )
+          })}
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex shrink-0 items-center gap-2 pb-2">
+          {hasUnsavedChanges && (
+            <span
+              className="hidden items-center rounded-full border px-2 py-0.5 text-[11px] font-medium sm:inline-flex"
+              style={{
+                backgroundColor: 'var(--warning-soft, rgba(217,119,6,0.1))',
+                borderColor: 'var(--warning, #d97706)',
+                color: 'var(--warning, #b45309)',
+              }}
+            >
+              未保存
+            </span>
+          )}
           <button
             type="button"
             onClick={() => void loadConfig()}
             disabled={loading || saving}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border px-2.5 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
             style={inputStyle}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            <span>刷新状态</span>
+            <span>刷新</span>
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-[7px] px-4 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            <span>{saving ? '保存中...' : '保存全部配置'}</span>
+            <span>{saving ? '保存中...' : '保存配置'}</span>
           </button>
         </div>
-      </div>
-
-      {/* 服务分类切换栏 */}
-      <div
-        role="tablist"
-        aria-label="服务集成类别"
-        className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-[10px] border p-2"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      >
-        {sectionTabs.map((tab) => {
-          const active = activeSection === tab.key
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveSection(tab.key)}
-              className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[7px] px-3.5 text-xs font-medium transition-[background-color,color] duration-150"
-              style={{
-                backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
-                color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
-              }}
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{
-                  backgroundColor: tab.configured
-                    ? active
-                      ? '#4ade80'
-                      : 'var(--success, #16a34a)'
-                    : active
-                      ? 'rgba(255,255,255,0.4)'
-                      : 'var(--text-muted)',
-                }}
-              />
-              {tab.icon}
-              <span>{tab.label}</span>
-              {tab.badge && (
-                <span
-                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
-                  style={
-                    active
-                      ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
-                      : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
-                  }
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          )
-        })}
       </div>
 
       {/* 1. SMTP / Resend 邮件发信 */}
       {activeSection === 'email' && (
       <section
-        className="space-y-4 rounded-[10px] border p-5"
+        className="space-y-5 rounded-[12px] border p-5 sm:p-6"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">

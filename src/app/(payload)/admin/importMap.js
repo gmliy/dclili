@@ -25,7 +25,7 @@ import { AdminIcon as AdminIcon_71e8c819d48b557046dac6b41403cacd } from '../../.
 import { AdminLogo as AdminLogo_71e8c819d48b557046dac6b41403cacd } from '../../../components/payload/AdminBrand'
 import { AdminDashboardOverview as AdminDashboardOverview_a1f9c8d20e3b4a7c9f5e1d2b3c4a5f60 } from '../../../components/payload/AdminDashboardOverview'
 import { AdminHeaderActions as AdminHeaderActions_d5a310bf2c2a9880d8b057c7f3f5c69b } from '../../../components/payload/AdminHeaderActions'
-import { AdminNavLinks as AdminNavLinks_d173cfab05c7eb912755e24161cef468 } from '../../../components/payload/AdminNavLinks'
+import { AdminSidebarNav as AdminSidebarNav_4b7e2f8c1a9d3e5f6b0c8d2a7e1f9c3b } from '../../../components/payload/AdminSidebarNav'
 import { AdminThemeSyncProvider as AdminThemeSyncProvider_0794d01977589a1d73c5e2fb519bf290 } from '../../../components/payload/AdminThemeSyncProvider'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
@@ -59,7 +59,7 @@ export const importMap = {
   "/components/payload/AdminBrand#AdminLogo": AdminLogo_71e8c819d48b557046dac6b41403cacd,
   "/components/payload/AdminDashboardOverview#AdminDashboardOverview": AdminDashboardOverview_a1f9c8d20e3b4a7c9f5e1d2b3c4a5f60,
   "/components/payload/AdminHeaderActions#AdminHeaderActions": AdminHeaderActions_d5a310bf2c2a9880d8b057c7f3f5c69b,
-  "/components/payload/AdminNavLinks#AdminNavLinks": AdminNavLinks_d173cfab05c7eb912755e24161cef468,
+  "/components/payload/AdminSidebarNav#AdminSidebarNav": AdminSidebarNav_4b7e2f8c1a9d3e5f6b0c8d2a7e1f9c3b,
   "/components/payload/AdminThemeSyncProvider#AdminThemeSyncProvider": AdminThemeSyncProvider_0794d01977589a1d73c5e2fb519bf290,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24

@@ -564,13 +564,17 @@ export function AdminSiteConfigPanel({
   ]
 
   return (
-    <div className="space-y-4">
-      {/* 二级分类切换栏，避免所有站点设置堆叠在同一页 */}
+    <div className="max-w-[920px] space-y-5">
+      {/* 极简下划线二级分类导航（去掉重边框盒子） */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border p-2.5"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="flex flex-wrap items-center justify-between gap-3 border-b"
+        style={{ borderColor: 'var(--border)' }}
       >
-        <div role="tablist" aria-label="站点设置分类" className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto">
+        <div
+          role="tablist"
+          aria-label="站点设置分类"
+          className="no-scrollbar flex flex-1 items-center gap-5 overflow-x-auto"
+        >
           {subTabs.map((item) => {
             const active = subTab === item.key
             return (
@@ -580,10 +584,10 @@ export function AdminSiteConfigPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSubTab(item.key)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[7px] px-3 text-xs font-medium transition-[background-color,color] duration-150"
+                className="relative inline-flex shrink-0 items-center gap-1.5 pb-3 pt-1 text-[13px] transition-colors"
                 style={{
-                  backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
-                  color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                  color: active ? 'var(--text)' : 'var(--text-muted)',
+                  fontWeight: active ? 600 : 500,
                 }}
               >
                 {item.icon}
@@ -591,14 +595,19 @@ export function AdminSiteConfigPanel({
                 {item.badge && (
                   <span
                     className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
-                    style={
-                      active
-                        ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
-                        : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
-                    }
+                    style={{
+                      backgroundColor: 'var(--surface-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
                   >
                     {item.badge}
                   </span>
+                )}
+                {active && (
+                  <span
+                    className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
                 )}
               </button>
             )
@@ -607,18 +616,18 @@ export function AdminSiteConfigPanel({
         <Link
           href="/admin/globals/site-settings"
           prefetch={false}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+          className="inline-flex shrink-0 items-center gap-1 pb-2.5 text-xs font-medium transition-opacity hover:opacity-75"
+          style={{ color: 'var(--text-secondary)' }}
         >
-          <span>完整站点设置（含导航/横幅/图片压缩）</span>
-          <ExternalLink className="h-3.5 w-3.5" />
+          <span>完整站点设置</span>
+          <ExternalLink className="h-3 w-3" />
         </Link>
       </div>
 
       {subTab === 'basic' && (
       <form
         onSubmit={handleSaveBasic}
-        className="space-y-4 rounded-[8px] border p-5"
+        className="space-y-5 rounded-[12px] border p-5 sm:p-6"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">

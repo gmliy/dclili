@@ -172,8 +172,11 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     const dashHero = document.querySelector('.dc-dash__hero')
     const kpiCount = document.querySelectorAll('.dc-dash__kpi').length
     const navOpen = Boolean(document.querySelector('.template-default--nav-open'))
-    const navShortcut = document.querySelector('.dc-admin-nav-shortcuts')
-    const navShortcutRect = navShortcut ? navShortcut.getBoundingClientRect() : null
+    const sidebarBrand = document.querySelector('.dc-sidebar__brand')
+    const sidebarBrandRect = sidebarBrand ? sidebarBrand.getBoundingClientRect() : null
+    const sidebarNav = document.querySelector('.dc-sidebar__nav')
+    const sidebarNavRect = sidebarNav ? sidebarNav.getBoundingClientRect() : null
+    const sidebarItemCount = document.querySelectorAll('.dc-sidebar__item').length
     const stepNavText = (document.querySelector('.step-nav')?.textContent || '').trim()
 
     const clippedCards = []
@@ -193,13 +196,15 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       hasHero: Boolean(dashHero),
       kpiCount,
       navOpen,
+      sidebarItemCount,
       brandWidth: brandRect ? Math.round(brandRect.width) : 0,
       brandLeft: brandRect ? Math.round(brandRect.left) : 0,
       stepHomeWidth: stepHomeRect ? Math.round(stepHomeRect.width) : 0,
       togglerVisible: desktopTogglerVisible,
       togglerRight: desktopTogglerRect ? Math.round(desktopTogglerRect.right) : 0,
       togglerBottom: desktopTogglerRect ? Math.round(desktopTogglerRect.bottom) : 0,
-      navShortcutTop: navShortcutRect ? Math.round(navShortcutRect.top) : 0,
+      sidebarBrandLeft: sidebarBrandRect ? Math.round(sidebarBrandRect.left) : 0,
+      sidebarNavTop: sidebarNavRect ? Math.round(sidebarNavRect.top) : 0,
       stepNavText,
       themeRight: themeRect ? Math.round(themeRect.right) : 0,
       accountRight: accountRect ? Math.round(accountRect.right) : 0,
@@ -207,7 +212,7 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     }
   })
 
-  if (layout.hasHero && layout.kpiCount >= 5) {
+  if (layout.hasHero && layout.kpiCount >= 4) {
     pass(`${label} executive dashboard overview`, `kpiCount=${layout.kpiCount}`)
   } else {
     fail(`${label} executive dashboard overview`, JSON.stringify(layout))
@@ -225,10 +230,20 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     fail(`${label} brand icon clear of nav toggler`, `togglerRight=${layout.togglerRight}, brandLeft=${layout.brandLeft}`)
   }
 
-  if (!layout.navOpen || !layout.togglerVisible || layout.navShortcutTop >= layout.togglerBottom + 6) {
-    pass(`${label} sidebar top items clear of collapse button`, `togglerBottom=${layout.togglerBottom}, navShortcutTop=${layout.navShortcutTop}`)
+  if (
+    !layout.navOpen ||
+    !layout.togglerVisible ||
+    (layout.sidebarBrandLeft >= layout.togglerRight + 6 && layout.sidebarNavTop >= 54 && layout.sidebarItemCount >= 14)
+  ) {
+    pass(
+      `${label} bespoke iconic sidebar aligned & clear of collapse button`,
+      `togglerRight=${layout.togglerRight}, sidebarBrandLeft=${layout.sidebarBrandLeft}, sidebarNavTop=${layout.sidebarNavTop}, items=${layout.sidebarItemCount}`,
+    )
   } else {
-    fail(`${label} sidebar top items clear of collapse button`, `togglerBottom=${layout.togglerBottom}, navShortcutTop=${layout.navShortcutTop}`)
+    fail(
+      `${label} bespoke iconic sidebar aligned & clear of collapse button`,
+      `togglerRight=${layout.togglerRight}, sidebarBrandLeft=${layout.sidebarBrandLeft}, sidebarNavTop=${layout.sidebarNavTop}, items=${layout.sidebarItemCount}`,
+    )
   }
 
   if (layout.stepNavText.includes('仪表板') && !/\bDashboard\b/.test(layout.stepNavText)) {
@@ -506,6 +521,13 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     }
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
 
+    if (routePath === '/admin/collections/videos' && !isMobile) {
+      await authPage.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'admin-collection-list-desktop.png'),
+        fullPage: false,
+      })
+    }
+
     if (routePath === '/admin/globals/site-settings') {
       const tabInfo = await authPage.evaluate(() => {
         const tabs = document.querySelectorAll('.tabs-field__tab-button')
@@ -548,6 +570,13 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
+
+    if (tab === 'review' && !isMobile) {
+      await authPage.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'admin-tools-review-desktop.png'),
+        fullPage: false,
+      })
+    }
 
     if (tab === 'notify') {
       const subCount = await authPage.locator('[aria-label="站点设置分类"] [role="tab"]').count()

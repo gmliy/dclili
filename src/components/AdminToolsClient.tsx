@@ -1006,18 +1006,33 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     (j) => j.status === 'queued' || j.status === 'extracting' || j.status === 'importing',
   ).length
 
-  const tabs: Array<{ key: ToolTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { key: 'review', label: '待办审核', icon: <ShieldCheck className="h-4 w-4" />, badge: pendingTotal },
-    { key: 'manage', label: '批量管理', icon: <ListChecks className="h-4 w-4" /> },
-    { key: 'analytics', label: '数据与排期', icon: <BarChart3 className="h-4 w-4" /> },
-    { key: 'bulk', label: '批量发布', icon: <Upload className="h-4 w-4" />, badge: activeJobsCount },
-    { key: 'vip', label: '卡密与 VIP', icon: <Ticket className="h-4 w-4" /> },
-    { key: 'media', label: '孤儿清理', icon: <Trash2 className="h-4 w-4" /> },
-    { key: 'links', label: '资源与死链巡检', icon: <Link2 className="h-4 w-4" /> },
-    { key: 'notify', label: '站点设置与通知', icon: <Bell className="h-4 w-4" /> },
-    { key: 'integrations', label: '服务集成', icon: <Wrench className="h-4 w-4" /> },
-    { key: 'audit', label: '操作日志', icon: <ClipboardList className="h-4 w-4" /> },
+  const tabs: Array<{
+    key: ToolTab
+    label: string
+    desc: string
+    group: 'ops' | 'assets' | 'system'
+    icon: React.ReactNode
+    badge?: number
+  }> = [
+    { key: 'review', label: '待办审核', desc: '集中处理待审核投稿草稿、评论与内容举报', group: 'ops', icon: <ShieldCheck className="h-4 w-4" />, badge: pendingTotal },
+    { key: 'manage', label: '批量管理', desc: '按分类、权限与状态批量筛选和修改内容', group: 'ops', icon: <ListChecks className="h-4 w-4" /> },
+    { key: 'bulk', label: '批量发布', desc: '图集整包上传、服务器目录导入与视频批量入库', group: 'ops', icon: <Upload className="h-4 w-4" />, badge: activeJobsCount },
+    { key: 'analytics', label: '数据与排期', desc: '站内转化趋势、搜索热词与定时发布排期', group: 'ops', icon: <BarChart3 className="h-4 w-4" /> },
+    { key: 'vip', label: '卡密与 VIP', desc: '批量生成 VIP 兑换码、渠道核销报表与手动赠卡', group: 'assets', icon: <Ticket className="h-4 w-4" /> },
+    { key: 'links', label: '资源与死链', desc: '全站缺失封面自检与视频播放线路批量测活', group: 'assets', icon: <Link2 className="h-4 w-4" /> },
+    { key: 'media', label: '孤儿清理', desc: '清理未被任何作品引用的冗余媒体与历史大图瘦身', group: 'assets', icon: <Trash2 className="h-4 w-4" /> },
+    { key: 'notify', label: '站点设置与通知', desc: '站点基础信息、注册安全、全站公告、SEO 与消息推送', group: 'system', icon: <Bell className="h-4 w-4" /> },
+    { key: 'integrations', label: '服务集成', desc: '邮件发信（SMTP / Resend）、在线支付、人机验证与对象存储', group: 'system', icon: <Wrench className="h-4 w-4" /> },
+    { key: 'audit', label: '操作日志', desc: '追溯管理员在后台执行的全部关键配置与审核记录', group: 'system', icon: <ClipboardList className="h-4 w-4" /> },
   ]
+
+  const navGroups: Array<{ key: 'ops' | 'assets' | 'system'; label: string }> = [
+    { key: 'ops', label: '日常运营' },
+    { key: 'assets', label: '会员与资产' },
+    { key: 'system', label: '站点与系统' },
+  ]
+
+  const currentTabMeta = tabs.find((t) => t.key === activeTab) || tabs[0]
 
   const exportUrl = (fmt: 'csv' | 'txt') => {
     const qs = new URLSearchParams({ status: exportStatus, format: fmt })
@@ -1032,205 +1047,302 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   }
 
   return (
-    <div className="min-w-0 max-w-full space-y-6 overflow-x-clip">
-      {/* 顶部标题栏 */}
-      <div className="flex flex-col justify-between gap-4 border-b pb-5 sm:flex-row sm:items-center" style={{ borderColor: 'var(--border)' }}>
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Wrench className="h-5 w-5" style={{ color: 'var(--accent)' }} />
-            <h1 className="text-2xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              站长运营工具箱
+    <div className="mx-auto min-w-0 max-w-[1320px] overflow-x-clip">
+      {/* 移动端紧凑顶栏 + 横向轻导航 */}
+      <div className="mb-5 space-y-3 lg:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+              运营工具箱
             </h1>
           </div>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            高频日常运营与站点配置中心，与原生数据后台实时同步。
-          </p>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                void loadOverview(true)
+                void loadImportJobs()
+              }}
+              disabled={loadingOverview}
+              className="inline-flex h-8 items-center gap-1 rounded-[7px] border px-2.5 text-xs font-medium"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+              <span>刷新</span>
+            </button>
+            <Link
+              prefetch={false}
+              href="/admin"
+              className="inline-flex h-8 items-center gap-1 rounded-[7px] px-2.5 text-xs font-medium"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+            >
+              <span>数据后台</span>
+              <ExternalLink className="h-3 w-3" />
+            </Link>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              void loadOverview(true)
-              void loadImportJobs()
-            }}
-            disabled={loadingOverview}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
-            刷新数据
-          </button>
-          <Link
-            prefetch={false}
-            href="/admin"
-            className="inline-flex h-9 items-center gap-1.5 rounded-[7px] px-3.5 text-xs font-medium transition-opacity hover:opacity-90"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-          >
-            返回数据后台
-            <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      </div>
-
-      {/* 全局提示条 */}
-      {banner && (
         <div
-          className="flex items-center justify-between gap-3 rounded-[6px] border px-4 py-3 text-sm"
-          style={{
-            borderColor: banner.type === 'ok' ? 'var(--success)' : 'var(--danger)',
-            backgroundColor: banner.type === 'ok' ? 'var(--success-soft)' : 'var(--danger-soft)',
-            color: 'var(--text)',
-          }}
+          role="tablist"
+          aria-label="后台运营功能导航"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1"
         >
-          <span>{banner.text}</span>
-          <button
-            type="button"
-            onClick={() => setBanner(null)}
-            className="text-xs opacity-70 hover:opacity-100"
-          >
-            关闭
-          </button>
-        </div>
-      )}
-
-      {/* 核心数据卡片（支持点击直达对应管理标签或后台列表） */}
-      {overview && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-          {(
-            [
-              {
-                label: '注册用户',
-                value: overview.stats.users,
-                sub: `有效 VIP ${overview.stats.activeVips}`,
-                href: '/admin/collections/users',
-              },
-              {
-                label: '已发视频',
-                value: overview.stats.videos,
-                sub: '点击直达视频批量管理',
-                tab: 'manage' as ToolTab,
-                collection: 'videos' as const,
-              },
-              {
-                label: '已发图集',
-                value: overview.stats.galleries,
-                sub: '点击直达图集/写真管理',
-                tab: 'manage' as ToolTab,
-                collection: 'galleries' as const,
-              },
-              {
-                label: '已发文章',
-                value: overview.stats.articles,
-                sub: (overview.stats.scheduledTotal ?? 0) > 0 ? `另有 ${overview.stats.scheduledTotal} 篇定时待发` : '点击直达文章管理',
-                tab: 'manage' as ToolTab,
-                collection: 'articles' as const,
-              },
-              {
-                label: '待审待办',
-                value: pendingTotal,
-                sub: `稿 ${overview.stats.pendingDrafts} · 评 ${overview.stats.pendingComments} · 举 ${overview.stats.pendingReports}`,
-                tab: 'review' as ToolTab,
-              },
-              {
-                label: '已付订单',
-                value: overview.stats.paidOrders,
-                sub: `¥${(overview.stats.revenueCnyCents / 100).toFixed(2)}${overview.stats.revenueUsdCents > 0 ? ` / $${(overview.stats.revenueUsdCents / 100).toFixed(2)}` : ''}`,
-                tab: 'analytics' as ToolTab,
-              },
-            ] as Array<{ label: string; value: number; sub: string; tab?: ToolTab; collection?: 'videos' | 'galleries' | 'articles'; href?: string }>
-          ).map((card) => {
-            const inner = (
-              <>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {card.label}
-                </p>
-                <p className="mt-1 tabular-nums text-xl font-semibold" style={{ color: 'var(--text)' }}>
-                  {card.value}
-                </p>
-                <p className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  {card.sub}
-                </p>
-              </>
-            )
-            const cardCls =
-              'block w-full min-w-0 rounded-[8px] border p-3.5 text-left transition-[border-color,background-color,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:scale-[0.99]'
-            const cardSty = { borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }
-            if (card.href) {
-              return (
-                <a
-                  key={card.label}
-                  href={card.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cardCls}
-                  style={cardSty}
-                >
-                  {inner}
-                </a>
-              )
-            }
+          {tabs.map((tab) => {
+            const active = activeTab === tab.key
             return (
               <button
-                key={card.label}
+                key={tab.key}
                 type="button"
-                onClick={() => {
-                  if (card.collection) setManageCollection(card.collection)
-                  if (card.tab) switchTab(card.tab)
+                role="tab"
+                aria-selected={active}
+                onClick={() => switchTab(tab.key)}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[7px] px-3 text-xs font-medium transition-colors"
+                style={{
+                  backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
+                  color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
                 }}
-                className={cardCls}
-                style={cardSty}
               >
-                {inner}
+                {tab.icon}
+                <span>{tab.label}</span>
+                {typeof tab.badge === 'number' && tab.badge > 0 && (
+                  <span
+                    className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                    style={
+                      active
+                        ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
+                        : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
+                    }
+                  >
+                    {tab.badge}
+                  </span>
+                )}
               </button>
             )
           })}
         </div>
-      )}
-
-      {/* 功能标签导航（吸顶克制毛玻璃） */}
-      <div
-        role="tablist"
-        aria-label="后台运营功能导航"
-        className="glass-bar no-scrollbar sticky top-[52px] z-30 -mx-2.5 flex items-center gap-1.5 overflow-x-auto border-y px-2.5 py-2.5 sm:-mx-4 sm:px-4 md:top-14 lg:-mx-6 lg:px-6"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        {tabs.map((tab) => {
-          const active = activeTab === tab.key
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => switchTab(tab.key)}
-              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[7px] px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] sm:min-h-9"
-              style={{
-                backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
-                color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
-              }}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {typeof tab.badge === 'number' && tab.badge > 0 && (
-                <span
-                  className="tabular-nums rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none"
-                  style={
-                    active
-                      ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
-                      : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
-                  }
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          )
-        })}
       </div>
 
-      {/* Tab 1: 聚合待办审核 */}
-      {activeTab === 'review' && (
+      {/* 桌面端双栏工作区：左侧分组导航 + 右侧清爽主内容 */}
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[224px_minmax(0,1fr)]">
+        <aside
+          aria-label="运营工具箱导航"
+          className="hidden lg:sticky lg:top-[76px] lg:flex lg:flex-col lg:gap-5 lg:border-r lg:pr-5"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="space-y-0.5 px-2">
+            <h1 className="text-[15px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+              站长运营工具箱
+            </h1>
+            <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+              与原生数据后台实时同步
+            </p>
+          </div>
+
+          <nav className="space-y-5">
+            {navGroups.map((group) => (
+              <div key={group.key} className="space-y-1">
+                <p
+                  className="px-2.5 text-[11px] font-semibold tracking-wide"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {group.label}
+                </p>
+                <div className="space-y-0.5">
+                  {tabs
+                    .filter((t) => t.group === group.key)
+                    .map((tab) => {
+                      const active = activeTab === tab.key
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => switchTab(tab.key)}
+                          aria-current={active ? 'page' : undefined}
+                          className="flex h-9 w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] transition-colors"
+                          style={{
+                            backgroundColor: active ? 'var(--surface-hover)' : 'transparent',
+                            color: active ? 'var(--text)' : 'var(--text-secondary)',
+                            fontWeight: active ? 600 : 450,
+                          }}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}>{tab.icon}</span>
+                            <span className="truncate">{tab.label}</span>
+                          </span>
+                          {typeof tab.badge === 'number' && tab.badge > 0 && (
+                            <span
+                              className="tabular-nums rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold leading-none"
+                              style={{
+                                backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
+                                color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              {tab.badge}
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                </div>
+              </div>
+            ))}
+          </nav>
+
+          <div className="space-y-1.5 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+            <button
+              type="button"
+              onClick={() => {
+                void loadOverview(true)
+                void loadImportJobs()
+              }}
+              disabled={loadingOverview}
+              className="flex h-8 w-full items-center gap-2 rounded-[7px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+              <span>刷新统计数据</span>
+            </button>
+            <Link
+              prefetch={false}
+              href="/admin"
+              className="flex h-8 w-full items-center gap-2 rounded-[7px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>返回数据后台</span>
+            </Link>
+          </div>
+        </aside>
+
+        {/* 右侧清爽内容区 */}
+        <div className="min-w-0 space-y-6">
+          {/* 当前模块页头 */}
+          <div className="border-b pb-4" style={{ borderColor: 'var(--border)' }}>
+            <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+              {currentTabMeta.label}
+            </h2>
+            <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+              {currentTabMeta.desc}
+            </p>
+          </div>
+
+          {/* 全局提示条 */}
+          {banner && (
+            <div
+              className="flex items-center justify-between gap-3 rounded-[8px] border px-4 py-3 text-sm"
+              style={{
+                borderColor: banner.type === 'ok' ? 'var(--success)' : 'var(--danger)',
+                backgroundColor: banner.type === 'ok' ? 'var(--success-soft)' : 'var(--danger-soft)',
+                color: 'var(--text)',
+              }}
+            >
+              <span>{banner.text}</span>
+              <button
+                type="button"
+                onClick={() => setBanner(null)}
+                className="text-xs opacity-70 hover:opacity-100"
+              >
+                关闭
+              </button>
+            </div>
+          )}
+
+          {/* 概览指标卡仅在「待办审核」首页展示，避免在其他设置页制造视觉拥挤 */}
+          {activeTab === 'review' && overview && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              {(
+                [
+                  {
+                    label: '注册用户',
+                    value: overview.stats.users,
+                    sub: `有效 VIP ${overview.stats.activeVips}`,
+                    href: '/admin/collections/users',
+                  },
+                  {
+                    label: '已发视频',
+                    value: overview.stats.videos,
+                    sub: '直达视频管理',
+                    tab: 'manage' as ToolTab,
+                    collection: 'videos' as const,
+                  },
+                  {
+                    label: '已发图集',
+                    value: overview.stats.galleries,
+                    sub: '直达图集管理',
+                    tab: 'manage' as ToolTab,
+                    collection: 'galleries' as const,
+                  },
+                  {
+                    label: '已发文章',
+                    value: overview.stats.articles,
+                    sub: (overview.stats.scheduledTotal ?? 0) > 0 ? `${overview.stats.scheduledTotal} 篇定时待发` : '直达文章管理',
+                    tab: 'manage' as ToolTab,
+                    collection: 'articles' as const,
+                  },
+                  {
+                    label: '待审待办',
+                    value: pendingTotal,
+                    sub: `稿 ${overview.stats.pendingDrafts} · 评 ${overview.stats.pendingComments} · 举 ${overview.stats.pendingReports}`,
+                    tab: 'review' as ToolTab,
+                  },
+                  {
+                    label: '已付订单',
+                    value: overview.stats.paidOrders,
+                    sub: `¥${(overview.stats.revenueCnyCents / 100).toFixed(2)}${overview.stats.revenueUsdCents > 0 ? ` / $${(overview.stats.revenueUsdCents / 100).toFixed(2)}` : ''}`,
+                    tab: 'analytics' as ToolTab,
+                  },
+                ] as Array<{ label: string; value: number; sub: string; tab?: ToolTab; collection?: 'videos' | 'galleries' | 'articles'; href?: string }>
+              ).map((card) => {
+                const inner = (
+                  <>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {card.label}
+                    </p>
+                    <p className="mt-1 tabular-nums text-xl font-semibold" style={{ color: 'var(--text)' }}>
+                      {card.value}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      {card.sub}
+                    </p>
+                  </>
+                )
+                const cardCls =
+                  'block w-full min-w-0 rounded-[10px] border p-3.5 text-left transition-[border-color,background-color,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] active:scale-[0.99]'
+                const cardSty = { borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }
+                if (card.href) {
+                  return (
+                    <a
+                      key={card.label}
+                      href={card.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cardCls}
+                      style={cardSty}
+                    >
+                      {inner}
+                    </a>
+                  )
+                }
+                return (
+                  <button
+                    key={card.label}
+                    type="button"
+                    onClick={() => {
+                      if (card.collection) setManageCollection(card.collection)
+                      if (card.tab) switchTab(card.tab)
+                    }}
+                    className={cardCls}
+                    style={cardSty}
+                  >
+                    {inner}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Tab 1: 聚合待办审核 */}
+          {activeTab === 'review' && (
         <div className="space-y-6">
           <section className="space-y-3">
             <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
@@ -2890,12 +3002,14 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
       {activeTab === 'audit' && (
         <div
-          className="rounded-[8px] border p-4 sm:p-5"
+          className="rounded-[10px] border p-4 sm:p-6"
           style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
         >
           <AdminAuditLogsPanel onMessage={showMsg} />
         </div>
       )}
+        </div>
+      </div>
     </div>
   )
 }
