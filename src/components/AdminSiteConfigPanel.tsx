@@ -22,6 +22,7 @@ import Link from 'next/link'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ChineseDateTimePicker, ToggleSwitch } from '@/components/ui/AdminControls'
+import { CopyButton } from '@/components/ui/CopyButton'
 
 type AnnouncementTone = 'default' | 'vip' | 'warning'
 
@@ -284,7 +285,17 @@ export function AdminSiteConfigPanel({
         return
       }
       if (data.basicConfig) {
-        setBasicConfig((prev) => ({ ...prev, ...data.basicConfig }))
+        setBasicConfig((prev) => {
+          const emailConfigured = data.basicConfig?.emailConfigured ?? prev.emailConfigured
+          return {
+            ...prev,
+            ...data.basicConfig,
+            emailConfigured,
+            requireEmailVerification: emailConfigured
+              ? (data.basicConfig?.requireEmailVerification ?? prev.requireEmailVerification)
+              : false,
+          }
+        })
       }
       onMessage('ok', data.message || '站点基础与安全配置已保存')
     } catch {
@@ -1076,6 +1087,7 @@ export function AdminSiteConfigPanel({
               </a>
             ))}
             {[
+              { path: '/robots.txt', label: 'robots.txt' },
               { path: '/sitemap.xml', label: 'Sitemap' },
               { path: '/feed.xml', label: 'RSS' },
             ].map((cp) => (
@@ -1086,10 +1098,31 @@ export function AdminSiteConfigPanel({
                 className="inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 transition-colors hover:bg-[var(--surface-hover)]"
                 style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
               >
-                {copiedEndpoint === cp.path ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3 opacity-70" />}
-                <span>{copiedEndpoint === cp.path ? `已复制 ${cp.label}` : `复制 ${cp.label} 地址`}</span>
+                {copiedEndpoint === cp.path ? <Check className="h-3 w-3" style={{ color: 'var(--success)' }} /> : <Copy className="h-3 w-3 opacity-70" />}
+                <span>{copiedEndpoint === cp.path ? `已复制 ${cp.label}` : `复制 ${cp.label}`}</span>
               </button>
             ))}
+            <CopyButton
+              size="xs"
+              text={seoHealth.serverUrl}
+              label="复制正式域名"
+              copiedLabel="已复制域名"
+              onCopied={(v) => onMessage('ok', `已复制正式域名：${v}`)}
+              onError={(msg) => onMessage('err', msg)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setSeoConfig((prev) => ({ ...prev, indexNowKey: generateIndexNowKey() }))
+                setSeoEditorOpen(true)
+                onMessage('ok', '已生成随机 IndexNow 密钥，请在下方快捷配置中点击保存使其生效')
+              }}
+              className="inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 transition-colors hover:bg-[var(--surface-hover)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <KeyRound className="h-3 w-3 opacity-75" />
+              <span>一键生成随机 IndexNow 密钥</span>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1167,7 +1200,7 @@ export function AdminSiteConfigPanel({
                       style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                     >
                       <KeyRound className="h-3.5 w-3.5" />
-                      <span>随机生成</span>
+                      <span>一键生成随机密钥</span>
                     </button>
                   </div>
                 </div>

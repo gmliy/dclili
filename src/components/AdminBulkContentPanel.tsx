@@ -19,6 +19,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { CopyButton } from '@/components/ui/CopyButton'
 import type { AccessLevel, TargetCollection } from '@/payload-types'
 
 type BulkItem = {
@@ -437,13 +438,13 @@ export function AdminBulkContentPanel({
         </div>
 
         {/* iPad / PC 多维内联筛选网格（1280px 桌面端单行排布，避免全部标签单独掉行） */}
-        <div className="hidden gap-2 md:grid md:grid-cols-6 @4xl:grid-cols-[minmax(200px,2.1fr)_repeat(5,minmax(0,1fr))]">
+        <div className="hidden gap-2 md:grid md:grid-cols-6 @3xl:grid-cols-[minmax(180px,1.8fr)_repeat(5,minmax(0,1fr))]">
           <form
             onSubmit={(e) => {
               e.preventDefault()
               void loadList(1)
             }}
-            className="flex min-w-0 items-center gap-1.5 md:col-span-6 @4xl:col-span-1"
+            className="flex min-w-0 items-center gap-1.5 md:col-span-6 @3xl:col-span-1"
           >
             <div className="relative min-w-0 flex-1">
               <Search
@@ -478,7 +479,7 @@ export function AdminBulkContentPanel({
             aria-label="按发布状态筛选"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-2 @4xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-2 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="all">全部状态</option>
@@ -491,7 +492,7 @@ export function AdminBulkContentPanel({
             aria-label="按权限等级筛选"
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-2 @4xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-2 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="all">全部权限</option>
@@ -504,7 +505,7 @@ export function AdminBulkContentPanel({
             aria-label="排序方式"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'created' | 'published' | 'views')}
-            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-2 @4xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-2 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="created">按最新创建</option>
@@ -516,7 +517,7 @@ export function AdminBulkContentPanel({
             aria-label="按分类筛选"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-3 @4xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-3 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="">全部分类</option>
@@ -531,7 +532,7 @@ export function AdminBulkContentPanel({
             aria-label="按标签筛选"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2.5 text-xs md:col-span-3 @4xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-3 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="">全部标签</option>
@@ -825,16 +826,46 @@ export function AdminBulkContentPanel({
                   )}
                 </div>
 
-                <a
-                  href={item.adminUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="touch-manipulation inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-[6px] border px-2.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                >
-                  <span>编辑</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                  {item.slug && (
+                    <>
+                      <a
+                        href={`/${collection}/${encodeURIComponent(item.slug)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="在新窗口预览前台页面"
+                        className="touch-manipulation inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-[6px] border px-2.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                      >
+                        <span>前台预览</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <CopyButton
+                        size="sm"
+                        label="复制链接"
+                        copiedLabel="已复制"
+                        title="复制前台访问链接"
+                        getText={async () => {
+                          const origin = typeof window !== 'undefined' ? window.location.origin : ''
+                          return `${origin}/${collection}/${encodeURIComponent(item.slug)}`
+                        }}
+                        onError={(msg) => onMessage('err', msg)}
+                        className="min-h-[36px]"
+                      />
+                    </>
+                  )}
+                  <a
+                    href={item.adminUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="在 Payload 后台编辑"
+                    className="touch-manipulation inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-[6px] border px-2.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                  >
+                    <span>编辑</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
               </div>
             )
           })}

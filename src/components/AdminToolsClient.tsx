@@ -42,6 +42,7 @@ import { createPortal } from 'react-dom'
 
 import type { RedeemBatchRow } from '@/components/AdminRedeemBatchesPanel'
 import { FileDropPicker, ToggleSwitch } from '@/components/ui/AdminControls'
+import { CopyButton } from '@/components/ui/CopyButton'
 import { Skeleton } from '@/components/ui/Skeleton'
 
 const AdminAnalyticsPanel = dynamic(
@@ -1371,7 +1372,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     { key: 'users', label: '用户管理', desc: '检索用户资料、查看 VIP/订单/评论，支持封禁解封与重置密码', group: 'assets', icon: <Users className="h-4 w-4" /> },
     { key: 'orders', label: '订单对账', desc: '按渠道、状态与日期筛选订单明细、人工核账与导出 CSV', group: 'assets', icon: <Receipt className="h-4 w-4" /> },
     { key: 'vip', label: '卡密与 VIP', desc: '批量生成 VIP 兑换码、渠道核销报表与手动赠卡', group: 'assets', icon: <Ticket className="h-4 w-4" /> },
-    { key: 'inspect', label: '巡检与维护', desc: '媒体压缩与孤儿清理、全站资源与死链测活、过期订单与到期 VIP 清理', group: 'system', icon: <Activity className="h-4 w-4" /> },
+    { key: 'inspect', label: '巡检与维护', desc: '媒体压缩与孤儿清理、资源死链测活、过期订单与到期 VIP 清理', group: 'system', icon: <Activity className="h-4 w-4" /> },
     { key: 'notify', label: '站点设置与通知', desc: '站点基础信息、注册安全、全站公告、SEO 与消息推送', group: 'system', icon: <Bell className="h-4 w-4" /> },
     { key: 'integrations', label: '服务集成', desc: '邮件发信（SMTP / Resend）、在线支付、人机验证与对象存储', group: 'system', icon: <Wrench className="h-4 w-4" /> },
     { key: 'audit', label: '操作日志', desc: '追溯管理员在后台执行的全部关键配置与审核记录', group: 'system', icon: <ClipboardList className="h-4 w-4" /> },
@@ -1680,7 +1681,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               {currentTabMeta.label}
             </h2>
-            <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="mt-1 text-pretty text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
               {currentTabMeta.desc}
             </p>
           </div>
@@ -2349,7 +2350,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   <button
                     type="button"
                     onClick={() => setGallerySourceMode('upload')}
-                    className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded-[5px] px-3 py-1.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:min-h-[32px] sm:px-2.5 sm:py-1"
+                    className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded-[5px] px-3 py-1.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:min-h-[36px] sm:px-3"
                     style={
                       gallerySourceMode === 'upload'
                         ? {
@@ -2373,7 +2374,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   <button
                     type="button"
                     onClick={() => setGallerySourceMode('server')}
-                    className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded-[5px] px-3 py-1.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:min-h-[32px] sm:px-2.5 sm:py-1"
+                    className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded-[5px] px-3 py-1.5 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:min-h-[36px] sm:px-3"
                     style={
                       gallerySourceMode === 'server'
                         ? {
@@ -2526,7 +2527,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                         <button
                           type="button"
                           onClick={() => void loadServerFiles(serverParentDir)}
-                          className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded border px-3 text-xs hover:bg-[var(--surface-hover)] sm:min-h-8 sm:px-2.5 sm:text-[11px]"
+                          className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded border px-3 text-xs hover:bg-[var(--surface-hover)] sm:min-h-9 sm:px-2.5 sm:text-[11px]"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                         >
                           <FolderUp className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
@@ -2537,7 +2538,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                         type="button"
                         onClick={() => void loadServerFiles(serverCurrentDir)}
                         disabled={loadingServerFiles}
-                        className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded border px-3 text-xs hover:bg-[var(--surface-hover)] sm:min-h-8 sm:px-2.5 sm:text-[11px]"
+                        className="touch-manipulation inline-flex min-h-[40px] items-center gap-1 rounded border px-3 text-xs hover:bg-[var(--surface-hover)] sm:min-h-9 sm:px-2.5 sm:text-[11px]"
                         style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                       >
                         <RefreshCw className={`h-3.5 w-3.5 sm:h-3 sm:w-3 ${loadingServerFiles ? 'animate-spin' : ''}`} />
@@ -2581,7 +2582,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                                 <button
                                   type="button"
                                   onClick={() => void loadServerFiles(item.relPath)}
-                                  className="rounded border px-2 py-0.5 text-[11px] hover:bg-[var(--surface-hover)]"
+                                  className="touch-manipulation inline-flex min-h-[36px] items-center rounded border px-2.5 text-xs hover:bg-[var(--surface-hover)] sm:min-h-8 sm:text-[11px]"
                                   style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                                 >
                                   打开
@@ -2619,21 +2620,23 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={busyKey === 'bulk-gallery'}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-              >
-                {busyKey === 'bulk-gallery' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                {busyKey === 'bulk-gallery'
-                  ? gallerySourceMode === 'upload'
-                    ? `正在上传 (${uploadPercent ?? 0}%)...`
-                    : '正在提交后台任务...'
-                  : gallerySourceMode === 'upload'
-                    ? '上传并交由后台解压入库'
-                    : '立即提交后台导入'}
-              </button>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={busyKey === 'bulk-gallery'}
+                  className="touch-manipulation inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] px-5 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  {busyKey === 'bulk-gallery' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                  {busyKey === 'bulk-gallery'
+                    ? gallerySourceMode === 'upload'
+                      ? `正在上传 (${uploadPercent ?? 0}%)...`
+                      : '正在提交后台任务...'
+                    : gallerySourceMode === 'upload'
+                      ? '上传并交由后台解压入库'
+                      : '立即提交后台导入'}
+                </button>
+              </div>
             </form>
 
             {/* 视频批量导入（含格式校验预览 dry-run） */}
@@ -2804,19 +2807,21 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </select>
               </div>
 
-              <button
-                type="submit"
-                disabled={busyKey === 'bulk-videos' || (videoDryRun.rows.length > 0 && videoDryRun.validCount === 0)}
-                className="touch-manipulation inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-              >
-                {busyKey === 'bulk-videos' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
-                {busyKey === 'bulk-videos'
-                  ? '正在批量导入...'
-                  : videoDryRun.validCount > 0
-                    ? `开始导入（预计 ${videoDryRun.validCount} 条有效）`
-                    : '开始批量导入视频'}
-              </button>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={busyKey === 'bulk-videos' || (videoDryRun.rows.length > 0 && videoDryRun.validCount === 0)}
+                  className="touch-manipulation inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] px-5 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  {busyKey === 'bulk-videos' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
+                  {busyKey === 'bulk-videos'
+                    ? '正在批量导入...'
+                    : videoDryRun.validCount > 0
+                      ? `开始导入（预计 ${videoDryRun.validCount} 条有效）`
+                      : '开始批量导入视频'}
+                </button>
+              </div>
             </form>
           </div>
 
@@ -3020,57 +3025,69 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
               />
             </div>
-            <button
-              type="submit"
-              disabled={busyKey === 'gen-codes'}
-              className="touch-manipulation inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-            >
-              {busyKey === 'gen-codes' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ticket className="h-4 w-4" />}
-              立即生成卡密
-            </button>
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={busyKey === 'gen-codes'}
+                className="touch-manipulation inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] px-5 text-xs font-medium disabled:opacity-50 sm:w-auto"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                {busyKey === 'gen-codes' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ticket className="h-4 w-4" />}
+                立即生成卡密
+              </button>
+            </div>
 
             {generatedCodes.length > 0 && (
-              <div className="space-y-2 pt-2">
-                <div className="flex items-center justify-between text-xs">
+              <div className="space-y-2.5 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span style={{ color: 'var(--text-secondary)' }}>本次已生成 {generatedCodes.length} 张：</span>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const text = generatedCodes.join('\n')
-                      try {
-                        if (navigator.clipboard?.writeText && window.isSecureContext) {
-                          await navigator.clipboard.writeText(text)
-                        } else {
-                          const ta = document.createElement('textarea')
-                          ta.value = text
-                          ta.style.position = 'fixed'
-                          ta.style.opacity = '0'
-                          document.body.appendChild(ta)
-                          ta.select()
-                          const ok = document.execCommand('copy')
-                          document.body.removeChild(ta)
-                          if (!ok) throw new Error('clipboard unavailable')
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <CopyButton
+                      size="sm"
+                      text={generatedCodes.join('\n')}
+                      label="一键复制全部"
+                      copiedLabel="已复制全部"
+                      onCopied={() => showMsg('ok', `已复制全部 ${generatedCodes.length} 张卡密`)}
+                      onError={(msg) => showMsg('err', msg)}
+                    />
+                    <CopyButton
+                      size="sm"
+                      label="仅复制未用"
+                      copiedLabel="已复制未用"
+                      getText={async () => {
+                        const res = await fetch('/site-api/admin/redeem-codes/manage?status=unused&format=json', { cache: 'no-store' })
+                        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; items?: Array<{ code: string }> }
+                        if (!res.ok || !data.ok || !Array.isArray(data.items)) {
+                          return generatedCodes.join('\n')
                         }
-                        showMsg('ok', '已复制全部卡密到剪贴板')
-                      } catch {
-                        showMsg('err', '剪贴板不可用，请长按下方文本框手动复制')
-                      }
-                    }}
-                    className="touch-manipulation inline-flex items-center gap-1 hover:underline"
-                    style={{ color: 'var(--accent)' }}
-                  >
-                    <ClipboardCopy className="h-3.5 w-3.5" />
-                    一键复制
-                  </button>
+                        const unusedSet = new Set(data.items.map((i) => i.code))
+                        const unusedGenerated = generatedCodes.filter((c) => unusedSet.has(c))
+                        return unusedGenerated.join('\n')
+                      }}
+                      onCopied={(txt) => showMsg('ok', `已复制本次生成中 ${txt.split('\n').length} 张未用卡密`)}
+                      onError={(msg) => showMsg('err', msg)}
+                    />
+                  </div>
                 </div>
-                <textarea
-                  readOnly
-                  rows={5}
-                  value={generatedCodes.join('\n')}
-                  className="w-full rounded-[6px] border p-2.5 font-mono text-base sm:text-xs"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
-                />
+                <div
+                  className="max-h-60 divide-y divide-[var(--border)] overflow-y-auto rounded-[6px] border"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+                >
+                  {generatedCodes.map((code) => (
+                    <div key={code} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <code className="min-w-0 truncate font-mono text-xs font-medium" style={{ color: 'var(--text)' }}>
+                        {code}
+                      </code>
+                      <CopyButton
+                        size="xs"
+                        text={code}
+                        label="复制"
+                        copiedLabel="已复制"
+                        onError={(msg) => showMsg('err', msg)}
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </form>
@@ -3157,14 +3174,17 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="">
-                    {redeemBatches.filter((b) => b.batch !== '未分组批次' && b.unused > 0).length > 0
+                    {redeemBatches.filter((b) => b.unused > 0).length > 0
                       ? '请选择包含未用卡密的批次...'
                       : '当前没有可作废的未用批次'}
                   </option>
                   {redeemBatches
-                    .filter((b) => b.batch !== '未分组批次' && b.unused > 0)
+                    .filter((b) => b.unused > 0)
                     .map((b) => (
-                      <option key={b.batch} value={b.batch}>
+                      <option
+                        key={b.batch}
+                        value={b.batch === '未分组批次' ? '__ungrouped__' : b.batch}
+                      >
                         {b.batch}（剩余 {b.unused} 张未用 / 共 {b.total} 张）
                       </option>
                     ))}

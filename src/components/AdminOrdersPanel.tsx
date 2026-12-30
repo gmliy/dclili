@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { ChineseDatePicker } from '@/components/ui/AdminControls'
+import { CopyButton } from '@/components/ui/CopyButton'
 
 type OrderRow = {
   id: number
@@ -342,7 +343,7 @@ export function AdminOrdersPanel({
               className="touch-manipulation inline-flex h-11 shrink-0 items-center rounded-[6px] px-3.5 text-xs font-medium sm:h-10"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
             >
-              查询
+              搜索
             </button>
           </form>
 
@@ -417,9 +418,19 @@ export function AdminOrdersPanel({
                   style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono font-semibold" style={{ color: 'var(--text)' }}>
-                      {o.orderNo}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate font-mono font-semibold" style={{ color: 'var(--text)' }}>
+                        {o.orderNo}
+                      </span>
+                      <CopyButton
+                        size="xs"
+                        iconOnly
+                        text={o.orderNo}
+                        title="复制订单号"
+                        ariaLabel={`复制订单号 ${o.orderNo}`}
+                        onError={(msg) => onMessage('err', msg)}
+                      />
+                    </div>
                     <span
                       className="shrink-0 rounded-[4px] px-2 py-0.5 text-[10.5px] font-semibold"
                       style={{ backgroundColor: st.bg, color: st.color }}
@@ -435,8 +446,20 @@ export function AdminOrdersPanel({
                       {formatAmount(o.amountCents, o.currency)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    <span className="truncate">{o.userEmail || o.userName}</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <div className="flex min-w-0 items-center gap-1">
+                      <span className="truncate">{o.userEmail || o.userName}</span>
+                      {o.userEmail && (
+                        <CopyButton
+                          size="xs"
+                          iconOnly
+                          text={o.userEmail}
+                          title="复制用户邮箱"
+                          ariaLabel={`复制用户邮箱 ${o.userEmail}`}
+                          onError={(msg) => onMessage('err', msg)}
+                        />
+                      )}
+                    </div>
                     <span className="tabular-nums shrink-0">{formatDateTime(o.paidAt || o.createdAt)}</span>
                   </div>
                   <button
@@ -476,20 +499,50 @@ export function AdminOrdersPanel({
                   return (
                     <tr key={o.id} className="hover:bg-[var(--surface-subtle)]">
                       <td className="px-3.5 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => void copyOrderNo(o.orderNo)}
-                          title="点击复制订单号"
-                          className="inline-flex items-center gap-1 font-mono font-medium hover:underline"
-                          style={{ color: 'var(--text)' }}
-                        >
-                          <span>{o.orderNo}</span>
-                          {copiedNo === o.orderNo ? <Check className="h-3 w-3" style={{ color: 'var(--success)' }} /> : <Copy className="h-3 w-3 opacity-50" />}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-medium" style={{ color: 'var(--text)' }}>
+                            {o.orderNo}
+                          </span>
+                          <CopyButton
+                            size="xs"
+                            iconOnly
+                            text={o.orderNo}
+                            title="复制订单号"
+                            ariaLabel={`复制订单号 ${o.orderNo}`}
+                            onError={(msg) => onMessage('err', msg)}
+                          />
+                        </div>
+                        {o.providerTradeNo && (
+                          <div className="mt-0.5 flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                            <span className="max-w-[160px] truncate font-mono" title={o.providerTradeNo}>
+                              {o.providerTradeNo}
+                            </span>
+                            <CopyButton
+                              size="xs"
+                              iconOnly
+                              text={o.providerTradeNo}
+                              title="复制第三方交易号"
+                              ariaLabel={`复制交易号 ${o.providerTradeNo}`}
+                              onError={(msg) => onMessage('err', msg)}
+                            />
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="font-medium" style={{ color: 'var(--text)' }}>{o.userName}</div>
-                        <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{o.userEmail}</div>
+                        {o.userEmail && (
+                          <div className="mt-0.5 flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <span className="truncate">{o.userEmail}</span>
+                            <CopyButton
+                              size="xs"
+                              iconOnly
+                              text={o.userEmail}
+                              title="复制用户邮箱"
+                              ariaLabel={`复制邮箱 ${o.userEmail}`}
+                              onError={(msg) => onMessage('err', msg)}
+                            />
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2.5">
                         <div style={{ color: 'var(--text)' }}>{o.planName}</div>
@@ -529,6 +582,7 @@ export function AdminOrdersPanel({
                             href={o.adminUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            title="在 Payload 后台打开"
                             aria-label={`在原生后台打开订单 ${o.orderNo}`}
                             className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border hover:bg-[var(--surface-hover)]"
                             style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
@@ -595,9 +649,19 @@ export function AdminOrdersPanel({
             >
             <div className="flex items-center justify-between gap-2 border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
               <div className="min-w-0">
-                <h3 className="truncate font-mono text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                  {selectedOrder.orderNo}
-                </h3>
+                <div className="flex items-center gap-1.5">
+                  <h3 className="truncate font-mono text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                    {selectedOrder.orderNo}
+                  </h3>
+                  <CopyButton
+                    size="xs"
+                    iconOnly
+                    text={selectedOrder.orderNo}
+                    title="复制订单号"
+                    ariaLabel="复制订单号"
+                    onError={(msg) => onMessage('err', msg)}
+                  />
+                </div>
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   订单详情与状态核对
                 </p>
@@ -616,19 +680,29 @@ export function AdminOrdersPanel({
             <div className="flex-1 space-y-5 overflow-y-auto p-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
               <dl className="divide-y divide-[var(--border)] rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
                 {[
-                  { k: '订单状态', v: (STATUS_META[selectedOrder.status] || STATUS_META.pending).label },
-                  { k: '订单金额', v: `${formatAmount(selectedOrder.amountCents, selectedOrder.currency)} (${selectedOrder.currency})` },
-                  { k: '购买套餐', v: `${selectedOrder.planName}（${selectedOrder.durationDays === 0 ? '永久 VIP' : `${selectedOrder.durationDays} 天`}）` },
-                  { k: '支付渠道', v: PROVIDER_LABELS[selectedOrder.provider] || selectedOrder.provider },
-                  { k: '第三方交易号', v: selectedOrder.providerTradeNo || '暂无回调单号' },
-                  { k: '下单用户', v: `${selectedOrder.userName}${selectedOrder.userEmail ? ` (${selectedOrder.userEmail})` : ''}` },
-                  { k: '创建时间', v: formatDateTime(selectedOrder.createdAt) },
-                  { k: '支付时间', v: formatDateTime(selectedOrder.paidAt) },
+                  { k: '订单状态', v: (STATUS_META[selectedOrder.status] || STATUS_META.pending).label, copyValue: '' },
+                  { k: '订单金额', v: `${formatAmount(selectedOrder.amountCents, selectedOrder.currency)} (${selectedOrder.currency})`, copyValue: '' },
+                  { k: '购买套餐', v: `${selectedOrder.planName}（${selectedOrder.durationDays === 0 ? '永久 VIP' : `${selectedOrder.durationDays} 天`}）`, copyValue: '' },
+                  { k: '支付渠道', v: PROVIDER_LABELS[selectedOrder.provider] || selectedOrder.provider, copyValue: '' },
+                  { k: '第三方交易号', v: selectedOrder.providerTradeNo || '暂无回调单号', copyValue: selectedOrder.providerTradeNo || '' },
+                  { k: '下单用户', v: `${selectedOrder.userName}${selectedOrder.userEmail ? ` (${selectedOrder.userEmail})` : ''}`, copyValue: selectedOrder.userEmail || '' },
+                  { k: '创建时间', v: formatDateTime(selectedOrder.createdAt), copyValue: '' },
+                  { k: '支付时间', v: formatDateTime(selectedOrder.paidAt), copyValue: '' },
                 ].map((row) => (
                   <div key={row.k} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
                     <dt className="shrink-0" style={{ color: 'var(--text-muted)' }}>{row.k}</dt>
-                    <dd className="tabular-nums break-all text-right font-medium" style={{ color: 'var(--text)' }}>
-                      {row.v}
+                    <dd className="tabular-nums flex items-center justify-end gap-1.5 break-all text-right font-medium" style={{ color: 'var(--text)' }}>
+                      <span>{row.v}</span>
+                      {row.copyValue && (
+                        <CopyButton
+                          size="xs"
+                          iconOnly
+                          text={row.copyValue}
+                          title={`复制${row.k}`}
+                          ariaLabel={`复制${row.k}`}
+                          onError={(msg) => onMessage('err', msg)}
+                        />
+                      )}
                     </dd>
                   </div>
                 ))}

@@ -252,14 +252,25 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: '请输入要作废的批次备注（精确匹配）' }, { status: 400 })
       }
 
+      const isUngrouped = note === '__ungrouped__' || note === '未分组批次'
+      const batchWhere = isUngrouped
+        ? {
+            and: [
+              { or: [{ note: { exists: false } }, { note: { equals: '' } }] },
+              { status: { equals: 'unused' } },
+            ],
+          }
+        : {
+            and: [
+              { note: { equals: note } },
+              { status: { equals: 'unused' } },
+            ],
+          }
+      const batchLabel = isUngrouped ? '未分组批次' : note
+
       const updated = await payload.update({
         collection: 'redeem-codes',
-        where: {
-          and: [
-            { note: { equals: note } },
-            { status: { equals: 'unused' } },
-          ],
-        },
+        where: batchWhere as never,
         data: { status: 'disabled' },
         overrideAccess: true,
       })
@@ -270,12 +281,12 @@ export async function POST(request: Request) {
         action: 'redeem_manage',
         targetType: 'redeem-codes',
         targetCount: updated.docs.length,
-        summary: `作废批次「${note}」下 ${updated.docs.length} 张未使用卡密`,
+        summary: `作废批次「${batchLabel}」下 ${updated.docs.length} 张未使用卡密`,
       })
       return NextResponse.json({
         ok: true,
         disabledCount: updated.docs.length,
-        message: `已作废批次「${note}」下 ${updated.docs.length} 张未使用卡密`,
+        message: `已作废批次「${batchLabel}」下 ${updated.docs.length} 张未使用卡密`,
       })
     }
 

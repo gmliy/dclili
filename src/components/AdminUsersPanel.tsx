@@ -20,6 +20,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { CopyButton } from '@/components/ui/CopyButton'
+
 type UserRow = {
   id: number
   email: string
@@ -312,7 +314,7 @@ export function AdminUsersPanel({
               e.preventDefault()
               setAppliedQ(qInput.trim())
             }}
-            className="flex items-center gap-1.5 @xl:col-span-6"
+            className="flex items-center gap-1.5 @xl:col-span-5"
           >
             <div className="relative min-w-0 flex-1">
               <Search
@@ -342,7 +344,7 @@ export function AdminUsersPanel({
             aria-label="按用户角色筛选"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="h-11 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs @xl:col-span-2"
+            className="h-11 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs @xl:col-span-3"
             style={inputStyle}
           >
             <option value="all">全部角色</option>
@@ -405,9 +407,19 @@ export function AdminUsersPanel({
                         #{u.id}
                       </span>
                     </p>
-                    <p className="truncate text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
-                      {u.email}
-                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <p className="truncate text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+                        {u.email}
+                      </p>
+                      <CopyButton
+                        size="xs"
+                        iconOnly
+                        text={u.email}
+                        title={`复制邮箱 ${u.email}`}
+                        ariaLabel={`复制邮箱 ${u.email}`}
+                        onError={(msg) => onMessage('err', msg)}
+                      />
+                    </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-1">
                     <span
@@ -472,7 +484,17 @@ export function AdminUsersPanel({
                           #{u.id}
                         </span>
                       </div>
-                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{u.email}</div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <span className="truncate">{u.email}</span>
+                        <CopyButton
+                          size="xs"
+                          iconOnly
+                          text={u.email}
+                          title={`复制邮箱 ${u.email}`}
+                          ariaLabel={`复制邮箱 ${u.email}`}
+                          onError={(msg) => onMessage('err', msg)}
+                        />
+                      </div>
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -525,6 +547,7 @@ export function AdminUsersPanel({
                           href={u.adminUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          title="在 Payload 后台打开"
                           aria-label={`在原生后台打开 ${u.email}`}
                           className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border hover:bg-[var(--surface-hover)]"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
@@ -593,9 +616,21 @@ export function AdminUsersPanel({
                 <h3 className="truncate text-base font-semibold" style={{ color: 'var(--text)' }}>
                   {detail?.user.displayName || `用户 #${detailUserId}`}
                 </h3>
-                <p className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {detail?.user.email || '正在读取用户资料...'}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <p className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {detail?.user.email || '正在读取用户资料...'}
+                  </p>
+                  {detail?.user.email && (
+                    <CopyButton
+                      size="xs"
+                      iconOnly
+                      text={detail.user.email}
+                      title="复制用户邮箱"
+                      ariaLabel="复制用户邮箱"
+                      onError={(msg) => onMessage('err', msg)}
+                    />
+                  )}
+                </div>
               </div>
               <button
                 type="button"

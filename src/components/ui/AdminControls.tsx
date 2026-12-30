@@ -457,7 +457,7 @@ function ChineseDateBasePicker({
           }`}
           style={{
             backgroundColor: 'var(--surface-subtle)',
-            borderColor: open ? 'var(--border-focus)' : 'var(--border)',
+            borderColor: open ? 'var(--border-focus)' : 'var(--border-strong)',
             color: display ? 'var(--text)' : 'var(--text-muted)',
           }}
         >

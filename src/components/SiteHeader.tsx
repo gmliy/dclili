@@ -304,14 +304,17 @@ export function SiteHeader({
     user.vipDaysLeft <= 7
   const hasActiveBanner = showVipExpiryBanner || Boolean(announcement)
 
+  const isAdminTools = pathname?.startsWith('/admin-tools') ?? false
+
   return (
     <>
       <header
         ref={headerRef}
-        className={`glass-bar sticky top-0 z-40 border-b transition-shadow duration-200 ${
+        className={`${isAdminTools ? '' : 'glass-bar '}sticky top-0 z-40 border-b transition-shadow duration-200 ${
           scrolled ? 'shadow-[var(--shadow-xs)]' : ''
         }`}
         style={{
+          ...(isAdminTools ? { backgroundColor: 'var(--surface)' } : {}),
           borderColor: scrolled ? 'var(--border)' : 'var(--border-subtle)',
         }}
       >
