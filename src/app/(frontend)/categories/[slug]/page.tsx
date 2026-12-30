@@ -9,6 +9,8 @@ import { EmptyState } from '@/components/EmptyState'
 import { type BasicSortMode, type ChannelTab, resolveBasicSort, resolveChannelTab } from '@/components/FilterBar'
 import { MasonryGallery } from '@/components/MasonryGallery'
 import {
+  extractCategories,
+  extractRelationId,
   fetchArticlesForList,
   fetchGalleriesForList,
   fetchVideosForList,
@@ -88,13 +90,67 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
   const category = await findCategoryBySlug(slug)
   if (!category) notFound()
 
+  const manualVideoIds: number[] = []
+  const manualGalleryIds: number[] = []
+  const manualArticleIds: number[] = []
+  if (Array.isArray(category.featuredContents)) {
+    for (const entry of category.featuredContents) {
+      if (!entry || typeof entry !== 'object') continue
+      const id = extractRelationId(entry.value)
+      if (!id) continue
+      if (entry.relationTo === 'videos' && !manualVideoIds.includes(id)) {
+        manualVideoIds.push(id)
+      } else if (entry.relationTo === 'galleries' && !manualGalleryIds.includes(id)) {
+        manualGalleryIds.push(id)
+      } else if (entry.relationTo === 'articles' && !manualArticleIds.includes(id)) {
+        manualArticleIds.push(id)
+      }
+    }
+  }
+
+  const mergeCuratedFirst = <T extends { id: number; categories?: (number | Category)[] | null }>(
+    orderedIds: number[],
+    manualDocs: T[],
+    regularRes: { docs: T[]; totalDocs: number },
+    limit: number,
+  ) => {
+    if (orderedIds.length === 0 || manualDocs.length === 0) return regularRes
+    const byId = new Map(manualDocs.map((d) => [d.id, d]))
+    const curated = orderedIds
+      .map((id) => byId.get(id))
+      .filter((d): d is T => Boolean(d))
+    if (curated.length === 0) return regularRes
+    const curatedIdSet = new Set(curated.map((d) => d.id))
+    const extraCount = curated.filter(
+      (d) => !extractCategories(d.categories).some((c) => c.id === category.id),
+    ).length
+    return {
+      docs: [...curated, ...regularRes.docs.filter((d) => !curatedIdSet.has(d.id))].slice(0, limit),
+      totalDocs: Math.max(regularRes.totalDocs + extraCount, Math.min(limit, curated.length)),
+    }
+  }
+
+  const useCategoryCuration = activeSort === 'latest'
+
   const loadCategoryContent = async () => {
     const payload = await getPayloadClient()
+    const publishedWhere = getPublishedWhere()
     const itemWhere = {
-      and: [getPublishedWhere(), { categories: { in: [category.id] } }],
+      and: [publishedWhere, { categories: { in: [category.id] } }],
     }
-    const [videosRes, galleriesRes, articlesRes] = await Promise.all([
-      activeTab === 'all' || activeTab === 'videos'
+    const wantVideos = activeTab === 'all' || activeTab === 'videos'
+    const wantGalleries = activeTab === 'all' || activeTab === 'galleries'
+    const wantArticles = activeTab === 'all' || activeTab === 'articles'
+
+    const [
+      videosRes,
+      galleriesRes,
+      articlesRes,
+      manualVideosRes,
+      manualGalleriesRes,
+      manualArticlesRes,
+    ] = await Promise.all([
+      wantVideos
         ? fetchVideosForList({
             where: itemWhere,
             sort: sortField,
@@ -103,7 +159,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         : payload
             .count({ collection: 'videos', where: itemWhere })
             .then((c) => ({ docs: [] as Video[], totalDocs: c.totalDocs })),
-      activeTab === 'all' || activeTab === 'galleries'
+      wantGalleries
         ? fetchGalleriesForList({
             where: itemWhere,
             sort: sortField,
@@ -112,7 +168,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         : payload
             .count({ collection: 'galleries', where: itemWhere })
             .then((c) => ({ docs: [] as Gallery[], totalDocs: c.totalDocs })),
-      activeTab === 'all' || activeTab === 'articles'
+      wantArticles
         ? fetchArticlesForList({
             where: itemWhere,
             sort: sortField,
@@ -121,8 +177,40 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         : payload
             .count({ collection: 'articles', where: itemWhere })
             .then((c) => ({ docs: [] as Article[], totalDocs: c.totalDocs })),
+      useCategoryCuration && wantVideos && manualVideoIds.length > 0
+        ? fetchVideosForList({
+            where: { and: [publishedWhere, { id: { in: manualVideoIds } }] },
+            limit: manualVideoIds.length,
+            pagination: false,
+          })
+        : Promise.resolve({ docs: [] as Video[] }),
+      useCategoryCuration && wantGalleries && manualGalleryIds.length > 0
+        ? fetchGalleriesForList({
+            where: { and: [publishedWhere, { id: { in: manualGalleryIds } }] },
+            limit: manualGalleryIds.length,
+            pagination: false,
+          })
+        : Promise.resolve({ docs: [] as Gallery[] }),
+      useCategoryCuration && wantArticles && manualArticleIds.length > 0
+        ? fetchArticlesForList({
+            where: { and: [publishedWhere, { id: { in: manualArticleIds } }] },
+            limit: manualArticleIds.length,
+            pagination: false,
+          })
+        : Promise.resolve({ docs: [] as Article[] }),
     ])
-    return { videosRes, galleriesRes, articlesRes }
+
+    return {
+      videosRes: useCategoryCuration
+        ? mergeCuratedFirst(manualVideoIds, manualVideosRes.docs as Video[], videosRes, 24)
+        : videosRes,
+      galleriesRes: useCategoryCuration
+        ? mergeCuratedFirst(manualGalleryIds, manualGalleriesRes.docs as Gallery[], galleriesRes, 24)
+        : galleriesRes,
+      articlesRes: useCategoryCuration
+        ? mergeCuratedFirst(manualArticleIds, manualArticlesRes.docs as Article[], articlesRes, 24)
+        : articlesRes,
+    }
   }
 
   const { videosRes, galleriesRes, articlesRes } = await getCachedOrCompute(

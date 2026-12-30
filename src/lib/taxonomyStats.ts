@@ -25,6 +25,8 @@ type CategoryChannelStat = {
   slug: string
   name: string
   description: string
+  isFeatured: boolean
+  sortOrder: number
   videos: number
   galleries: number
   articles: number
@@ -326,9 +328,15 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
       collection: 'categories',
       limit: 500,
       pagination: false,
-      sort: 'name',
+      sort: ['-isFeatured', '-sortOrder', 'name'],
       depth: 0,
-      select: { slug: true, name: true, description: true } as never,
+      select: {
+        slug: true,
+        name: true,
+        description: true,
+        isFeatured: true,
+        sortOrder: true,
+      } as never,
     })
 
     const map = new Map<
@@ -341,11 +349,14 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
       }
     >()
     for (const raw of catsRes.docs as Category[]) {
+      const parsedOrder = Number(raw.sortOrder ?? 0)
       map.set(raw.id, {
         id: raw.id,
         slug: raw.slug,
         name: raw.name,
         description: raw.description || '',
+        isFeatured: raw.isFeatured === true,
+        sortOrder: Number.isFinite(parsedOrder) ? parsedOrder : 0,
         videos: 0,
         galleries: 0,
         articles: 0,
@@ -550,12 +561,19 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
       .filter((id): id is number => id !== null)
     const mediaMap = await fetchMediaMapByIds(neededMediaIds)
 
-    return Array.from(map.values()).map(
-      ({ coverMediaId, videoCoverId: _v, galleryCoverId: _g, articleCoverId: _a, ...rest }) => ({
-        ...rest,
-        coverUrl: coverMediaId ? getMediaUrl(mediaMap.get(coverMediaId), 'card') || '' : '',
-      }),
-    )
+    return Array.from(map.values())
+      .map(
+        ({ coverMediaId, videoCoverId: _v, galleryCoverId: _g, articleCoverId: _a, ...rest }) => ({
+          ...rest,
+          coverUrl: coverMediaId ? getMediaUrl(mediaMap.get(coverMediaId), 'card') || '' : '',
+        }),
+      )
+      .sort(
+        (a, b) =>
+          Number(b.isFeatured) - Number(a.isFeatured) ||
+          b.sortOrder - a.sortOrder ||
+          a.name.localeCompare(b.name, 'zh-CN'),
+      )
   })
 }
 

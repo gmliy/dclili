@@ -90,7 +90,17 @@ export default async function CategoriesPage() {
               <div className="flex min-w-0 flex-1 flex-col justify-between p-5">
                 <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="min-w-0 truncate text-base font-semibold group-hover:underline">{c.name}</h2>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <h2 className="min-w-0 truncate text-base font-semibold group-hover:underline">{c.name}</h2>
+                      {c.isFeatured && (
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                          style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                        >
+                          推荐
+                        </span>
+                      )}
+                    </div>
                     <span className="shrink-0 tabular-nums text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                       共 {c.total} 篇
                     </span>

@@ -582,8 +582,70 @@ export const SiteSettings: GlobalConfig = {
         },
         {
           label: '首页推荐',
-          description: '自定义前台首页主标题、简介文案以及轮播推荐运营横幅。',
+          description: '自定义前台首页主标题、简介文案、指定坑位人工推荐以及专题推荐横幅。',
           fields: [
+            {
+              type: 'collapsible',
+              label: '首页指定坑位推荐（选填，留空自动回退现有自动逻辑）',
+              admin: {
+                initCollapsed: false,
+                description:
+                  '人工指定的内容优先按顺序渲染（仅展示已发布项，草稿或已删除项自动跳过），未填满的坑位自动按系统默认规则补齐，并严格跨区块去重。',
+              },
+              fields: [
+                {
+                  name: 'homeHeroVideo',
+                  label: '首屏主推视频（单选）',
+                  type: 'relationship',
+                  relationTo: 'videos',
+                  hasMany: false,
+                  admin: {
+                    description: '指定首页首屏左侧大图主推视频；留空则自动取置顶/最新视频',
+                  },
+                },
+                {
+                  name: 'homeHeroGalleries',
+                  label: '首屏副推写真（最多 2 项）',
+                  type: 'relationship',
+                  relationTo: 'galleries',
+                  hasMany: true,
+                  maxRows: 2,
+                  admin: {
+                    description: '指定首页首屏右侧 2 个双联副推写真坑位；不足 2 项自动补齐',
+                  },
+                },
+                {
+                  name: 'homeFeaturedVideos',
+                  label: '首页精选视频（多选）',
+                  type: 'relationship',
+                  relationTo: 'videos',
+                  hasMany: true,
+                  admin: {
+                    description: '指定首页「精选视频」区块内容（按选择顺序展示最多 3 项，不足自动补齐，自动跳过首屏已展示视频）',
+                  },
+                },
+                {
+                  name: 'homeHotGalleries',
+                  label: '首页热门写真（多选）',
+                  type: 'relationship',
+                  relationTo: 'galleries',
+                  hasMany: true,
+                  admin: {
+                    description: '指定首页「热门写真」区块内容（按选择顺序展示最多 5 项：第 1 项为左侧主推画报 + 右侧 2×2 矩阵，不足自动补齐，自动跳过首屏已展示写真）',
+                  },
+                },
+                {
+                  name: 'homeFeaturedArticles',
+                  label: '首页精选文章（多选）',
+                  type: 'relationship',
+                  relationTo: 'articles',
+                  hasMany: true,
+                  admin: {
+                    description: '指定首页「专栏文章」区块内容（按选择顺序展示最多 5 项：第 1 项为左侧主推大图文章 + 右侧列表，不足自动补齐）',
+                  },
+                },
+              ],
+            },
             {
               name: 'heroTitle',
               label: '首页主标题',

@@ -28,7 +28,7 @@ export const Categories: CollectionConfig = {
   admin: {
     useAsTitle: 'name',
     group: '媒体与分类',
-    defaultColumns: ['name', 'slug', 'description', 'updatedAt'],
+    defaultColumns: ['name', 'slug', 'isFeatured', 'sortOrder', 'updatedAt'],
   },
   access: {
     read: () => true,
@@ -37,6 +37,19 @@ export const Categories: CollectionConfig = {
     delete: isAdmin,
   },
   hooks: {
+    beforeChange: [
+      ({ data, operation }) => {
+        const nextData = { ...data }
+        if (operation === 'create' || 'isFeatured' in nextData) {
+          nextData.isFeatured = nextData.isFeatured === true
+        }
+        if (operation === 'create' || 'sortOrder' in nextData) {
+          const parsedOrder = Number(nextData.sortOrder)
+          nextData.sortOrder = Number.isFinite(parsedOrder) ? Math.trunc(parsedOrder) : 0
+        }
+        return nextData
+      },
+    ],
     afterChange: [
       async () => {
         invalidateTaxonomyListCache()
@@ -54,6 +67,9 @@ export const Categories: CollectionConfig = {
       },
     ],
   },
+  indexes: [
+    { fields: ['isFeatured', 'sortOrder'] },
+  ],
   fields: [
     {
       name: 'name',
@@ -79,6 +95,39 @@ export const Categories: CollectionConfig = {
       name: 'description',
       label: '分类简介',
       type: 'textarea',
+    },
+    {
+      name: 'isFeatured',
+      label: '推荐分类',
+      type: 'checkbox',
+      defaultValue: false,
+      index: true,
+      admin: {
+        position: 'sidebar',
+        description: '勾选后在 /categories 分类总览页及各栏目筛选中优先靠前展示',
+      },
+    },
+    {
+      name: 'sortOrder',
+      label: '分类排序权重',
+      type: 'number',
+      defaultValue: 0,
+      index: true,
+      admin: {
+        position: 'sidebar',
+        description: '数字越大越靠前（例如 100 排在 10 前面），留空默认为 0',
+      },
+    },
+    {
+      name: 'featuredContents',
+      label: '分类推荐内容（选填）',
+      type: 'relationship',
+      relationTo: ['galleries', 'videos', 'articles'],
+      hasMany: true,
+      admin: {
+        description:
+          '可选关联该分类下的写真/图集、视频或文章；访问 /categories/<slug> 时将按选择顺序置顶展示在对应区块最前（自动去重且仅展示已发布项，留空则走默认置顶 + 最新排序）',
+      },
     },
   ],
 }

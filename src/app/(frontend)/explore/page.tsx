@@ -55,21 +55,21 @@ export default async function ExplorePage() {
     ] = await Promise.all([
       fetchVideosForList({
         where: publishedWhere,
-        sort: '-viewCount',
+        sort: ['-isPinned', '-pinOrder', '-viewCount', '-publishedAt'],
         limit: 6,
         pagination: false,
         includeAuthor: true,
       }),
       fetchGalleriesForList({
         where: publishedWhere,
-        sort: '-viewCount',
+        sort: ['-isPinned', '-pinOrder', '-viewCount', '-publishedAt'],
         limit: 12,
         pagination: false,
         includeAuthor: true,
       }),
       fetchArticlesForList({
         where: publishedWhere,
-        sort: '-publishedAt',
+        sort: ['-isPinned', '-pinOrder', '-publishedAt'],
         limit: 5,
         pagination: false,
       }),

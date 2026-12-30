@@ -55,6 +55,7 @@ export function invalidateSiteSettingsCache(): void {
   siteSettingsEntry = null
   siteSettingsInFlight = null
   invalidateCacheByPrefix('content:feed:')
+  invalidateCacheByPrefix('content:home:')
 }
 
 const taxonomyStatsEntries = new Map<string, CacheEntry<unknown>>()

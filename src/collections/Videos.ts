@@ -21,7 +21,7 @@ export const Videos: CollectionConfig = {
   admin: {
     useAsTitle: 'title',
     group: '内容管理',
-    defaultColumns: ['title', 'accessLevel', 'quality', 'likeCount', 'status', 'publishedAt'],
+    defaultColumns: ['title', 'isPinned', 'accessLevel', 'quality', 'likeCount', 'status', 'publishedAt'],
   },
   access: {
     read: publishedOrAdmin,
@@ -43,6 +43,14 @@ export const Videos: CollectionConfig = {
           nextData.isVip = false
         } else if (nextData.isVip === true) {
           nextData.accessLevel = 'vip'
+        }
+        // 统一归一化置顶字段，避免 Postgres 存入 NULL 导致 DESC 排序异常
+        if (operation === 'create' || 'isPinned' in nextData) {
+          nextData.isPinned = nextData.isPinned === true
+        }
+        if (operation === 'create' || 'pinOrder' in nextData) {
+          const parsedPinOrder = Number(nextData.pinOrder)
+          nextData.pinOrder = Number.isFinite(parsedPinOrder) ? Math.trunc(parsedPinOrder) : 0
         }
         return nextData
       },
@@ -139,6 +147,7 @@ export const Videos: CollectionConfig = {
     ],
   },
   indexes: [
+    { fields: ['status', 'isPinned', 'pinOrder', 'publishedAt'] },
     { fields: ['status', 'publishedAt'] },
     { fields: ['status', 'viewCount'] },
     { fields: ['status', 'likeCount'] },
@@ -338,6 +347,28 @@ export const Videos: CollectionConfig = {
       ],
       admin: {
         position: 'sidebar',
+      },
+    },
+    {
+      name: 'isPinned',
+      label: '列表置顶',
+      type: 'checkbox',
+      defaultValue: false,
+      index: true,
+      admin: {
+        position: 'sidebar',
+        description: '勾选后在视频、分类、标签与发现页的默认排序中优先展示',
+      },
+    },
+    {
+      name: 'pinOrder',
+      label: '置顶权重',
+      type: 'number',
+      defaultValue: 0,
+      admin: {
+        position: 'sidebar',
+        description: '数字越大越靠前，仅开启「列表置顶」时生效（默认为 0）',
+        condition: (data) => Boolean(data?.isPinned),
       },
     },
     {

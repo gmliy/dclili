@@ -17,11 +17,14 @@ import {
 } from '@/components/HomeMediaCards'
 import {
   extractCategories,
+  extractRelationId,
+  extractRelationIds,
   fetchArticlesForList,
   fetchGalleriesForList,
   fetchVideosForList,
   getCachedCategories,
   getCurrentUser,
+  getDefaultPinnedLatestSort,
   getMediaAlt,
   getMediaUrl,
   getPublishedWhere,
@@ -79,8 +82,32 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const heroBanners = settings.heroBanners || []
   const needsCategoryStats = heroBanners.length === 0
 
+  const manualHeroVideoId = extractRelationId(settings.homeHeroVideo)
+  const manualHeroGalleryIds = extractRelationIds(settings.homeHeroGalleries).slice(0, 2)
+  const manualFeaturedVideoIds = extractRelationIds(settings.homeFeaturedVideos)
+  const manualHotGalleryIds = extractRelationIds(settings.homeHotGalleries)
+  const manualFeaturedArticleIds = extractRelationIds(settings.homeFeaturedArticles)
+
+  const allManualVideoIds = Array.from(
+    new Set([
+      ...(manualHeroVideoId ? [manualHeroVideoId] : []),
+      ...manualFeaturedVideoIds,
+    ]),
+  )
+  const allManualGalleryIds = Array.from(
+    new Set([...manualHeroGalleryIds, ...manualHotGalleryIds]),
+  )
+  const allManualArticleIds = Array.from(new Set(manualFeaturedArticleIds))
+  const curationSig = [
+    manualHeroVideoId ?? '',
+    manualHeroGalleryIds.join(','),
+    manualFeaturedVideoIds.join(','),
+    manualHotGalleryIds.join(','),
+    manualFeaturedArticleIds.join(','),
+  ].join('|')
+
   const fetchHomeData = (matchedCatId: number | null) => {
-    const homeCacheKey = `content:home:v5:${matchedCatId ?? 'all'}:${needsCategoryStats ? 'cats' : 'banners'}`
+    const homeCacheKey = `content:home:v6:${matchedCatId ?? 'all'}:${needsCategoryStats ? 'cats' : 'banners'}:${curationSig}`
     return getCachedOrCompute(homeCacheKey, 45_000, async () => {
       const matchedCategory = matchedCatId ? { id: matchedCatId } : undefined
       const baseWhere: Where = matchedCategory
@@ -96,32 +123,37 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           }
         : getPublishedWhere()
 
+      const pinnedLatestSort = getDefaultPinnedLatestSort()
+
       const [
         latestVideosRes,
         popularVideosRes,
         latestGalleriesRes,
         popularGalleriesRes,
         articlesRes,
+        manualVideosRes,
+        manualGalleriesRes,
+        manualArticlesRes,
         tagStats,
         categoryStats,
       ] = await Promise.all([
         fetchVideosForList({
           where: baseWhere,
-          sort: '-publishedAt',
-          limit: 14,
+          sort: pinnedLatestSort,
+          limit: 16,
           pagination: false,
           includeAuthor: true,
         }),
         fetchVideosForList({
           where: baseWhere,
           sort: '-viewCount',
-          limit: 8,
+          limit: 10,
           pagination: false,
           includeAuthor: true,
         }),
         fetchGalleriesForList({
           where: baseWhere,
-          sort: '-publishedAt',
+          sort: pinnedLatestSort,
           limit: 24,
           pagination: false,
           includeAuthor: true,
@@ -134,10 +166,33 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         }),
         fetchArticlesForList({
           where: baseWhere,
-          sort: '-publishedAt',
+          sort: pinnedLatestSort,
           limit: 6,
           pagination: false,
         }),
+        allManualVideoIds.length > 0
+          ? fetchVideosForList({
+              where: { and: [baseWhere, { id: { in: allManualVideoIds } }] },
+              limit: allManualVideoIds.length,
+              pagination: false,
+              includeAuthor: true,
+            })
+          : Promise.resolve({ docs: [] as Video[] }),
+        allManualGalleryIds.length > 0
+          ? fetchGalleriesForList({
+              where: { and: [baseWhere, { id: { in: allManualGalleryIds } }] },
+              limit: allManualGalleryIds.length,
+              pagination: false,
+              includeAuthor: true,
+            })
+          : Promise.resolve({ docs: [] as Gallery[] }),
+        allManualArticleIds.length > 0
+          ? fetchArticlesForList({
+              where: { and: [baseWhere, { id: { in: allManualArticleIds } }] },
+              limit: allManualArticleIds.length,
+              pagination: false,
+            })
+          : Promise.resolve({ docs: [] as Article[] }),
         getTagChannelStats().catch(() => []),
         getCategoryChannelStats().catch(() => []),
       ])
@@ -147,9 +202,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       const lg = latestGalleriesRes.docs as Gallery[]
       const pg = popularGalleriesRes.docs as Gallery[]
       const ar = articlesRes.docs as Article[]
+      const mv = manualVideosRes.docs as Video[]
+      const mg = manualGalleriesRes.docs as Gallery[]
+      const ma = manualArticlesRes.docs as Article[]
 
       const creatorMap = new Map<number, User>()
-      for (const item of [...lv, ...pv, ...lg, ...ar]) {
+      for (const item of [...mv, ...mg, ...ma, ...lv, ...pv, ...lg, ...ar]) {
         if (typeof item.author === 'object' && item.author && 'id' in item.author) {
           const u = item.author as User
           if (!creatorMap.has(u.id)) {
@@ -169,6 +227,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         latestGalleries: lg,
         popularGalleries: pg,
         articles: ar,
+        manualVideos: mv,
+        manualGalleries: mg,
+        manualArticles: ma,
         tagStats,
         categoryStats,
         recommendedCreators: hydratedCreators,
@@ -196,13 +257,25 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     latestGalleries,
     popularGalleries,
     articles,
+    manualVideos,
+    manualGalleries,
+    manualArticles,
     tagStats,
     categoryStats,
     recommendedCreators,
   } = homeData
 
+  const manualVideoById = new Map<number, Video>(manualVideos.map((v) => [v.id, v]))
+  const manualGalleryById = new Map<number, Gallery>(manualGalleries.map((g) => [g.id, g]))
+  const manualArticleById = new Map<number, Article>(manualArticles.map((a) => [a.id, a]))
+
   const hasAnyContent =
-    latestVideos.length > 0 || latestGalleries.length > 0 || articles.length > 0
+    latestVideos.length > 0 ||
+    latestGalleries.length > 0 ||
+    articles.length > 0 ||
+    manualVideos.length > 0 ||
+    manualGalleries.length > 0 ||
+    manualArticles.length > 0
 
   const resolveGalleryLeadMedia = (gallery: Gallery | null | undefined) => {
     if (!gallery) return null
@@ -212,11 +285,36 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     return allowPreview ? (gallery.images?.[0]?.image ?? null) : null
   }
 
-  const leadVideo = latestVideos[0] ?? popularVideos[0] ?? null
-  const spotlightGallery = popularGalleries[0] ?? latestGalleries[0] ?? null
+  // 1. 首页精选文章队列（人工指定优先 -> 自动补齐，最多 5 篇，供回退与专栏区块共用）
+  const usedArticleIds = new Set<number>()
+  const curatedArticles: Article[] = []
+  for (const id of manualFeaturedArticleIds) {
+    if (curatedArticles.length >= 5) break
+    const a = manualArticleById.get(id)
+    if (!a || usedArticleIds.has(a.id)) continue
+    usedArticleIds.add(a.id)
+    curatedArticles.push(a)
+  }
+  for (const a of articles) {
+    if (curatedArticles.length >= 5) break
+    if (usedArticleIds.has(a.id)) continue
+    usedArticleIds.add(a.id)
+    curatedArticles.push(a)
+  }
+
+  // 2. 首屏主推（人工指定主推视频优先 -> 自动取置顶/最新/热门视频；无视频时回退写真/文章）
+  const manualHeroVideo = manualHeroVideoId ? (manualVideoById.get(manualHeroVideoId) ?? null) : null
+  const manualHeroGalleryList = manualHeroGalleryIds
+    .map((id) => manualGalleryById.get(id))
+    .filter((g): g is Gallery => Boolean(g))
+
+  const leadVideo = manualHeroVideo ?? latestVideos[0] ?? popularVideos[0] ?? null
+  const spotlightGallery =
+    manualHeroGalleryList[0] ?? popularGalleries[0] ?? latestGalleries[0] ?? null
   const spotlightGalleryMedia = resolveGalleryLeadMedia(spotlightGallery)
   const fallbackLeadGallery = !leadVideo ? spotlightGallery : null
-  const fallbackLeadArticle = !leadVideo && !fallbackLeadGallery ? (articles[0] ?? null) : null
+  const fallbackLeadArticle =
+    !leadVideo && !fallbackLeadGallery ? (curatedArticles[0] ?? null) : null
   const heroMedia = leadVideo?.coverImage ?? (fallbackLeadGallery ? spotlightGalleryMedia : null)
 
   if (heroMedia) {
@@ -243,9 +341,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const usedVideoIds = new Set<number>()
   if (leadVideo) usedVideoIds.add(leadVideo.id)
 
-  // 首屏右侧 2 张伴随精选
+  // 3. 首屏右侧 2 张副推写真（人工指定优先 -> 自动补位写真 -> 不足时补位视频）
   const heroCompanions: HeroCompanionItem[] = []
-  for (const g of [...popularGalleries, ...latestGalleries]) {
+  for (const g of [...manualHeroGalleryList, ...popularGalleries, ...latestGalleries]) {
     if (heroCompanions.length >= 2) break
     if (usedGalleryIds.has(g.id)) continue
     const media = resolveGalleryLeadMedia(g)
@@ -281,38 +379,57 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     }
   }
 
-  // 精选视频（最多 3 条，并全部加入已展示去重集合，彻底杜绝与下方「最新视频」重复）
-  const featuredVideos = popularVideos
-    .filter((v) => !usedVideoIds.has(v.id))
-    .slice(0, 3)
-  for (const v of featuredVideos) {
+  // 4. 精选视频（人工指定优先 -> 热门/最新视频补齐，最多 3 条，全部计入去重集合）
+  const featuredVideos: Video[] = []
+  for (const id of manualFeaturedVideoIds) {
+    if (featuredVideos.length >= 3) break
+    const v = manualVideoById.get(id)
+    if (!v || usedVideoIds.has(v.id)) continue
     usedVideoIds.add(v.id)
+    featuredVideos.push(v)
+  }
+  for (const v of [...popularVideos, ...latestVideos]) {
+    if (featuredVideos.length >= 3) break
+    if (usedVideoIds.has(v.id)) continue
+    usedVideoIds.add(v.id)
+    featuredVideos.push(v)
   }
 
-  // 最新视频（仅保留未出现过的视频，手机 2 列 / 桌面 4 列满行）
+  // 5. 最新视频（仅保留未出现过的视频，手机 2 列 / 桌面 4 列满行）
   const uniqueLatestVideos = latestVideos.filter((v) => !usedVideoIds.has(v.id))
   const latestVideoGrid = trimToEvenRow(uniqueLatestVideos, 8)
 
-  // 热门写真（5 套构成 1 主推大图 + 4 张 2×2 画报节奏，不足 5 套自动规整栅格）
-  const hotGalleryCandidates = popularGalleries.filter((g) => !usedGalleryIds.has(g.id))
-  const hotGalleries = (
+  // 6. 热门写真（人工指定优先 -> 热门/最新写真补齐，5 套构成 1 主推大图 + 4 张 2×2 画报节奏）
+  const hotGalleryCandidates: Gallery[] = []
+  const hotSeen = new Set<number>(usedGalleryIds)
+  for (const id of manualHotGalleryIds) {
+    const g = manualGalleryById.get(id)
+    if (!g || hotSeen.has(g.id)) continue
+    hotSeen.add(g.id)
+    hotGalleryCandidates.push(g)
+  }
+  for (const g of [...popularGalleries, ...latestGalleries]) {
+    if (hotSeen.has(g.id)) continue
+    hotSeen.add(g.id)
+    hotGalleryCandidates.push(g)
+  }
+  const hotGalleries =
     hotGalleryCandidates.length >= 5
       ? hotGalleryCandidates.slice(0, 5)
       : trimToEvenRow(hotGalleryCandidates, 4)
-  )
   for (const g of hotGalleries) {
     usedGalleryIds.add(g.id)
   }
 
-  // 最新画廊（12 套 = 2、3、4 的最小公倍数：手机 2×6、平板 3×4、PC 4×3 全部严格满行零缺口）
+  // 7. 最新画廊（12 套 = 2、3、4 的最小公倍数：手机 2×6、平板 3×4、PC 4×3 全部严格满行零缺口）
   const latestGalleryCandidates = latestGalleries.filter((g) => !usedGalleryIds.has(g.id))
   const latestGalleryGrid =
     latestGalleryCandidates.length >= 12
       ? latestGalleryCandidates.slice(0, 12)
       : trimToEvenRow(latestGalleryCandidates, 12)
 
-  const leadArticle = articles[0] ?? null
-  const sideArticles = articles.slice(1, 5)
+  const leadArticle = curatedArticles[0] ?? null
+  const sideArticles = curatedArticles.slice(1, 5)
   const hotTags = tagStats.filter((t) => t.total > 0).slice(0, 18)
   const featuredCollections = trimToEvenRow(
     categoryStats.filter((c) => c.total > 0),

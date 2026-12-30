@@ -53,11 +53,19 @@ export interface Media {
   createdAt: string
 }
 
+export interface CategoryFeaturedContentItem {
+  relationTo: 'galleries' | 'videos' | 'articles'
+  value: number | Gallery | Video | Article
+}
+
 export interface Category {
   id: number
   name: string
   slug: string
   description?: string | null
+  isFeatured?: boolean | null
+  sortOrder?: number | null
+  featuredContents?: CategoryFeaturedContentItem[] | null
   updatedAt: string
   createdAt: string
 }
@@ -84,6 +92,8 @@ export interface Article {
   accessLevel?: AccessLevel | null
   isVip?: boolean | null
   status: 'draft' | 'published'
+  isPinned?: boolean | null
+  pinOrder?: number | null
   publishedAt?: string | null
   viewCount?: number | null
   likeCount?: number | null
@@ -116,6 +126,8 @@ export interface Gallery {
   freePreviewCount?: number | null
   isVip?: boolean | null
   status: 'draft' | 'published'
+  isPinned?: boolean | null
+  pinOrder?: number | null
   publishedAt?: string | null
   allowDownload?: boolean | null
   imageCount?: number | null
@@ -152,6 +164,8 @@ export interface Video {
   accessLevel?: AccessLevel | null
   isVip?: boolean | null
   status: 'draft' | 'published'
+  isPinned?: boolean | null
+  pinOrder?: number | null
   publishedAt?: string | null
   viewCount?: number | null
   likeCount?: number | null
@@ -397,6 +411,11 @@ export interface SiteSetting {
   announcementLink?: string | null
   heroTitle?: string | null
   heroDescription?: string | null
+  homeHeroVideo?: (number | null) | Video
+  homeHeroGalleries?: (number | Gallery)[] | null
+  homeFeaturedVideos?: (number | Video)[] | null
+  homeHotGalleries?: (number | Gallery)[] | null
+  homeFeaturedArticles?: (number | Article)[] | null
   headerNavItems?: HeaderNavItem[] | null
   mobileBottomNavItems?: MobileBottomNavItem[] | null
   heroBanners?: HeroBannerItem[] | null

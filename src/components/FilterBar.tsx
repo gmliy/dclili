@@ -9,10 +9,10 @@ import type { Category, Tag } from '@/payload-types'
 type SortMode = 'latest' | 'views' | 'likes'
 type AccessFilterMode = 'all' | 'free' | 'vip'
 
-export function resolveSort(raw?: string): { mode: SortMode; field: string } {
+export function resolveSort(raw?: string): { mode: SortMode; field: string | string[] } {
   if (raw === 'views') return { mode: 'views', field: '-viewCount' }
   if (raw === 'likes') return { mode: 'likes', field: '-likeCount' }
-  return { mode: 'latest', field: '-publishedAt' }
+  return { mode: 'latest', field: ['-isPinned', '-pinOrder', '-publishedAt'] }
 }
 
 export type ChannelTab = 'all' | 'videos' | 'galleries' | 'articles'
@@ -23,9 +23,9 @@ export function resolveChannelTab(raw?: string): ChannelTab {
   return 'all'
 }
 
-export function resolveBasicSort(raw?: string): { mode: BasicSortMode; field: string } {
+export function resolveBasicSort(raw?: string): { mode: BasicSortMode; field: string | string[] } {
   if (raw === 'views') return { mode: 'views', field: '-viewCount' }
-  return { mode: 'latest', field: '-publishedAt' }
+  return { mode: 'latest', field: ['-isPinned', '-pinOrder', '-publishedAt'] }
 }
 
 export function resolveAccessFilter(raw?: string): AccessFilterMode {

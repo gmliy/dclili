@@ -79,6 +79,11 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   announcementLink: '',
   heroTitle: '视频、高清图集与深度文章',
   heroDescription: '一站式聚合多形态内容，支持 HLS 流媒体播放、全屏图集灯箱与移动端舒适阅读。',
+  homeHeroVideo: null,
+  homeHeroGalleries: [],
+  homeFeaturedVideos: [],
+  homeHotGalleries: [],
+  homeFeaturedArticles: [],
   headerNavItems: [],
   mobileBottomNavItems: [],
   heroBanners: [],
@@ -123,18 +128,98 @@ const SITE_SETTINGS_CACHE_TTL_MS = 60_000
 
 export { invalidateSiteSettingsCache }
 
+export function extractRelationId(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value
+  if (value && typeof value === 'object' && 'id' in value) {
+    const id = Number((value as { id?: unknown }).id)
+    if (Number.isInteger(id) && id > 0) return id
+  }
+  return null
+}
+
+export function extractRelationIds(items: unknown): number[] {
+  if (!Array.isArray(items)) return []
+  const ids: number[] = []
+  const seen = new Set<number>()
+  for (const item of items) {
+    const id = extractRelationId(item)
+    if (id !== null && !seen.has(id)) {
+      seen.add(id)
+      ids.push(id)
+    }
+  }
+  return ids
+}
+
+export function getDefaultPinnedLatestSort(): string[] {
+  return ['-isPinned', '-pinOrder', '-publishedAt']
+}
+
+async function hydrateMediaByIds(ids: Iterable<number>): Promise<Map<number, Media>> {
+  const uniqueIds = Array.from(new Set(ids)).filter((id) => Number.isInteger(id) && id > 0)
+  const mediaMap = new Map<number, Media>()
+  if (uniqueIds.length === 0) return mediaMap
+
+  const missedIds: number[] = []
+  for (const id of uniqueIds) {
+    const cached = peekCachedValue<Media | null>(`media:meta:id:${id}`)
+    if (cached !== undefined) {
+      if (cached) mediaMap.set(id, cached)
+    } else {
+      missedIds.push(id)
+    }
+  }
+
+  if (missedIds.length > 0) {
+    const payload = await getPayloadClient()
+    const mediaRes = await payload.find({
+      collection: 'media',
+      where: { id: { in: missedIds } },
+      limit: missedIds.length,
+      pagination: false,
+      depth: 0,
+      select: {
+        url: true,
+        filename: true,
+        alt: true,
+        width: true,
+        height: true,
+        accessLevel: true,
+        prefix: true,
+        sizes: true,
+      } as never,
+      overrideAccess: true,
+    })
+    for (const m of mediaRes.docs as Media[]) {
+      mediaMap.set(m.id, m)
+      setCachedValue(`media:meta:id:${m.id}`, m, 120_000, { staleWhileRevalidateMs: 300_000 })
+    }
+    for (const id of missedIds) {
+      if (!mediaMap.has(id)) {
+        setCachedValue(`media:meta:id:${id}`, null, 60_000, { staleWhileRevalidateMs: 120_000 })
+      }
+    }
+  }
+
+  return mediaMap
+}
+
 async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting> {
   try {
     const payload = await getPayloadClient()
+    // 使用 depth: 0 避免把首页推荐关联的完整图集 images[] 与文章富文本 content 拖入全站设置缓存，
+    // 仅按需轻量补全导航分类与封面媒体对象
     const settings = (await payload.findGlobal({
       slug: 'site-settings',
-      depth: 1,
+      depth: 0,
     })) as SiteSetting | null
 
     if (!settings) return DEFAULT_SITE_SETTINGS
 
     let headerNavItems = settings.headerNavItems || []
     let mobileBottomNavItems = settings.mobileBottomNavItems || []
+    let heroBanners = settings.heroBanners || []
+    let seoDefaultImage = settings.seoDefaultImage ?? null
 
     const hasUnpopulatedNavCategory =
       headerNavItems.some(
@@ -143,8 +228,22 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
           (Array.isArray(item?.children) && item.children.some((c) => typeof c?.category === 'number')),
       ) || mobileBottomNavItems.some((item) => typeof item?.category === 'number')
 
-    if (hasUnpopulatedNavCategory) {
-      const cats = await getCachedCategories().catch(() => [])
+    const mediaIdsToHydrate = new Set<number>()
+    if (typeof seoDefaultImage === 'number' && seoDefaultImage > 0) {
+      mediaIdsToHydrate.add(seoDefaultImage)
+    }
+    for (const banner of heroBanners) {
+      if (typeof banner?.image === 'number' && banner.image > 0) {
+        mediaIdsToHydrate.add(banner.image)
+      }
+    }
+
+    const [cats, mediaMap] = await Promise.all([
+      hasUnpopulatedNavCategory ? getCachedCategories().catch(() => []) : Promise.resolve([] as Category[]),
+      mediaIdsToHydrate.size > 0 ? hydrateMediaByIds(mediaIdsToHydrate).catch(() => new Map<number, Media>()) : Promise.resolve(new Map<number, Media>()),
+    ])
+
+    if (hasUnpopulatedNavCategory && cats.length > 0) {
       const catById = new Map<number, Category>()
       for (const c of cats) catById.set(c.id, c)
       const resolveCat = (ref: number | Category | null | undefined) =>
@@ -168,6 +267,19 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
       }))
     }
 
+    if (typeof seoDefaultImage === 'number') {
+      seoDefaultImage = mediaMap.get(seoDefaultImage) ?? seoDefaultImage
+    }
+    if (heroBanners.length > 0 && mediaMap.size > 0) {
+      heroBanners = heroBanners.map((banner) => ({
+        ...banner,
+        image:
+          typeof banner.image === 'number'
+            ? (mediaMap.get(banner.image) ?? banner.image)
+            : banner.image,
+      }))
+    }
+
     const normalized: SiteSetting = {
       ...DEFAULT_SITE_SETTINGS,
       ...settings,
@@ -176,6 +288,11 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
       siteTagline: settings.siteTagline?.trim() || DEFAULT_SITE_SETTINGS.siteTagline,
       heroTitle: settings.heroTitle?.trim() || DEFAULT_SITE_SETTINGS.heroTitle,
       heroDescription: settings.heroDescription?.trim() || DEFAULT_SITE_SETTINGS.heroDescription,
+      homeHeroVideo: extractRelationId(settings.homeHeroVideo),
+      homeHeroGalleries: extractRelationIds(settings.homeHeroGalleries).slice(0, 2),
+      homeFeaturedVideos: extractRelationIds(settings.homeFeaturedVideos),
+      homeHotGalleries: extractRelationIds(settings.homeHotGalleries),
+      homeFeaturedArticles: extractRelationIds(settings.homeFeaturedArticles),
       hotSearchKeywords:
         typeof settings.hotSearchKeywords === 'string' && settings.hotSearchKeywords.trim()
           ? settings.hotSearchKeywords.trim()
@@ -183,7 +300,8 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
       footerText: settings.footerText?.trim() || DEFAULT_SITE_SETTINGS.footerText,
       headerNavItems,
       mobileBottomNavItems,
-      heroBanners: settings.heroBanners || [],
+      heroBanners,
+      seoDefaultImage,
       allowRegistration: settings.allowRegistration !== false,
       requireEmailVerification: settings.requireEmailVerification === true,
       commentRequireApproval: settings.commentRequireApproval === true,
@@ -583,6 +701,8 @@ const VIDEO_LIST_SELECT = {
   accessLevel: true,
   isVip: true,
   status: true,
+  isPinned: true,
+  pinOrder: true,
   publishedAt: true,
   viewCount: true,
   likeCount: true,
@@ -593,7 +713,7 @@ const VIDEO_LIST_SELECT = {
 
 export async function fetchVideosForList(options: {
   where: Where
-  sort?: string
+  sort?: string | string[]
   limit?: number
   page?: number
   pagination?: boolean
@@ -606,7 +726,7 @@ export async function fetchVideosForList(options: {
   const res = await payload.find({
     collection: 'videos',
     where: options.where,
-    sort: options.sort,
+    sort: Array.isArray(options.sort) ? [...options.sort] : options.sort,
     limit: options.limit,
     page: options.page,
     ...(options.pagination === false ? { pagination: false } : {}),
@@ -632,6 +752,8 @@ const ARTICLE_LIST_SELECT = {
   accessLevel: true,
   isVip: true,
   status: true,
+  isPinned: true,
+  pinOrder: true,
   publishedAt: true,
   viewCount: true,
   likeCount: true,
@@ -642,7 +764,7 @@ const ARTICLE_LIST_SELECT = {
 
 export async function fetchArticlesForList(options: {
   where: Where
-  sort?: string
+  sort?: string | string[]
   limit?: number
   page?: number
   pagination?: boolean
@@ -651,7 +773,7 @@ export async function fetchArticlesForList(options: {
   const res = await payload.find({
     collection: 'articles',
     where: options.where,
-    sort: options.sort,
+    sort: Array.isArray(options.sort) ? [...options.sort] : options.sort,
     limit: options.limit,
     page: options.page,
     ...(options.pagination === false ? { pagination: false } : {}),
@@ -671,7 +793,7 @@ export async function fetchArticlesForList(options: {
  */
 export async function fetchGalleriesForList(options: {
   where: Where
-  sort?: string
+  sort?: string | string[]
   limit?: number
   page?: number
   pagination?: boolean
@@ -681,7 +803,7 @@ export async function fetchGalleriesForList(options: {
   const res = await payload.find({
     collection: 'galleries',
     where: options.where,
-    sort: options.sort,
+    sort: Array.isArray(options.sort) ? [...options.sort] : options.sort,
     limit: options.limit,
     page: options.page,
     ...(options.pagination === false ? { pagination: false } : {}),
@@ -698,6 +820,8 @@ export async function fetchGalleriesForList(options: {
       freePreviewCount: true,
       isVip: true,
       status: true,
+      isPinned: true,
+      pinOrder: true,
       publishedAt: true,
       allowDownload: true,
       imageCount: true,
@@ -902,11 +1026,24 @@ export const getCachedCategories = cache(async (): Promise<Category[]> => {
       collection: 'categories',
       limit: 100,
       pagination: false,
-      sort: 'name',
+      sort: ['-isFeatured', '-sortOrder', 'name'],
       depth: 0,
-      select: { name: true, slug: true, description: true } as never,
+      select: {
+        name: true,
+        slug: true,
+        description: true,
+        isFeatured: true,
+        sortOrder: true,
+        featuredContents: true,
+      } as never,
     })
-    return res.docs as Category[]
+    const docs = res.docs as Category[]
+    return [...docs].sort(
+      (a, b) =>
+        Number(b.isFeatured === true) - Number(a.isFeatured === true) ||
+        (Number(b.sortOrder ?? 0) || 0) - (Number(a.sortOrder ?? 0) || 0) ||
+        a.name.localeCompare(b.name, 'zh-CN'),
+    )
   }, { staleWhileRevalidateMs: 300_000 })
 })
 
