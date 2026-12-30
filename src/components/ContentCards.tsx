@@ -91,14 +91,14 @@ export function VideoCard({
         className="group -mx-1.5 flex cursor-pointer items-start gap-3 rounded-[10px] p-1.5 transition-colors hover:bg-[var(--surface-subtle)] active:opacity-75"
       >
         <div
-          className="relative aspect-video w-[136px] shrink-0 overflow-hidden rounded-[8px] sm:w-[152px]"
+          className="relative aspect-video w-[142px] shrink-0 overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] sm:w-[156px]"
           style={{ backgroundColor: 'var(--surface-muted)' }}
         >
           {coverUrl ? (
             <img
               src={coverUrl}
               srcSet={thumbCardSrcSet}
-              sizes={thumbCardSrcSet ? '(max-width: 640px) 144px, 168px' : undefined}
+              sizes={thumbCardSrcSet ? '(max-width: 640px) 150px, 168px' : undefined}
               alt={getMediaAlt(video.coverImage, video.title)}
               loading="lazy"
               decoding="async"
@@ -109,11 +109,12 @@ export function VideoCard({
               <Film className="h-5 w-5 opacity-40" />
             </div>
           )}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
           <div className="absolute left-1.5 top-1.5">
             <AccessBadge doc={video} compact />
           </div>
           {video.duration && (
-            <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            <span className="tabular-nums absolute bottom-1.5 right-1.5 text-[10.5px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
               {video.duration}
             </span>
           )}
@@ -121,7 +122,7 @@ export function VideoCard({
 
         <div className="min-w-0 flex-1 py-0.5">
           <h3
-            className="line-clamp-2 text-[13px] font-medium leading-[1.38] transition-opacity group-hover:opacity-75"
+            className="line-clamp-2 text-[13.5px] font-medium leading-[1.38] tracking-[-0.01em] transition-opacity group-hover:opacity-75"
             style={{ color: 'var(--text)' }}
           >
             {video.title}
@@ -220,14 +221,14 @@ export function VideoCard({
         className="block cursor-pointer transition-opacity active:opacity-75"
       >
         <div
-          className="relative aspect-video w-full overflow-hidden rounded-[10px]"
+          className="relative aspect-video w-full overflow-hidden rounded-[10px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08]"
           style={{ backgroundColor: 'var(--surface-muted)' }}
         >
           {coverUrl ? (
             <img
               src={coverUrl}
               srcSet={thumbCardSrcSet}
-              sizes={thumbCardSrcSet ? '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw' : undefined}
+              sizes={thumbCardSrcSet ? '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw' : undefined}
               alt={getMediaAlt(video.coverImage, video.title)}
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}
@@ -240,26 +241,28 @@ export function VideoCard({
             </div>
           )}
 
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
+
           <div className="absolute left-2 top-2 flex items-center gap-1.5">
             <AccessBadge doc={video} compact />
           </div>
 
           {video.duration && (
-            <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-[5px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-medium text-white">
+            <span className="tabular-nums absolute bottom-1.5 right-2 text-[11px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
               {video.duration}
             </span>
           )}
 
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/14 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/12 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
             <span className="glass-panel flex h-10 w-10 items-center justify-center rounded-full text-[var(--text)]">
               <Play className="ml-0.5 h-4 w-4 fill-current" />
             </span>
           </div>
         </div>
 
-        <div className="pt-2 pb-0.5 space-y-1">
+        <div className="pt-2.5 pb-0.5 space-y-1">
           <h3
-            className="line-clamp-2 text-[13px] font-medium leading-[1.38] transition-opacity group-hover:opacity-75 sm:text-[14px]"
+            className="line-clamp-2 text-[13px] font-medium leading-[1.4] tracking-[-0.01em] transition-opacity group-hover:opacity-75 sm:text-[14px]"
             style={{ color: 'var(--text)' }}
           >
             {video.title}
@@ -268,9 +271,6 @@ export function VideoCard({
             <span className="truncate">
               {categories[0]?.name || '视频'}
               {(video.viewCount ?? 0) > 0 && ` · ${formatCompactCount(video.viewCount ?? 0)} 播放`}
-            </span>
-            <span className="tabular-nums hidden shrink-0 sm:inline">
-              {formatDate(video.publishedAt || video.createdAt)}
             </span>
           </div>
         </div>

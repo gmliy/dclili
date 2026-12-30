@@ -1,9 +1,8 @@
 'use client'
 
 import type HlsType from 'hls.js'
-import { AlertCircle, Check, ChevronDown, Crown, Gauge, Lock, Play, Radio, RefreshCw, RotateCcw, SlidersHorizontal, SkipForward, X } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, Crown, Lock, Radio, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
 import { trackEvent } from '@/lib/analytics'
@@ -39,11 +38,8 @@ type VideoPlayerProps = {
   nextVideo?: NextVideoOption | null
 }
 
-const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const
-const RATE_STORAGE_KEY = 'dclili:playbackRate'
 const VOLUME_STORAGE_KEY = 'dclili:volume'
 const MUTED_STORAGE_KEY = 'dclili:muted'
-const AUTOPLAY_NEXT_STORAGE_KEY = 'dclili:autoplay-next'
 
 function formatSeconds(sec: number): string {
   const total = Math.max(0, Math.floor(sec))
@@ -65,39 +61,28 @@ export function VideoPlayer({
   previewPrompt,
   initialProgressSeconds = null,
   isLoggedIn = false,
-  nextVideo = null,
 }: VideoPlayerProps) {
-  const router = useRouter()
   const allSources: VideoSourceOption[] = [
     { label: '默认线路', url: src },
     ...sources.filter((s) => s.url && s.url !== src),
   ]
 
   const [activeIndex, setActiveIndex] = useState(0)
-  const [playbackRate, setPlaybackRate] = useState<number>(1)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [previewEnded, setPreviewEnded] = useState(false)
   const [resumedFrom, setResumedFrom] = useState<number | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [autoplayNext, setAutoplayNext] = useState(true)
-  const [upNextCountdown, setUpNextCountdown] = useState<number | null>(null)
   const [hlsLevels, setHlsLevels] = useState<Array<{ index: number; label: string }>>([])
   const [activeHlsLevel, setActiveHlsLevel] = useState<number>(-1)
-  const [openMenu, setOpenMenu] = useState<'rate' | 'quality' | 'source' | null>(null)
+  const [openMenu, setOpenMenu] = useState<'quality' | 'source' | null>(null)
   const controlsRef = useRef<HTMLDivElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const hlsRef = useRef<HlsType | null>(null)
   const resumeTimeRef = useRef<number | null>(null)
-  const playbackRateRef = useRef(playbackRate)
   const hasPreviewPromptRef = useRef(Boolean(previewPrompt))
-  const autoplayNextRef = useRef(autoplayNext)
-  const nextVideoRef = useRef<NextVideoOption | null>(nextVideo)
   const initialProgressRef = useRef(initialProgressSeconds)
   const isLoggedInRef = useRef(isLoggedIn)
-  playbackRateRef.current = playbackRate
   hasPreviewPromptRef.current = Boolean(previewPrompt)
-  autoplayNextRef.current = autoplayNext
-  nextVideoRef.current = nextVideo
   initialProgressRef.current = initialProgressSeconds
   isLoggedInRef.current = isLoggedIn
   const trackedPlaySrcRef = useRef<string | null>(null)
@@ -111,66 +96,8 @@ export function VideoPlayer({
   useEffect(() => {
     setActiveIndex(0)
     setPreviewEnded(false)
-    setUpNextCountdown(null)
     resumeTimeRef.current = null
   }, [videoId, src])
-
-  useEffect(() => {
-    try {
-      const savedRate = Number(localStorage.getItem(RATE_STORAGE_KEY) || '1')
-      if (PLAYBACK_RATES.includes(savedRate as (typeof PLAYBACK_RATES)[number])) {
-        setPlaybackRate(savedRate)
-      }
-      const savedAutoplay = localStorage.getItem(AUTOPLAY_NEXT_STORAGE_KEY)
-      if (savedAutoplay === '0') {
-        setAutoplayNext(false)
-      }
-    } catch {
-      // 忽略无痕模式存储限制
-    }
-  }, [])
-
-  useEffect(() => {
-    if (upNextCountdown === null || !nextVideo) return
-    if (upNextCountdown <= 0) {
-      setUpNextCountdown(null)
-      router.push(nextVideo.href)
-      return
-    }
-    const timer = window.setTimeout(() => {
-      setUpNextCountdown((prev) => (prev !== null ? prev - 1 : null))
-    }, 1000)
-    return () => window.clearTimeout(timer)
-  }, [upNextCountdown, nextVideo, router])
-
-  useEffect(() => {
-    const video = videoRef.current
-    if (video) {
-      video.playbackRate = playbackRate
-    }
-  }, [playbackRate, currentSrc])
-
-  const handleChangeRate = (rate: number) => {
-    setPlaybackRate(rate)
-    try {
-      localStorage.setItem(RATE_STORAGE_KEY, String(rate))
-    } catch {
-      // 忽略存储限制
-    }
-  }
-
-  const handleToggleAutoplayNext = () => {
-    setAutoplayNext((prev) => {
-      const next = !prev
-      if (!next) setUpNextCountdown(null)
-      try {
-        localStorage.setItem(AUTOPLAY_NEXT_STORAGE_KEY, next ? '1' : '0')
-      } catch {
-        // 忽略存储限制
-      }
-      return next
-    })
-  }
 
   const handleSwitchSource = (idx: number) => {
     if (idx === activeIndex) return
@@ -388,7 +315,6 @@ export function VideoPlayer({
     let resumeNoticeTimer: number | null = null
 
     const handleLoadedMetadata = () => {
-      video.playbackRate = playbackRateRef.current
       try {
         const savedVol = localStorage.getItem(VOLUME_STORAGE_KEY)
         if (savedVol !== null) {
@@ -489,8 +415,6 @@ export function VideoPlayer({
       syncServerProgress(0, video.duration)
       if (hasPreviewPromptRef.current) {
         setPreviewEnded(true)
-      } else if (autoplayNextRef.current && nextVideoRef.current) {
-        setUpNextCountdown(5)
       }
     }
 
@@ -556,7 +480,6 @@ export function VideoPlayer({
           aria-label={title}
           onPlay={() => {
             setPreviewEnded(false)
-            setUpNextCountdown(null)
             if (trackedPlaySrcRef.current === currentSrc) return
             trackedPlaySrcRef.current = currentSrc
             trackEvent('video_play', {
@@ -645,42 +568,6 @@ export function VideoPlayer({
           </div>
         )}
 
-        {upNextCountdown !== null && nextVideo && !previewEnded && !errorMessage && (
-          <div className="animate-fade-in absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/82 p-4 text-center text-white backdrop-blur-md sm:p-6">
-            <span className="mb-2 inline-flex items-center gap-1.5 rounded-[4px] border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/85">
-              <SkipForward className="h-3.5 w-3.5" />
-              <span>{nextVideo.sourceLabel || '即将连播'}</span>
-            </span>
-            <h3 className="max-w-lg text-sm font-semibold tracking-tight sm:text-lg line-clamp-2">
-              {nextVideo.title}
-            </h3>
-            <p className="mt-1.5 tabular-nums text-xs text-white/70 sm:text-sm">
-              {upNextCountdown} 秒后自动播放下一部
-            </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setUpNextCountdown(null)
-                  router.push(nextVideo.href)
-                }}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[6px] bg-white px-5 text-xs font-semibold text-[#111111] transition-opacity hover:opacity-90 sm:text-sm"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>立即播放</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setUpNextCountdown(null)}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[6px] border border-white/25 bg-white/10 px-4 text-xs font-medium text-white transition-colors hover:bg-white/20 sm:text-sm"
-              >
-                <X className="h-3.5 w-3.5" />
-                <span>取消</span>
-              </button>
-            </div>
-          </div>
-        )}
-
         {errorMessage && (
           <div className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto bg-black/90 p-4 text-center text-white sm:p-6">
             <AlertCircle className="mb-3 h-9 w-9 text-neutral-300" />
@@ -697,12 +584,12 @@ export function VideoPlayer({
         )}
       </div>
 
-      {/* 极简单行播放辅助栏：收拢倍速/清晰度/线路至轻浮层，拒绝大灰框堆叠 */}
-      <div
-        ref={controlsRef}
-        className="flex items-center justify-between gap-2 pt-0.5"
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* 仅在存在多线路或多清晰度时才显示轻量化切换入口，普通视频保持播放器下方完全纯净 */}
+      {(allSources.length > 1 || hlsLevels.length >= 2) && (
+        <div
+          ref={controlsRef}
+          className="flex flex-wrap items-center gap-1.5 pt-0.5"
+        >
           {allSources.length > 1 && (
             <div className="relative">
               <button
@@ -710,8 +597,8 @@ export function VideoPlayer({
                 aria-haspopup="menu"
                 aria-expanded={openMenu === 'source'}
                 onClick={() => setOpenMenu((prev) => (prev === 'source' ? null : 'source'))}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
-                style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[12px] font-medium transition-colors hover:border-[var(--text)] hover:text-[var(--text)]"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
               >
                 <Radio className="h-3 w-3 shrink-0" />
                 <span>{activeSourceLabel}</span>
@@ -754,8 +641,8 @@ export function VideoPlayer({
                 aria-haspopup="menu"
                 aria-expanded={openMenu === 'quality'}
                 onClick={() => setOpenMenu((prev) => (prev === 'quality' ? null : 'quality'))}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
-                style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[12px] font-medium transition-colors hover:border-[var(--text)] hover:text-[var(--text)]"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
               >
                 <SlidersHorizontal className="h-3 w-3 shrink-0" />
                 <span className="tabular-nums">{activeQualityLabel}</span>
@@ -809,81 +696,8 @@ export function VideoPlayer({
               )}
             </div>
           )}
-
-          <div className="relative">
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === 'rate'}
-              onClick={() => setOpenMenu((prev) => (prev === 'rate' ? null : 'rate'))}
-              className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
-              style={{
-                backgroundColor: playbackRate !== 1 ? 'var(--accent)' : 'var(--surface-subtle)',
-                color: playbackRate !== 1 ? 'var(--accent-ink)' : 'var(--text-secondary)',
-              }}
-            >
-              <Gauge className="h-3 w-3 shrink-0" />
-              <span className="tabular-nums">{playbackRate}x</span>
-              <ChevronDown className="h-3 w-3 opacity-60" />
-            </button>
-            {openMenu === 'rate' && (
-              <div
-                role="menu"
-                className="glass-panel animate-dropdown-in absolute left-0 top-full z-30 mt-1.5 min-w-[92px] rounded-[10px] p-1"
-              >
-                {PLAYBACK_RATES.map((rate) => {
-                  const active = playbackRate === rate
-                  return (
-                    <button
-                      key={rate}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active}
-                      onClick={() => {
-                        handleChangeRate(rate)
-                        setOpenMenu(null)
-                      }}
-                      className="tabular-nums flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-[12px] transition-colors hover:bg-[var(--surface-subtle)]"
-                      style={{ color: active ? 'var(--text)' : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}
-                    >
-                      <span>{rate}x</span>
-                      {active && <Check className="h-3 w-3 shrink-0" />}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
         </div>
-
-        {nextVideo && !previewPrompt && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoplayNext}
-            onClick={handleToggleAutoplayNext}
-            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium transition-colors hover:text-[var(--text)]"
-            style={{ color: autoplayNext ? 'var(--text)' : 'var(--text-muted)' }}
-          >
-            <span>连播</span>
-            <span
-              className="relative inline-flex h-4 w-7 items-center rounded-full transition-colors"
-              style={{
-                backgroundColor: autoplayNext ? 'var(--accent)' : 'var(--border-strong)',
-              }}
-            >
-              <span
-                className={`inline-block h-3 w-3 rounded-full transition-transform ${
-                  autoplayNext ? 'translate-x-3.5' : 'translate-x-0.5'
-                }`}
-                style={{
-                  backgroundColor: autoplayNext ? 'var(--accent-ink)' : 'var(--surface)',
-                }}
-              />
-            </span>
-          </button>
-        )}
-      </div>
+      )}
     </div>
   )
 }

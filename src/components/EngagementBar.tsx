@@ -193,7 +193,7 @@ export function EngagementBar({
     <div
       className={
         isMinimal
-          ? 'relative flex w-full items-center gap-1.5 sm:w-auto'
+          ? 'relative flex w-full items-center gap-2 sm:w-auto'
           : 'relative flex items-center gap-0.5 rounded-[14px] border p-1'
       }
       style={
@@ -212,10 +212,10 @@ export function EngagementBar({
         aria-pressed={liked}
         className={
           isMinimal
-            ? `inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors disabled:opacity-60 sm:flex-initial ${
+            ? `inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors disabled:opacity-60 sm:h-8 sm:flex-initial ${
                 liked
-                  ? 'bg-[var(--surface-hover)] text-[var(--text)]'
-                  : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+                  ? 'border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
               }`
             : `inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
                 liked
@@ -240,10 +240,10 @@ export function EngagementBar({
         aria-pressed={bookmarked}
         className={
           isMinimal
-            ? `inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors disabled:opacity-60 sm:flex-initial ${
+            ? `inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors disabled:opacity-60 sm:h-8 sm:flex-initial ${
                 bookmarked
-                  ? 'bg-[var(--surface-hover)] text-[var(--text)]'
-                  : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+                  ? 'border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
               }`
             : `inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
                 bookmarked
@@ -266,7 +266,7 @@ export function EngagementBar({
         onClick={() => setShareOpen(true)}
         className={
           isMinimal
-            ? 'inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:flex-initial'
+            ? 'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text)] sm:h-8 sm:flex-initial'
             : 'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
         }
       >

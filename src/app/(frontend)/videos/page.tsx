@@ -1,11 +1,10 @@
-import { Hash, Users } from 'lucide-react'
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import type { Where } from 'payload'
 import { VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
-import { FilterBar, resolveAccessFilter as resolveAccess, resolveSort } from '@/components/FilterBar'
+import { resolveAccessFilter as resolveAccess, resolveSort } from '@/components/FilterBar'
 import { Pagination } from '@/components/Pagination'
+import { VideoFilterHeader } from '@/components/VideoFilterHeader'
 import { buildAccessFilterWhere, fetchVideosForList, getCachedCategories, getCachedTags, getPublishedWhere, getServerUrl, getSiteSettings } from '@/lib/payload'
 import { preloadVideoCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
@@ -140,59 +139,21 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
       />
+      <h1 className="sr-only">视频频道</h1>
 
-      {/* 极简频道顶栏：标题 + 数量 + 轻导航，无多余描述文字 */}
-      <header
-        className="mb-4 flex items-center justify-between gap-3 border-b pb-3.5"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="page-title">视频</h1>
-          <span
-            className="tabular-nums text-[12.5px] font-medium"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {videosRes.totalDocs}
-          </span>
-        </div>
-
-        <nav className="flex items-center gap-1.5" aria-label="视频频道快捷入口">
-          <Link
-            prefetch={false}
-            href="/videos/models"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
-          >
-            <Users className="h-3.5 w-3.5" />
-            <span>模特</span>
-          </Link>
-          <Link
-            prefetch={false}
-            href="/tags?channel=videos"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
-          >
-            <Hash className="h-3.5 w-3.5" />
-            <span>标签</span>
-          </Link>
-        </nav>
-      </header>
-
-      <FilterBar
-        basePath="/videos"
+      <VideoFilterHeader
+        totalDocs={videosRes.totalDocs}
         categories={visibleCategories}
         tags={visibleTags}
         activeCategory={matchedCategory?.slug}
         activeTag={matchedTag?.slug}
-        showSort
         activeSort={activeSort}
-        showAccessFilter
         activeAccess={activeAccess}
-        compact
       />
 
       {videos.length > 0 ? (
         <div>
-          {/* 统一规整的响应式 16:9 视频网格：移动端双列高密度浏览，桌面端 4 列 */}
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3 lg:grid-cols-4 sm:gap-x-5 sm:gap-y-7">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3 md:gap-x-4 md:gap-y-6 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-7">
             {videos.map((video, idx) => (
               <VideoCard
                 key={video.id}

@@ -33,22 +33,28 @@ export function PrevNextNav({
     return (
       <nav
         aria-label="上下部切换"
-        className={hasBoth ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1'}
+        className={`grid grid-cols-1 divide-y border-y sm:divide-y-0 ${hasBoth ? 'sm:grid-cols-2 sm:divide-x' : ''}`}
+        style={{ borderColor: 'var(--border)' }}
       >
         {data.prev && (
           <Link
             prefetch={false}
             href={data.prev.href}
-            className="group flex min-w-0 items-center gap-2 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-[var(--surface-hover)]"
-            style={{ backgroundColor: 'var(--surface-subtle)' }}
+            className="group flex min-w-0 items-center gap-2.5 py-3 pr-2 transition-opacity hover:opacity-75 sm:pr-4"
+            style={{ borderColor: 'var(--border)' }}
           >
             <ChevronLeft
               className="h-4 w-4 shrink-0 transition-transform group-hover:-translate-x-0.5"
               style={{ color: 'var(--text-muted)' }}
             />
-            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium" style={{ color: 'var(--text)' }}>
-              {data.prev.title}
-            </span>
+            <div className="min-w-0 flex-1">
+              <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                上一部
+              </span>
+              <span className="mt-0.5 block truncate text-[13px] font-medium" style={{ color: 'var(--text)' }}>
+                {data.prev.title}
+              </span>
+            </div>
           </Link>
         )}
 
@@ -56,12 +62,19 @@ export function PrevNextNav({
           <Link
             prefetch={false}
             href={data.next.href}
-            className="group flex min-w-0 items-center justify-between gap-2 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-[var(--surface-hover)]"
-            style={{ backgroundColor: 'var(--surface-subtle)' }}
+            className={`group flex min-w-0 items-center justify-between gap-2.5 py-3 transition-opacity hover:opacity-75 ${
+              hasBoth ? 'sm:pl-4 sm:text-right' : ''
+            }`}
+            style={{ borderColor: 'var(--border)' }}
           >
-            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium" style={{ color: 'var(--text)' }}>
-              {data.next.title}
-            </span>
+            <div className="min-w-0 flex-1">
+              <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                下一部
+              </span>
+              <span className="mt-0.5 block truncate text-[13px] font-medium" style={{ color: 'var(--text)' }}>
+                {data.next.title}
+              </span>
+            </div>
             <ChevronRight
               className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5"
               style={{ color: 'var(--text-muted)' }}

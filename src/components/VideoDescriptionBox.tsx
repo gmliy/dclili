@@ -17,20 +17,17 @@ export function VideoDescriptionBox({ description, tags }: VideoDescriptionBoxPr
 
   if (!trimmedDesc && tags.length === 0) return null
 
-  const isLong = trimmedDesc.length > 80 || trimmedDesc.includes('\n')
+  const isLong = trimmedDesc.length > 72 || trimmedDesc.includes('\n')
 
   return (
-    <div
-      className="space-y-2.5 rounded-[10px] px-3 py-2.5"
-      style={{ backgroundColor: 'var(--surface-subtle)' }}
-    >
+    <div className="space-y-2.5 border-t pt-3.5" style={{ borderColor: 'var(--border)' }}>
       {trimmedDesc && (
         <div>
           <p
-            className={`whitespace-pre-line text-[13px] leading-[1.6] ${
+            className={`whitespace-pre-line text-[13.5px] leading-[1.65] ${
               !expanded && isLong ? 'line-clamp-2' : ''
             }`}
-            style={{ color: 'var(--text-body)' }}
+            style={{ color: 'var(--text-secondary)' }}
           >
             {trimmedDesc}
           </p>
@@ -41,7 +38,7 @@ export function VideoDescriptionBox({ description, tags }: VideoDescriptionBoxPr
               className="mt-1 inline-flex items-center gap-0.5 text-[12px] font-medium transition-colors hover:text-[var(--text)]"
               style={{ color: 'var(--text-muted)' }}
             >
-              <span>{expanded ? '收起' : '展开'}</span>
+              <span>{expanded ? '收起' : '展开全部'}</span>
               {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </button>
           )}
@@ -55,11 +52,12 @@ export function VideoDescriptionBox({ description, tags }: VideoDescriptionBoxPr
               prefetch={false}
               key={item.key}
               href={item.href}
-              className={`inline-flex h-6 items-center rounded-full px-2.5 text-[12px] transition-colors ${
-                item.kind === 'category'
-                  ? 'bg-[var(--surface)] font-medium text-[var(--text)] hover:opacity-80'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--text)]'
-              }`}
+              className="inline-flex h-7 items-center rounded-full border px-3 text-[12px] transition-colors hover:border-[var(--text)] hover:text-[var(--text)]"
+              style={{
+                borderColor: item.kind === 'category' ? 'var(--border-strong)' : 'var(--border)',
+                color: item.kind === 'category' ? 'var(--text)' : 'var(--text-secondary)',
+                fontWeight: item.kind === 'category' ? 500 : 400,
+              }}
             >
               {item.label}
             </Link>

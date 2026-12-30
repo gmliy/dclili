@@ -40,7 +40,7 @@ export function ReportButton({
           compact
             ? 'inline-flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[12px] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
             : pill
-              ? 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-subtle)] text-[12.5px] font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+              ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[12.5px] font-medium transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text)] sm:h-8 sm:w-8'
               : iconOnlyOnMobile
                 ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
                 : 'inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'

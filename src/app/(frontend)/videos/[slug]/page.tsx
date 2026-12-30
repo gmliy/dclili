@@ -218,29 +218,6 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
     (savedProgressRes?.docs?.[0] as { progressSeconds?: number | null } | undefined)
       ?.progressSeconds ?? null
 
-  let nextVideo: { title: string; href: string; sourceLabel: string } | null = null
-  for (const series of seriesList) {
-    const idx = series.items.findIndex((it) => it.type === 'videos' && it.id === video.id)
-    if (idx >= 0) {
-      const nextSeriesVideo = series.items.slice(idx + 1).find((it) => it.type === 'videos')
-      if (nextSeriesVideo) {
-        nextVideo = {
-          title: nextSeriesVideo.title,
-          href: nextSeriesVideo.href,
-          sourceLabel: `专题「${series.title}」下一集`,
-        }
-        break
-      }
-    }
-  }
-  if (!nextVideo && prevNext.next) {
-    nextVideo = {
-      title: prevNext.next.title,
-      href: prevNext.next.href,
-      sourceLabel: primaryCategory ? `「${primaryCategory.name}」下一部` : '下一部',
-    }
-  }
-
   const videoTags = buildDetailTags({
     categories,
     tags,
@@ -313,8 +290,29 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
     serverUrl,
   )
 
+  const metaItems = [
+    primaryCategory ? (
+      <Link
+        key="cat"
+        prefetch={false}
+        href={`/videos?category=${encodeURIComponent(categories[0].slug)}`}
+        className="transition-colors hover:text-[var(--text)]"
+      >
+        {primaryCategory.name}
+      </Link>
+    ) : null,
+    (video.viewCount ?? 0) > 0 ? (
+      <span key="views" className="tabular-nums">
+        {formatCompactCount(video.viewCount ?? 0)} 次播放
+      </span>
+    ) : null,
+    <span key="date" className="tabular-nums">
+      {formatDate(video.publishedAt || video.createdAt)}
+    </span>,
+  ].filter(Boolean)
+
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="-mt-3 sm:mt-0 sm:space-y-4">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
@@ -325,7 +323,8 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
       />
       {access.allowed && <ViewTracker targetType="videos" targetId={video.id} />}
 
-      <div>
+      {/* 桌面端轻量返回入口；移动端隐藏以让播放器贴合顶部沉浸展开 */}
+      <div className="hidden sm:block">
         <Link
           prefetch={false}
           href="/videos"
@@ -337,9 +336,9 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
         </Link>
       </div>
 
-      {/* 现代双栏视频布局：桌面端左 8 列主播放+信息，右 4 列相关推荐首屏直达；移动端沉浸单列 */}
-      <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-9">
         <div className="space-y-5 lg:col-span-8">
+          {/* 沉浸宽幅播放器（零多余外部倍速/连播控制栏） */}
           <section>
             {access.allowed ? (
               <VideoPlayer
@@ -351,7 +350,6 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
                 title={video.title}
                 initialProgressSeconds={initialProgressSeconds}
                 isLoggedIn={Boolean(user)}
-                nextVideo={nextVideo}
               />
             ) : hasPreview && video.previewUrl ? (
               <div className="space-y-2.5">
@@ -377,8 +375,8 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
                   }}
                 />
                 <div
-                  className="flex items-center justify-between gap-3 rounded-[10px] px-3.5 py-2.5"
-                  style={{ backgroundColor: 'var(--surface-subtle)' }}
+                  className="flex items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
                 >
                   <div className="flex items-center gap-2 text-[12.5px] font-medium" style={{ color: 'var(--text)' }}>
                     {access.reason === 'login_required' ? (
@@ -387,7 +385,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
                       <Crown className="h-3.5 w-3.5 shrink-0" />
                     )}
                     <span>
-                      {access.reason === 'login_required' ? '试看模式 · 登录后看完整版' : 'VIP 试看中'}
+                      {access.reason === 'login_required' ? '试看中 · 登录后观看完整版' : 'VIP 试看中'}
                     </span>
                   </div>
                   <Link
@@ -417,11 +415,11 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
             )}
           </section>
 
-          {/* 标题优先 + 极简元信息 + 无框创作者与轻互动操作 */}
-          <header className="space-y-3.5">
+          {/* 极简纯净信息主区：白底发丝线层次，拒绝灰块叠罗汉 */}
+          <header className="space-y-4">
             <div className="space-y-1.5">
               <h1
-                className="text-[18px] font-semibold leading-[1.35] tracking-[-0.015em] sm:text-[22px]"
+                className="text-[19px] font-semibold leading-[1.35] tracking-[-0.02em] sm:text-[23px]"
                 style={{ color: 'var(--text)' }}
               >
                 {video.title}
@@ -432,43 +430,16 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
                 style={{ color: 'var(--text-muted)' }}
               >
                 <AccessBadge doc={video} compact />
-                {[
-                  primaryCategory ? (
-                    <Link
-                      key="cat"
-                      prefetch={false}
-                      href={`/videos?category=${encodeURIComponent(categories[0].slug)}`}
-                      className="transition-colors hover:text-[var(--text)]"
-                    >
-                      {primaryCategory.name}
-                    </Link>
-                  ) : null,
-                  video.duration ? (
-                    <span key="dur" className="tabular-nums">
-                      {video.duration}
-                    </span>
-                  ) : null,
-                  video.quality ? <span key="qual">{video.quality}</span> : null,
-                  (video.viewCount ?? 0) > 0 ? (
-                    <span key="views" className="tabular-nums">
-                      {formatCompactCount(video.viewCount ?? 0)} 播放
-                    </span>
-                  ) : null,
-                  <span key="date" className="tabular-nums">
-                    {formatDate(video.publishedAt || video.createdAt)}
-                  </span>,
-                ]
-                  .filter(Boolean)
-                  .map((node, idx) => (
-                    <span key={idx} className="inline-flex items-center gap-2">
-                      {idx > 0 && <span aria-hidden="true">·</span>}
-                      {node}
-                    </span>
-                  ))}
+                {metaItems.map((node, idx) => (
+                  <span key={idx} className="inline-flex items-center gap-2">
+                    {idx > 0 && <span aria-hidden="true">·</span>}
+                    {node}
+                  </span>
+                ))}
               </div>
             </div>
 
-            <div className="flex flex-col gap-3 pt-0.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
               {author && (
                 <div className="min-w-0 sm:flex-1">
                   <AuthorBar
@@ -514,7 +485,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
           <Suspense
             fallback={
               <div
-                className="h-24 skeleton-block rounded-[10px]"
+                className="h-16 skeleton-block rounded-[10px]"
                 style={{ backgroundColor: 'var(--surface-subtle)' }}
               />
             }
@@ -528,7 +499,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
           </Suspense>
         </div>
 
-        {/* 右侧相关推荐（桌面端首屏直接对齐播放器，移动端流畅衔接下方） */}
+        {/* 右侧相关推荐（桌面端首屏对齐，移动端流畅衔接） */}
         <Suspense
           fallback={
             <aside className="space-y-3 lg:col-span-4">
@@ -588,14 +559,14 @@ async function StreamedRelatedVideos({
   return (
     <aside className="cv-auto space-y-3 lg:col-span-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
+        <h2 className="text-[15px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--text)' }}>
           相关推荐
         </h2>
         <Link prefetch={false} href="/videos" className="text-[12px] transition-colors hover:text-[var(--text)]" style={{ color: 'var(--text-muted)' }}>
           全部
         </Link>
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {relatedVideos.map((item) => (
           <VideoCard key={item.id} video={item} variant="compact" />
         ))}

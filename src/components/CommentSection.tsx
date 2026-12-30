@@ -423,6 +423,23 @@ export function CommentSection({
       </div>
 
       {isLoggedIn ? (
+        compact && !inputFocused && content.length === 0 && !replyTarget ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMountTurnstile(true)
+              setInputFocused(true)
+            }}
+            className="mt-3 flex h-10 w-full items-center rounded-full border px-4 text-left text-[13px] transition-colors hover:border-[var(--border-strong)]"
+            style={{
+              borderColor: 'var(--border)',
+              backgroundColor: 'var(--surface)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            添加评论...
+          </button>
+        ) : (
         <form onSubmit={handleSubmit} className={compact ? 'mt-3 space-y-2.5' : 'mt-4 space-y-3'}>
           {replyTarget && (
             <div
@@ -448,20 +465,21 @@ export function CommentSection({
           )}
 
           <Textarea
+            autoFocus={compact && inputFocused}
             value={content}
             onFocus={() => {
               setMountTurnstile(true)
               setInputFocused(true)
             }}
             onChange={(e) => setContent(e.target.value)}
-            rows={compact ? (inputFocused || content.length > 0 ? 3 : 2) : 3}
+            rows={compact ? 3 : 3}
             maxLength={1000}
-            className={compact ? 'min-h-[64px] rounded-[10px]' : 'rounded-[12px]'}
+            className={compact ? 'min-h-[76px] rounded-[10px]' : 'rounded-[12px]'}
             placeholder={
               replyTarget
                 ? `回复 @${replyTarget.authorName}...`
                 : compact
-                  ? '发表评论...'
+                  ? '添加评论...'
                   : '写下你的想法，友善交流...'
             }
           />
@@ -470,29 +488,44 @@ export function CommentSection({
           )}
           {error && <FormAlert tone="error">{error}</FormAlert>}
           {notice && <FormAlert tone="success">{notice}</FormAlert>}
-          {(!compact || inputFocused || content.length > 0 || submitting) && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                {!compact || content.length > 0 ? `${content.length} / 1000` : ''}
-              </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              {!compact || content.length > 0 ? `${content.length} / 1000` : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              {compact && !submitting && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContent('')
+                    setReplyTarget(null)
+                    setInputFocused(false)
+                  }}
+                  className="btn-ghost h-8 rounded-full px-3 text-[12px]"
+                >
+                  取消
+                </button>
+              )}
               <Button type="submit" variant="primary" size={compact ? 'sm' : 'md'} loading={submitting} className="rounded-full px-4">
                 {!submitting && <Send className="h-3.5 w-3.5" />}
                 <span>{submitting ? '发送中...' : replyTarget ? '发送回复' : '发布'}</span>
               </Button>
             </div>
-          )}
+          </div>
         </form>
+        )
       ) : compact ? (
         <button
           type="button"
           onClick={() => setAuthModalOpen(true)}
-          className="mt-3 flex h-10 w-full items-center justify-between rounded-[10px] px-3.5 text-[13px] transition-colors hover:bg-[var(--surface-hover)]"
+          className="mt-3 flex h-10 w-full items-center justify-between rounded-full border px-4 text-[13px] transition-colors hover:border-[var(--border-strong)]"
           style={{
-            backgroundColor: 'var(--surface-subtle)',
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--surface)',
             color: 'var(--text-muted)',
           }}
         >
-          <span>登录后发表评论</span>
+          <span>添加评论...</span>
           <span className="text-[12px] font-medium" style={{ color: 'var(--text)' }}>
             登录
           </span>
