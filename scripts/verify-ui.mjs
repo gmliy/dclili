@@ -1502,9 +1502,14 @@ async function runFrontendPolishSuite(browser, token) {
         const hasBreadcrumbJsonLd = Array.from(document.querySelectorAll('script[type="application/ld+json"]')).some(
           (s) => (s.textContent || '').includes('BreadcrumbList'),
         )
-        const isolatedBackBtn = Array.from(document.querySelectorAll('a')).some((a) => {
+        const isolatedBackBtn = Array.from(mainEl.querySelectorAll('a')).some((a) => {
+          if (a.closest('[aria-label="文章标签"]') || breadcrumb.contains(a)) return false
           const txt = (a.textContent || '').trim()
-          return a.getBoundingClientRect().width > 0 && /^(←\s*)?(专栏文章|返回文章|返回视频|返回写真)$/.test(txt)
+          const hasLeftArrow = Boolean(a.querySelector('svg.lucide-arrow-left')) || txt.includes('←')
+          return (
+            a.getBoundingClientRect().width > 0 &&
+            (hasLeftArrow || /^(←\s*)?(专栏文章|返回文章|返回视频|返回写真)$/.test(txt))
+          )
         })
         return {
           ok:
@@ -1825,9 +1830,15 @@ async function runFrontendPolishSuite(browser, token) {
           const mobileBcCheck = await vpPage.evaluate(() => {
             const mbc = document.querySelector('[data-testid="breadcrumb-mobile"]')
             const txt = (mbc?.textContent || '').trim()
-            const hasBackLabel = Array.from(document.querySelectorAll('a')).some((a) =>
-              /^(←\s*)?专栏文章$/.test((a.textContent || '').trim()),
-            )
+            const mainEl = document.querySelector('main')
+            const hasBackLabel = mainEl
+              ? Array.from(mainEl.querySelectorAll('a')).some((a) => {
+                  if (a.closest('[aria-label="文章标签"]') || (mbc && mbc.contains(a))) return false
+                  const txt = (a.textContent || '').trim()
+                  const hasLeftArrow = Boolean(a.querySelector('svg.lucide-arrow-left')) || txt.includes('←')
+                  return a.getBoundingClientRect().width > 0 && (hasLeftArrow || /^(←\s*)?专栏文章$/.test(txt))
+                })
+              : false
             return {
               ok: Boolean(mbc && mbc.getBoundingClientRect().width > 0 && txt.includes('首页') && txt.includes('文章') && !hasBackLabel),
               txt,
