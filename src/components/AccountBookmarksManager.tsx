@@ -155,9 +155,27 @@ export function AccountBookmarksManager({
 
   if (items.length === 0) {
     return (
-      <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-        暂无收藏内容
-      </p>
+      <div className="flex flex-col items-center justify-center py-10 text-center">
+        <span
+          className="mb-3 flex h-11 w-11 items-center justify-center rounded-full border"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--surface-subtle)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          <BookmarkIcon className="h-5 w-5" strokeWidth={1.6} />
+        </span>
+        <p className="text-[14px] font-medium" style={{ color: 'var(--text)' }}>
+          暂无收藏内容
+        </p>
+        <p className="mt-1 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+          浏览视频、写真或文章时点击收藏，即可在这里按收藏夹分类管理
+        </p>
+        <Link prefetch={false} href="/explore" className="btn-outline mt-4 min-h-[40px] px-4 text-[13px]">
+          去发现内容
+        </Link>
+      </div>
     )
   }
 
@@ -304,13 +322,16 @@ export function AccountBookmarksManager({
         </FormAlert>
       )}
 
-      {/* 收藏列表 */}
+      {/* 统一标准封面卡片网格（与浏览记录、我的点赞严格共用 grid-cols-2 sm:grid-cols-3 gap-4） */}
       {filteredItems.length === 0 ? (
         <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-          暂无匹配内容
+          当前筛选条件下暂无匹配内容
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div
+          data-testid="account-bookmarks-grid"
+          className="grid grid-cols-2 gap-4 sm:grid-cols-3"
+        >
           {filteredItems.map((item) => {
             const Icon =
               item.targetType === 'videos'
@@ -321,7 +342,7 @@ export function AccountBookmarksManager({
             return (
               <div
                 key={item.bookmarkId}
-                className="flex items-start gap-3 rounded-[8px] border p-3 transition-colors"
+                className="group flex min-w-0 flex-col overflow-hidden rounded-[10px] border transition-colors"
                 style={{
                   backgroundColor: 'var(--surface)',
                   borderColor: 'var(--border)',
@@ -330,7 +351,7 @@ export function AccountBookmarksManager({
                 <Link
                   prefetch={false}
                   href={item.href}
-                  className="relative h-16 w-24 shrink-0 overflow-hidden rounded-[6px]"
+                  className="relative block aspect-[4/3] w-full overflow-hidden"
                   style={{ backgroundColor: 'var(--surface-muted)' }}
                 >
                   {item.coverUrl ? (
@@ -339,35 +360,44 @@ export function AccountBookmarksManager({
                       alt={item.title}
                       loading="lazy"
                       decoding="async"
-                      className="h-full w-full object-cover object-top"
+                      className="media-zoom h-full w-full object-cover object-top"
                     />
                   ) : (
                     <span
                       className="flex h-full w-full items-center justify-center"
                       style={{ color: 'var(--text-muted)' }}
                     >
-                      <Icon className="h-5 w-5 opacity-45" />
+                      <Icon className="h-6 w-6 opacity-40" />
                     </span>
                   )}
+                  <span className="absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-white">
+                    {TYPE_LABELS[item.targetType]}
+                  </span>
                 </Link>
 
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div>
+                <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5 p-2.5 sm:p-3">
+                  <div className="min-w-0">
                     <Link
                       prefetch={false}
                       href={item.href}
-                      className="line-clamp-1 text-sm font-medium hover:underline"
+                      className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity hover:opacity-75"
                       style={{ color: 'var(--text)' }}
                     >
                       {item.title}
                     </Link>
-                    <p className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      {TYPE_LABELS[item.targetType]} · {item.meta}
+                    <p
+                      className="tabular-nums mt-1 truncate text-[11px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {item.meta}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="w-[144px] shrink-0">
+                  <div
+                    className="flex items-center justify-between gap-1.5 border-t pt-2"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <div className="min-w-0 flex-1">
                       <Select
                         controlSize="sm"
                         aria-label={`选择 ${item.title} 所属收藏夹`}
@@ -387,12 +417,12 @@ export function AccountBookmarksManager({
                       type="button"
                       disabled={busyId === item.bookmarkId}
                       onClick={() => handleUnbookmark(item)}
-                      className="inline-flex min-h-8 items-center gap-1 rounded-[5px] px-2 text-[11px] transition-opacity hover:opacity-75 disabled:opacity-40"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--surface-subtle)] disabled:opacity-40"
                       style={{ color: 'var(--text-muted)' }}
                       title="取消收藏"
+                      aria-label={`取消收藏 ${item.title}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>移出</span>
                     </button>
                   </div>
                 </div>

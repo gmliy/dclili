@@ -1,15 +1,26 @@
-import { CheckCircle2, Crown, FileText, Film, Images, ShieldCheck } from 'lucide-react'
+import {
+  Bookmark as BookmarkIcon,
+  CheckCircle2,
+  Crown,
+  FileText,
+  Film,
+  Heart,
+  History,
+  Images,
+  ReceiptText,
+  Upload,
+  Users,
+} from 'lucide-react'
 import type { Metadata } from 'next'
 import nextDynamic from 'next/dynamic'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import React from 'react'
 
 import type { AccountBookmarkCardItem } from '@/components/AccountBookmarksManager'
 import { AccountTabs, type AccountTabKey } from '@/components/AccountTabs'
 import { ClearHistoryButton } from '@/components/ClearHistoryButton'
-import { ArticleCard, VideoCard } from '@/components/ContentCards'
 import { CreatorCard } from '@/components/CreatorCard'
-import { MasonryGallery } from '@/components/MasonryGallery'
 import { formatPrice } from '@/lib/payment'
 import {
   fetchArticlesForList,
@@ -41,8 +52,11 @@ import type {
   ViewHistoryItem,
 } from '@/payload-types'
 
-const AccountPanels = nextDynamic(() =>
-  import('@/components/AccountPanels').then((m) => m.AccountPanels),
+const AccountProfilePanel = nextDynamic(() =>
+  import('@/components/AccountPanels').then((m) => m.AccountProfilePanel),
+)
+const AccountSecurityPanel = nextDynamic(() =>
+  import('@/components/AccountPanels').then((m) => m.AccountSecurityPanel),
 )
 const OrderStatusPoller = nextDynamic(() =>
   import('@/components/OrderStatusPoller').then((m) => m.OrderStatusPoller),
@@ -134,6 +148,127 @@ const ORDER_STATUS_LABEL: Record<Order['status'], string> = {
   paid: '已支付',
   failed: '已关闭',
   refunded: '已退款',
+}
+
+type UnifiedMediaCardItem = {
+  key: string
+  targetType: TargetCollection
+  title: string
+  href: string
+  coverUrl: string | null
+  badge: string
+  meta: string
+}
+
+function AccountCardEmptyState({
+  icon: Icon,
+  title,
+  description,
+  actionHref,
+  actionLabel,
+}: {
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>
+  title: string
+  description: string
+  actionHref: string
+  actionLabel: string
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 text-center">
+      <span
+        className="mb-3 flex h-11 w-11 items-center justify-center rounded-full border"
+        style={{
+          borderColor: 'var(--border)',
+          backgroundColor: 'var(--surface-subtle)',
+          color: 'var(--text-muted)',
+        }}
+      >
+        <Icon className="h-5 w-5" strokeWidth={1.6} />
+      </span>
+      <p className="text-[14px] font-medium" style={{ color: 'var(--text)' }}>
+        {title}
+      </p>
+      <p className="mt-1 max-w-xs text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+        {description}
+      </p>
+      <Link
+        prefetch={false}
+        href={actionHref}
+        className="btn-outline mt-4 min-h-[40px] px-4 text-[13px]"
+      >
+        {actionLabel}
+      </Link>
+    </div>
+  )
+}
+
+function AccountUnifiedMediaGrid({
+  items,
+  testId,
+}: {
+  items: UnifiedMediaCardItem[]
+  testId: string
+}) {
+  return (
+    <div data-testid={testId} className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      {items.map((item) => {
+        const FallbackIcon =
+          item.targetType === 'videos'
+            ? Film
+            : item.targetType === 'galleries'
+              ? Images
+              : FileText
+        return (
+          <Link
+            key={item.key}
+            prefetch={false}
+            href={item.href}
+            className="group block min-w-0 overflow-hidden rounded-[10px] border transition-colors hover:border-[var(--border-strong)]"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div
+              className="relative aspect-[4/3] w-full overflow-hidden"
+              style={{ backgroundColor: 'var(--surface-muted)' }}
+            >
+              {item.coverUrl ? (
+                <img
+                  src={item.coverUrl}
+                  alt={item.title}
+                  loading="lazy"
+                  decoding="async"
+                  className="media-zoom h-full w-full object-cover object-top"
+                />
+              ) : (
+                <div
+                  className="flex h-full w-full items-center justify-center"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <FallbackIcon className="h-6 w-6 opacity-35" />
+                </div>
+              )}
+              <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-white">
+                {item.badge}
+              </span>
+            </div>
+            <div className="space-y-1 p-2.5 sm:p-3">
+              <h3
+                className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-75"
+                style={{ color: 'var(--text)' }}
+              >
+                {item.title}
+              </h3>
+              <p className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {item.meta}
+              </p>
+            </div>
+          </Link>
+        )
+      })}
+    </div>
+  )
 }
 
 export default async function AccountPage({
@@ -324,6 +459,8 @@ export default async function AccountPage({
   const vipActive = hasVipAccess(user)
   const vipDaysLeft = getVipRemainingDays(user)
   const displayName = getDisplayName(user)
+  const vipExpiresAtText = user.vipExpiresAt ? formatDateTime(user.vipExpiresAt) : null
+
   const bookmarkedVideoMap = new Map(bookmarkedContent.videos.map((v) => [v.id, v]))
   const bookmarkedGalleryMap = new Map(bookmarkedContent.galleries.map((g) => [g.id, g]))
   const bookmarkedArticleMap = new Map(bookmarkedContent.articles.map((a) => [a.id, a]))
@@ -341,7 +478,7 @@ export default async function AccountPage({
         folder,
         title: v.title,
         href: `/videos/${encodeURIComponent(v.slug)}`,
-        coverUrl: getMediaUrl(v.coverImage, 'thumbnail') || getMediaUrl(v.coverImage, 'card'),
+        coverUrl: getMediaUrl(v.coverImage, 'card') || getMediaUrl(v.coverImage, 'thumbnail'),
         meta: `${v.quality || '1080P'}${v.duration ? ` · ${v.duration}` : ''} · ${formatDate(v.publishedAt || v.createdAt)}`,
       })
     } else if (bm.targetType === 'galleries') {
@@ -369,98 +506,99 @@ export default async function AccountPage({
         folder,
         title: a.title,
         href: `/articles/${encodeURIComponent(a.slug)}`,
-        coverUrl: getMediaUrl(a.coverImage, 'thumbnail') || getMediaUrl(a.coverImage, 'card'),
-        meta: formatDate(a.publishedAt || a.createdAt),
-      })
-    }
-  }
-
-  const historyVideoMap = new Map(historyContent.videos.map((v) => [v.id, v]))
-  const historyGalleryMap = new Map(historyContent.galleries.map((g) => [g.id, g]))
-  const historyArticleMap = new Map(historyContent.articles.map((a) => [a.id, a]))
-
-  const unifiedHistoryCards: Array<{
-    key: string
-    targetType: TargetCollection
-    title: string
-    href: string
-    coverUrl: string | null
-    badge: string
-    meta: string
-  }> = []
-  const seenHistoryKeys = new Set<string>()
-  for (const h of historyItems) {
-    const dedupKey = `${h.targetType}-${h.targetId}`
-    if (seenHistoryKeys.has(dedupKey)) continue
-    seenHistoryKeys.add(dedupKey)
-    if (h.targetType === 'videos') {
-      const v = historyVideoMap.get(h.targetId)
-      if (!v) continue
-      unifiedHistoryCards.push({
-        key: `hist-v-${v.id}`,
-        targetType: 'videos',
-        title: v.title,
-        href: `/videos/${encodeURIComponent(v.slug)}`,
-        coverUrl: getMediaUrl(v.coverImage, 'card') || getMediaUrl(v.coverImage, 'thumbnail'),
-        badge: v.duration || '视频',
-        meta: formatDate(v.publishedAt || v.createdAt),
-      })
-    } else if (h.targetType === 'galleries') {
-      const g = historyGalleryMap.get(h.targetId)
-      if (!g) continue
-      const imgCount =
-        typeof g.imageCount === 'number' && g.imageCount > 0 ? g.imageCount : (g.images?.length ?? 0)
-      unifiedHistoryCards.push({
-        key: `hist-g-${g.id}`,
-        targetType: 'galleries',
-        title: g.title,
-        href: `/galleries/${encodeURIComponent(g.slug)}`,
-        coverUrl: getMediaUrl(g.coverImage, 'card') || getMediaUrl(g.coverImage, 'thumbnail'),
-        badge: imgCount > 0 ? `${imgCount}P` : '写真',
-        meta: formatDate(g.publishedAt || g.createdAt),
-      })
-    } else if (h.targetType === 'articles') {
-      const a = historyArticleMap.get(h.targetId)
-      if (!a) continue
-      unifiedHistoryCards.push({
-        key: `hist-a-${a.id}`,
-        targetType: 'articles',
-        title: a.title,
-        href: `/articles/${encodeURIComponent(a.slug)}`,
         coverUrl: getMediaUrl(a.coverImage, 'card') || getMediaUrl(a.coverImage, 'thumbnail'),
-        badge: '文章',
         meta: formatDate(a.publishedAt || a.createdAt),
       })
     }
   }
+
+  const buildUnifiedCards = (
+    entries: Array<{ targetType: TargetCollection; targetId: number }>,
+    content: { videos: Video[]; galleries: Gallery[]; articles: Article[] },
+    prefix: string,
+  ): UnifiedMediaCardItem[] => {
+    const vMap = new Map(content.videos.map((v) => [v.id, v]))
+    const gMap = new Map(content.galleries.map((g) => [g.id, g]))
+    const aMap = new Map(content.articles.map((a) => [a.id, a]))
+    const seen = new Set<string>()
+    const cards: UnifiedMediaCardItem[] = []
+
+    for (const entry of entries) {
+      const dedupKey = `${entry.targetType}-${entry.targetId}`
+      if (seen.has(dedupKey)) continue
+      seen.add(dedupKey)
+      if (entry.targetType === 'videos') {
+        const v = vMap.get(entry.targetId)
+        if (!v) continue
+        cards.push({
+          key: `${prefix}-v-${v.id}`,
+          targetType: 'videos',
+          title: v.title,
+          href: `/videos/${encodeURIComponent(v.slug)}`,
+          coverUrl: getMediaUrl(v.coverImage, 'card') || getMediaUrl(v.coverImage, 'thumbnail'),
+          badge: v.duration || '视频',
+          meta: formatDate(v.publishedAt || v.createdAt),
+        })
+      } else if (entry.targetType === 'galleries') {
+        const g = gMap.get(entry.targetId)
+        if (!g) continue
+        const imgCount =
+          typeof g.imageCount === 'number' && g.imageCount > 0 ? g.imageCount : (g.images?.length ?? 0)
+        cards.push({
+          key: `${prefix}-g-${g.id}`,
+          targetType: 'galleries',
+          title: g.title,
+          href: `/galleries/${encodeURIComponent(g.slug)}`,
+          coverUrl: getMediaUrl(g.coverImage, 'card') || getMediaUrl(g.coverImage, 'thumbnail'),
+          badge: imgCount > 0 ? `${imgCount}P` : '写真',
+          meta: formatDate(g.publishedAt || g.createdAt),
+        })
+      } else if (entry.targetType === 'articles') {
+        const a = aMap.get(entry.targetId)
+        if (!a) continue
+        cards.push({
+          key: `${prefix}-a-${a.id}`,
+          targetType: 'articles',
+          title: a.title,
+          href: `/articles/${encodeURIComponent(a.slug)}`,
+          coverUrl: getMediaUrl(a.coverImage, 'card') || getMediaUrl(a.coverImage, 'thumbnail'),
+          badge: '文章',
+          meta: formatDate(a.publishedAt || a.createdAt),
+        })
+      }
+    }
+    return cards
+  }
+
+  const unifiedHistoryCards = buildUnifiedCards(historyItems, historyContent, 'hist')
+  const unifiedLikedCards = buildUnifiedCards(likes, likedContent, 'like')
 
   const totalBookmarked = bookmarkCardItems.length
-  const totalLiked =
-    likedContent.videos.length + likedContent.galleries.length + likedContent.articles.length
+  const totalLiked = unifiedLikedCards.length
   const totalHistory = unifiedHistoryCards.length
-
-  const defaultTab: AccountTabKey =
-    rawTab === 'activity' || rawTab === 'history'
-      ? 'activity'
-      : rawTab === 'records' || paid === '1'
-        ? 'records'
-        : 'profile'
-  const totalActivityCount = totalBookmarked + totalLiked + followedAuthors.length + totalHistory
   const totalRecordsCount = submissions.length + orders.length
 
-  const overviewStats = [
-    { label: '收藏', value: totalBookmarked },
-    { label: '点赞', value: totalLiked },
-    { label: '关注', value: followedAuthors.length },
-    { label: '投稿', value: submissions.length },
-  ]
+  const defaultTab: AccountTabKey =
+    rawTab === 'bookmarks'
+      ? 'bookmarks'
+      : rawTab === 'history' || rawTab === 'activity'
+        ? 'history'
+        : rawTab === 'likes'
+          ? 'likes'
+          : rawTab === 'following'
+            ? 'following'
+            : rawTab === 'records' || paid === '1'
+              ? 'records'
+              : rawTab === 'security'
+                ? 'security'
+                : 'profile'
 
   return (
-    <div className="mx-auto max-w-[1040px] space-y-7 pb-8">
+    <div className="mx-auto max-w-[1120px] space-y-5 pb-8">
       {/* 会员即将到期提醒 */}
       {vipDaysLeft !== null && vipDaysLeft <= 7 && (
         <div
-          className="flex flex-col justify-between gap-3 rounded-[8px] border px-4 py-3.5 sm:flex-row sm:items-center"
+          className="flex flex-col justify-between gap-3 rounded-[10px] border px-4 py-3.5 sm:flex-row sm:items-center"
           style={{
             backgroundColor: 'var(--vip-soft)',
             borderColor: 'var(--vip-border)',
@@ -469,127 +607,17 @@ export default async function AccountPage({
         >
           <p className="text-[13px] leading-relaxed">
             <span className="font-medium">
-              会员将于 {vipDaysLeft} 天后到期（{formatDateTime(user.vipExpiresAt)}）
+              会员将于 {vipDaysLeft} 天后到期（{vipExpiresAtText}）
             </span>
             <span className="ml-1.5" style={{ color: 'var(--text-secondary)' }}>
               续费将自动顺延时长
             </span>
           </p>
-          <Link prefetch={false} href="/vip" className="btn-primary h-8 px-3.5 text-[12.5px]">
+          <Link prefetch={false} href="/vip" className="btn-primary min-h-[38px] px-4 text-[12.5px]">
             立即续费
           </Link>
         </div>
       )}
-
-      {/* 极简顶部信息 + 单行 4 列数据条 */}
-      <header className="space-y-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 items-center gap-3.5">
-            {initialAvatarUrl ? (
-              <img
-                src={initialAvatarUrl}
-                alt={displayName}
-                width={56}
-                height={56}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                className="h-12 w-12 shrink-0 rounded-full border object-cover sm:h-14 sm:w-14"
-                style={{ borderColor: 'var(--border)' }}
-              />
-            ) : (
-              <span
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-semibold sm:h-14 sm:w-14"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-              >
-                {displayName.slice(0, 1).toUpperCase()}
-              </span>
-            )}
-
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1
-                  className="truncate text-[20px] font-semibold tracking-[-0.02em] sm:text-[24px]"
-                  style={{ color: 'var(--text)' }}
-                >
-                  {displayName}
-                </h1>
-                <span
-                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium"
-                  style={
-                    vipActive
-                      ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
-                      : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
-                  }
-                >
-                  {vipActive && <Crown className="h-3 w-3" />}
-                  {user.role === 'admin' ? '管理员' : vipActive ? '会员' : '普通账号'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-                <span className="truncate">{user.email}</span>
-                {vipActive && user.vipExpiresAt && (
-                  <span className="tabular-nums">· 有效至 {formatDateTime(user.vipExpiresAt)}</span>
-                )}
-                {user.emailVerified === false && (
-                  <span style={{ color: 'var(--warning)' }}>· 邮箱未验证</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {user.role !== 'admin' && !vipActive && (
-              <Link prefetch={false} href="/vip" className="btn-primary h-9 px-4 text-[13px]">
-                <Crown className="h-3.5 w-3.5" />
-                <span>开通会员</span>
-              </Link>
-            )}
-            {user.role !== 'admin' && vipActive && user.vipExpiresAt && (
-              <Link prefetch={false} href="/vip" className="btn-outline h-9 px-3.5 text-[13px]">
-                <Crown className="h-3.5 w-3.5" />
-                <span>续费会员</span>
-              </Link>
-            )}
-            {user.role === 'admin' && (
-              <>
-                <Link prefetch={false} href="/admin-tools" className="btn-outline h-9 px-3 text-[13px]">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>运营工具</span>
-                </Link>
-                <Link prefetch={false} href="/admin" className="btn-outline h-9 px-3 text-[13px]">
-                  <span>后台</span>
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* 紧凑单行 4 列数据条 */}
-        <dl
-          className="grid grid-cols-4 divide-x border-y py-3"
-          style={{ borderColor: 'var(--border)' }}
-        >
-          {overviewStats.map((stat) => (
-            <div
-              key={stat.label}
-              className="flex flex-col items-center justify-center px-2 text-center sm:flex-row sm:items-baseline sm:gap-2"
-              style={{ borderColor: 'var(--border)' }}
-            >
-              <dt className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                {stat.label}
-              </dt>
-              <dd
-                className="tabular-nums text-[16px] font-semibold tracking-tight sm:text-[18px]"
-                style={{ color: 'var(--text)' }}
-              >
-                {stat.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </header>
 
       {/* 支付结果提示 */}
       {paid === '1' &&
@@ -600,7 +628,7 @@ export default async function AccountPage({
           const isConfirmedPaid = matchedOrder?.status === 'paid'
           return (
             <div
-              className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-[13px]"
+              className="flex items-center gap-2.5 rounded-[10px] border px-4 py-3 text-[13px]"
               style={
                 isConfirmedPaid
                   ? {
@@ -626,12 +654,28 @@ export default async function AccountPage({
           )
         })()}
 
+      {/* 桌面端左 240px 名片菜单 + 右 1fr 卡片区；移动端/iPad 顶部紧凑名片 + 横向分段 Tab */}
       <AccountTabs
         defaultTab={defaultTab}
-        activityCount={totalActivityCount}
-        recordsCount={totalRecordsCount}
+        user={{
+          displayName,
+          email: user.email,
+          avatarUrl: initialAvatarUrl,
+          role: user.role,
+          vipActive,
+          vipExpiresAtText,
+          emailVerified: user.emailVerified !== false,
+        }}
+        counts={{
+          bookmarks: totalBookmarked,
+          history: totalHistory,
+          likes: totalLiked,
+          following: followedAuthors.length,
+          submissions: submissions.length,
+          records: totalRecordsCount,
+        }}
         profileSlot={
-          <AccountPanels
+          <AccountProfilePanel
             initialNickname={user.nickname || ''}
             initialBio={user.bio || ''}
             initialAvatarUrl={initialAvatarUrl}
@@ -640,190 +684,221 @@ export default async function AccountPage({
             emailVerified={user.emailVerified !== false}
             role={user.role}
             isVipActive={vipActive}
-            vipExpiresAtText={user.vipExpiresAt ? formatDateTime(user.vipExpiresAt) : null}
+            vipExpiresAtText={vipExpiresAtText}
           />
         }
-        activitySlot={
-          <>
-            {/* 最近浏览 */}
-            {totalHistory > 0 && (
-              <section id="history" className="scroll-mt-24 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                    <span>最近浏览</span>
-                    <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
-                      {totalHistory}
-                    </span>
-                  </h2>
-                  <ClearHistoryButton />
-                </div>
-                <div
-                  data-testid="account-history-grid"
-                  className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"
-                >
-                  {unifiedHistoryCards.map((item) => {
-                    const FallbackIcon =
-                      item.targetType === 'videos'
-                        ? Film
-                        : item.targetType === 'galleries'
-                          ? Images
-                          : FileText
-                    return (
-                      <Link
-                        key={item.key}
-                        prefetch={false}
-                        href={item.href}
-                        className="group block min-w-0"
-                      >
-                        <div
-                          className="relative aspect-[4/3] w-full overflow-hidden rounded-[10px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08]"
-                          style={{ backgroundColor: 'var(--surface-muted)' }}
-                        >
-                          {item.coverUrl ? (
-                            <img
-                              src={item.coverUrl}
-                              alt={item.title}
-                              loading="lazy"
-                              decoding="async"
-                              className="media-zoom h-full w-full object-cover object-top"
-                            />
-                          ) : (
-                            <div
-                              className="flex h-full w-full items-center justify-center"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              <FallbackIcon className="h-7 w-7 opacity-35" />
-                            </div>
-                          )}
-                          <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-white">
-                            {item.badge}
-                          </span>
-                        </div>
-                        <div className="pt-2 space-y-0.5">
-                          <h3
-                            className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-75"
-                            style={{ color: 'var(--text)' }}
-                          >
-                            {item.title}
-                          </h3>
-                          <p className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {item.meta}
-                          </p>
-                        </div>
-                      </Link>
-                    )
-                  })}
-                </div>
-              </section>
-            )}
-
-            {/* 我的收藏 */}
-            <section
-              id="bookmarks"
-              className={`cv-auto scroll-mt-24 space-y-4 ${totalHistory > 0 ? 'border-t pt-8' : ''}`}
-              style={totalHistory > 0 ? { borderColor: 'var(--border)' } : undefined}
+        bookmarksSlot={
+          <section
+            id="bookmarks"
+            className="scroll-mt-24 rounded-[12px] border p-5 sm:p-6"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div
+              className="mb-5 flex items-center justify-between gap-2 border-b pb-4"
+              style={{ borderColor: 'var(--border)' }}
             >
-              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                <span>收藏</span>
-                <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
-                  {totalBookmarked}
-                </span>
-              </h2>
-              <AccountBookmarksManager initialItems={bookmarkCardItems} initialFolder={rawFolder} />
-            </section>
+              <div className="flex items-center gap-2">
+                <BookmarkIcon
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                  strokeWidth={1.7}
+                />
+                <h2 className="flex items-baseline gap-2 text-[15.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                  <span>我的收藏</span>
+                  <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                    {totalBookmarked}
+                  </span>
+                </h2>
+              </div>
+            </div>
+            <AccountBookmarksManager initialItems={bookmarkCardItems} initialFolder={rawFolder} />
+          </section>
+        }
+        historySlot={
+          <section
+            id="history"
+            className="scroll-mt-24 rounded-[12px] border p-5 sm:p-6"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div
+              className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b pb-4"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center gap-2">
+                <History
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: 'var(--text-muted)' }}
+                  strokeWidth={1.7}
+                />
+                <h2 className="flex items-baseline gap-2 text-[15.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                  <span>浏览记录</span>
+                  <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                    {totalHistory}
+                  </span>
+                </h2>
+              </div>
+              {totalHistory > 0 && <ClearHistoryButton />}
+            </div>
 
-            {/* 我的点赞 */}
-            <section className="cv-auto space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
-              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                <span>点赞</span>
+            {totalHistory === 0 ? (
+              <AccountCardEmptyState
+                icon={History}
+                title="暂无浏览记录"
+                description="最近观看的视频、写真与文章会自动保存在这里，方便随时继续浏览"
+                actionHref="/explore"
+                actionLabel="去发现内容"
+              />
+            ) : (
+              <AccountUnifiedMediaGrid items={unifiedHistoryCards} testId="account-history-grid" />
+            )}
+          </section>
+        }
+        likesSlot={
+          <section
+            className="rounded-[12px] border p-5 sm:p-6"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div
+              className="mb-5 flex items-center gap-2 border-b pb-4"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <Heart
+                className="h-4 w-4 shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+                strokeWidth={1.7}
+              />
+              <h2 className="flex items-baseline gap-2 text-[15.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                <span>我的点赞</span>
                 <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
                   {totalLiked}
                 </span>
               </h2>
-              {totalLiked === 0 ? (
-                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  暂无点赞记录
-                </p>
-              ) : (
-                <div className="space-y-6">
-                  {likedContent.videos.length > 0 && (
-                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                      {likedContent.videos.map((video) => (
-                        <VideoCard key={`lk-v-${video.id}`} video={video} />
-                      ))}
-                    </div>
-                  )}
-                  {likedContent.galleries.length > 0 && (
-                    <MasonryGallery galleries={likedContent.galleries} columns="compact" keyPrefix="lk-g" />
-                  )}
-                  {likedContent.articles.length > 0 && (
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                      {likedContent.articles.map((article) => (
-                        <ArticleCard key={`lk-a-${article.id}`} article={article} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
+            </div>
 
-            {/* 我的关注 */}
-            <section className="space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
-              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                <span>关注</span>
+            {totalLiked === 0 ? (
+              <AccountCardEmptyState
+                icon={Heart}
+                title="暂无点赞记录"
+                description="为喜欢的视频、写真与文章点个赞，它们会统一归档在这里"
+                actionHref="/explore"
+                actionLabel="探索精选"
+              />
+            ) : (
+              <AccountUnifiedMediaGrid items={unifiedLikedCards} testId="account-likes-grid" />
+            )}
+          </section>
+        }
+        followingSlot={
+          <section
+            className="rounded-[12px] border p-5 sm:p-6"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div
+              className="mb-5 flex items-center gap-2 border-b pb-4"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <Users
+                className="h-4 w-4 shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+                strokeWidth={1.7}
+              />
+              <h2 className="flex items-baseline gap-2 text-[15.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                <span>关注作者</span>
                 <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
                   {followedAuthors.length}
                 </span>
               </h2>
-              {followedAuthors.length === 0 ? (
-                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  暂无关注的作者
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {followedAuthors.map((author) => (
-                    <CreatorCard key={author.id} creator={author} variant="row" />
-                  ))}
-                </div>
-              )}
-            </section>
-          </>
+            </div>
+
+            {followedAuthors.length === 0 ? (
+              <AccountCardEmptyState
+                icon={Users}
+                title="暂无关注的作者"
+                description="关注喜欢的创作者，第一时间追踪他们发布的最新写真与视频"
+                actionHref="/creators"
+                actionLabel="浏览创作者"
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {followedAuthors.map((author) => (
+                  <CreatorCard key={author.id} creator={author} variant="row" />
+                ))}
+              </div>
+            )}
+          </section>
         }
         recordsSlot={
-          <>
-            {/* 投稿记录 */}
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                  <span>投稿记录</span>
-                  <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
-                    {submissions.length}
-                  </span>
-                </h2>
-                <Link prefetch={false} href="/submit" className="btn-outline h-8 px-3 text-[12.5px]">
-                  去投稿
+          <div className="space-y-5">
+            {/* 投稿记录卡片 */}
+            <section
+              className="rounded-[12px] border p-5 sm:p-6"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+              }}
+            >
+              <div
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-4"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <div className="flex items-center gap-2">
+                  <Upload
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                    strokeWidth={1.7}
+                  />
+                  <h2 className="flex items-baseline gap-2 text-[15.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                    <span>投稿记录</span>
+                    <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {submissions.length}
+                    </span>
+                  </h2>
+                </div>
+                <Link
+                  prefetch={false}
+                  href="/submit"
+                  className="btn-outline min-h-[36px] px-3 text-[12.5px]"
+                >
+                  立即投稿
                 </Link>
               </div>
+
               {submissions.length === 0 ? (
-                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  暂无投稿记录
-                </p>
+                <AccountCardEmptyState
+                  icon={Upload}
+                  title="暂无投稿记录"
+                  description="分享你的精选视频、高清写真或原创文章，审核通过后将在站点展示"
+                  actionHref="/submit"
+                  actionLabel="立即投稿"
+                />
               ) : (
-                <div className="overflow-x-auto border-y" style={{ borderColor: 'var(--border)' }}>
-                  <table className="w-full min-w-[520px] text-left text-[13px]">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[500px] text-left text-[13px]">
                     <thead>
-                      <tr className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                        <th className="py-3 pr-4 font-medium">类型</th>
-                        <th className="px-4 py-3 font-medium">标题</th>
-                        <th className="px-4 py-3 font-medium">状态</th>
-                        <th className="py-3 pl-4 text-right font-medium">时间</th>
+                      <tr className="border-b text-[12px]" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                        <th className="py-2.5 pr-4 font-medium">类型</th>
+                        <th className="px-4 py-2.5 font-medium">标题</th>
+                        <th className="px-4 py-2.5 font-medium">状态</th>
+                        <th className="py-2.5 pl-4 text-right font-medium">时间</th>
                       </tr>
                     </thead>
                     <tbody>
                       {submissions.map((item) => (
                         <tr
                           key={item.key}
-                          className="border-t"
+                          className="border-b last:border-b-0"
                           style={{ borderColor: 'var(--border)' }}
                         >
                           <td className="py-3 pr-4 text-[12px]" style={{ color: 'var(--text-muted)' }}>
@@ -869,35 +944,66 @@ export default async function AccountPage({
               )}
             </section>
 
-            {/* 订单记录 */}
-            <section className="cv-auto space-y-4 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
-              <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
-                <span>订单记录</span>
-                <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
-                  {orders.length}
-                </span>
-              </h2>
+            {/* 订单记录卡片 */}
+            <section
+              className="rounded-[12px] border p-5 sm:p-6"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+              }}
+            >
+              <div
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-4"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <div className="flex items-center gap-2">
+                  <ReceiptText
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: 'var(--text-muted)' }}
+                    strokeWidth={1.7}
+                  />
+                  <h2 className="flex items-baseline gap-2 text-[15.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                    <span>订单记录</span>
+                    <span className="tabular-nums text-[12px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {orders.length}
+                    </span>
+                  </h2>
+                </div>
+                <Link
+                  prefetch={false}
+                  href="/vip"
+                  className="btn-outline min-h-[36px] px-3 text-[12.5px]"
+                >
+                  <Crown className="h-3.5 w-3.5" />
+                  <span>查看会员权益</span>
+                </Link>
+              </div>
+
               {orders.length === 0 ? (
-                <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  暂无订单记录
-                </p>
+                <AccountCardEmptyState
+                  icon={ReceiptText}
+                  title="暂无订单记录"
+                  description="开通会员套餐或使用卡密兑换后，相关记录将展示在这里"
+                  actionHref="/vip"
+                  actionLabel="查看会员权益"
+                />
               ) : (
-                <div className="overflow-x-auto border-y" style={{ borderColor: 'var(--border)' }}>
-                  <table className="w-full min-w-[540px] text-left text-[13px]">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-left text-[13px]">
                     <thead>
-                      <tr className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                        <th className="py-3 pr-4 font-medium">订单号</th>
-                        <th className="px-4 py-3 font-medium">套餐</th>
-                        <th className="px-4 py-3 font-medium">金额</th>
-                        <th className="px-4 py-3 font-medium">状态</th>
-                        <th className="py-3 pl-4 text-right font-medium">时间</th>
+                      <tr className="border-b text-[12px]" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+                        <th className="py-2.5 pr-4 font-medium">订单号</th>
+                        <th className="px-4 py-2.5 font-medium">套餐</th>
+                        <th className="px-4 py-2.5 font-medium">金额</th>
+                        <th className="px-4 py-2.5 font-medium">状态</th>
+                        <th className="py-2.5 pl-4 text-right font-medium">时间</th>
                       </tr>
                     </thead>
                     <tbody>
                       {orders.map((order) => (
                         <tr
                           key={order.id}
-                          className="border-t"
+                          className="border-b last:border-b-0"
                           style={{ borderColor: 'var(--border)' }}
                         >
                           <td className="py-3 pr-4 font-mono text-[12px]" style={{ color: 'var(--text-secondary)' }}>
@@ -948,8 +1054,9 @@ export default async function AccountPage({
                 </div>
               )}
             </section>
-          </>
+          </div>
         }
+        securitySlot={<AccountSecurityPanel />}
       />
     </div>
   )

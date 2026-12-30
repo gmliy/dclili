@@ -18,6 +18,7 @@ import { formatPrice, getPaymentCapabilities } from '@/lib/payment'
 import {
   formatDateTime,
   getCurrentUser,
+  getDisplayName,
   getPayloadClient,
   getServerUrl,
   getSiteSettings,
@@ -53,7 +54,7 @@ const VIP_PERKS = [
   {
     icon: Film,
     title: '高清视频',
-    description: '全站视频无限制观看，支持多线路切换与播放进度记忆。',
+    description: '全站会员视频无限制观看，自动保存最近播放记录。',
   },
   {
     icon: Images,
@@ -63,7 +64,7 @@ const VIP_PERKS = [
   {
     icon: BookOpen,
     title: '专栏文章',
-    description: '无限制阅读全站专栏文章与专题长文。',
+    description: '无限制阅读全站深度专栏与专题长文。',
   },
   {
     icon: ShieldCheck,
@@ -83,7 +84,7 @@ const VIP_FAQS = [
   },
   {
     q: '兑换码如何使用？',
-    a: '登录账号后，在本页「卡密兑换」或「个人中心」输入兑换码提交即可完成开通或续费。',
+    a: '登录账号后，在本页「卡密兑换」或「个人中心」直接粘贴兑换码提交即可完成开通或续费。',
   },
 ]
 
@@ -209,9 +210,22 @@ export default async function VipPage({
   )
 
   const hasPlans = plans.length > 0
+  const statusLabel = !user
+    ? '未登录'
+    : user.role === 'admin'
+      ? '管理员'
+      : isLifetimeVip
+        ? '永久会员'
+        : isExpiringSoon
+          ? `剩余 ${remainingDays} 天`
+          : vipActive
+            ? '会员生效中'
+            : isExpired
+              ? '已过期'
+              : '普通账号'
 
   return (
-    <div className="mx-auto max-w-[960px] space-y-10 pb-8">
+    <div className="mx-auto max-w-[1040px] space-y-7 pb-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, '\\u003c') }}
@@ -221,78 +235,11 @@ export default async function VipPage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
       />
 
-      {/* 极简页头 */}
-      <header className="space-y-4 border-b pb-6" style={{ borderColor: 'var(--border)' }}>
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div className="space-y-1.5">
-            <h1 className="page-title">{siteName} 会员</h1>
-            <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              全站高清视频、原图写真与专栏文章无限制浏览
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
-            {!user ? (
-              <Link prefetch={false} href="/login?redirect=/vip" className="btn-outline h-8 px-3 text-[12.5px]">
-                登录账号
-              </Link>
-            ) : (
-              <>
-                <span
-                  className="inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[12px] font-medium"
-                  style={
-                    isExpiringSoon
-                      ? { backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }
-                      : vipActive
-                        ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
-                        : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
-                  }
-                >
-                  {isExpiringSoon ? (
-                    <Clock className="h-3.5 w-3.5" />
-                  ) : vipActive ? (
-                    <Crown className="h-3.5 w-3.5" />
-                  ) : null}
-                  <span>
-                    {user.role === 'admin'
-                      ? '管理员'
-                      : isLifetimeVip
-                        ? '永久会员'
-                        : isExpiringSoon
-                          ? `剩余 ${remainingDays} 天`
-                          : vipActive
-                            ? '会员生效中'
-                            : isExpired
-                              ? '已过期'
-                              : '普通账号'}
-                  </span>
-                </span>
-                {vipActive && !isLifetimeVip && user.vipExpiresAt && (
-                  <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                    至 {formatDateTime(user.vipExpiresAt)}
-                  </span>
-                )}
-                {recentOrders.length > 0 && (
-                  <Link
-                    prefetch={false}
-                    href="/account?tab=records"
-                    className="transition-colors hover:text-[var(--text)]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    订单记录 →
-                  </Link>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
       {/* 支付结果状态反馈 */}
       {paid === '1' && (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-[13px]"
+          className="flex items-center gap-2.5 rounded-[10px] border px-4 py-3 text-[13px]"
           style={{
             backgroundColor: 'var(--success-soft)',
             borderColor: 'var(--success-border)',
@@ -307,7 +254,7 @@ export default async function VipPage({
       {(canceled === '1' || failed === '1') && (
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3 text-[13px]"
+          className="flex items-center gap-2.5 rounded-[10px] border px-4 py-3 text-[13px]"
           style={{
             backgroundColor: failed === '1' ? 'var(--danger-soft)' : 'var(--warning-soft)',
             borderColor: failed === '1' ? 'var(--danger-border)' : 'var(--warning-border)',
@@ -323,7 +270,129 @@ export default async function VipPage({
         </div>
       )}
 
-      {/* 在线套餐（仅有上架套餐时展示）+ 卡密兑换（无套餐时直接置顶为主操作区） */}
+      {/* 顶部核心区：左侧深炭黑哑光质感会员身份卡 + 右侧紧凑卡密兑换功能卡 */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
+        <section
+          data-testid="vip-identity-card"
+          aria-label="会员身份卡"
+          className="relative flex flex-col justify-between overflow-hidden rounded-[12px] p-5 sm:p-6 lg:col-span-7"
+          style={{
+            backgroundColor: '#161618',
+            border: '1px solid rgba(197, 165, 114, 0.34)',
+            color: '#F5F5F5',
+          }}
+        >
+          {/* 顶部克制香槟金发丝线 */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+            style={{ backgroundColor: 'rgba(197, 165, 114, 0.65)' }}
+          />
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Crown className="h-4 w-4 shrink-0" style={{ color: '#D4B785' }} strokeWidth={1.8} />
+                <span
+                  className="text-[11.5px] font-medium tracking-[0.16em] uppercase"
+                  style={{ color: '#D4B785' }}
+                >
+                  {siteName} MEMBERSHIP
+                </span>
+              </div>
+
+              <span
+                className="tabular-nums inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 text-[11.5px] font-medium"
+                style={
+                  isExpiringSoon
+                    ? {
+                        backgroundColor: 'rgba(250, 204, 21, 0.14)',
+                        color: '#FDE047',
+                        border: '1px solid rgba(250, 204, 21, 0.28)',
+                      }
+                    : vipActive
+                      ? {
+                          backgroundColor: 'rgba(197, 165, 114, 0.16)',
+                          color: '#E6CFA3',
+                          border: '1px solid rgba(197, 165, 114, 0.36)',
+                        }
+                      : {
+                          backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                          color: '#B8B8BE',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                        }
+                }
+              >
+                {isExpiringSoon && <Clock className="h-3 w-3" />}
+                <span>{statusLabel}</span>
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-white sm:text-[26px]">
+                {siteName} 会员
+              </h1>
+              <p className="text-[13.5px] leading-relaxed" style={{ color: '#B4B4BC' }}>
+                {user
+                  ? isLifetimeVip
+                    ? `${getDisplayName(user)} · 已拥有全站永久访问权限`
+                    : vipActive && user.vipExpiresAt
+                      ? `${getDisplayName(user)} · 有效期至 ${formatDateTime(user.vipExpiresAt)}`
+                      : isExpired
+                        ? `${getDisplayName(user)} · 会员已到期，兑换或续费立即恢复权益`
+                        : `${getDisplayName(user)} · 开通或兑换卡密，畅享全站视频、写真与专栏`
+                  : '登录后开通或兑换卡密，畅享全站高清视频、原图写真与专栏文章'}
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-3.5 text-[12.5px]"
+            style={{ borderColor: 'rgba(255, 255, 255, 0.1)' }}
+          >
+            {user ? (
+              <>
+                <span className="tabular-nums truncate" style={{ color: '#9A9AA3' }}>
+                  {vipActive && !isLifetimeVip && user.vipExpiresAt
+                    ? `到期时间：${formatDateTime(user.vipExpiresAt)}`
+                    : isLifetimeVip
+                      ? '到期时间：永久有效'
+                      : `当前账号：${user.email}`}
+                </span>
+                <Link
+                  prefetch={false}
+                  href="/account?tab=records"
+                  className="shrink-0 font-medium transition-opacity hover:opacity-80"
+                  style={{ color: '#DFC596' }}
+                >
+                  {recentOrders.length > 0 ? '订单记录 →' : '个人中心 →'}
+                </Link>
+              </>
+            ) : (
+              <>
+                <span style={{ color: '#9A9AA3' }}>已有账号？登录后可查看当前有效期</span>
+                <Link
+                  prefetch={false}
+                  href="/login?redirect=/vip"
+                  className="inline-flex min-h-[34px] shrink-0 items-center rounded-[6px] px-3 text-[12.5px] font-medium transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: '#D4B785',
+                    color: '#161618',
+                  }}
+                >
+                  登录账号
+                </Link>
+              </>
+            )}
+          </div>
+        </section>
+
+        <div className="lg:col-span-5">
+          <VipRedeemCard isLoggedIn={Boolean(user)} primary={!hasPlans} />
+        </div>
+      </div>
+
+      {/* 在线套餐（仅有上架套餐时展示） */}
       {hasPlans && (
         <VipPlanGrid
           plans={plans}
@@ -334,12 +403,16 @@ export default async function VipPage({
         />
       )}
 
-      <VipRedeemCard isLoggedIn={Boolean(user)} primary={!hasPlans} />
-
       {/* 最近订单速览（仅已登录且存在订单时展示） */}
       {user && recentOrders.length > 0 && (
-        <section className="cv-auto space-y-3 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-baseline justify-between gap-2">
+        <section
+          className="cv-auto rounded-[12px] border p-5"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+          }}
+        >
+          <div className="mb-3 flex items-baseline justify-between gap-2">
             <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
               最近订单
             </h2>
@@ -352,11 +425,11 @@ export default async function VipPage({
               全部订单 →
             </Link>
           </div>
-          <div className="divide-y border-y" style={{ borderColor: 'var(--border)' }}>
+          <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
             {recentOrders.map((order) => (
               <div
                 key={order.id}
-                className="flex items-center justify-between gap-3 py-3"
+                className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                 style={{ borderColor: 'var(--border)' }}
               >
                 <div className="min-w-0">
@@ -385,23 +458,35 @@ export default async function VipPage({
         </section>
       )}
 
-      {/* 会员权益（紧凑 2×2 网格） */}
-      <section className="cv-auto space-y-5 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+      {/* 会员权益：2×2 细边框卡片网格 */}
+      <section className="cv-auto space-y-3.5">
         <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
           会员权益
         </h2>
 
-        <div className="grid grid-cols-1 gap-x-10 gap-y-5 sm:grid-cols-2">
+        <div data-testid="vip-perks-grid" className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           {VIP_PERKS.map((perk) => {
             const Icon = perk.icon
             return (
-              <div key={perk.title} className="flex items-start gap-3">
-                <Icon
-                  className="mt-0.5 h-[18px] w-[18px] shrink-0"
-                  style={{ color: 'var(--text)' }}
-                  strokeWidth={1.7}
-                />
-                <div className="space-y-0.5">
+              <div
+                key={perk.title}
+                className="flex items-start gap-3.5 rounded-[10px] border p-4 sm:p-5"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: 'var(--border)',
+                }}
+              >
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border"
+                  style={{
+                    backgroundColor: 'var(--surface-subtle)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.65} />
+                </span>
+                <div className="min-w-0 space-y-1">
                   <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
                     {perk.title}
                   </h3>
@@ -415,16 +500,22 @@ export default async function VipPage({
         </div>
       </section>
 
-      {/* 常见问题（默认折叠手风琴） */}
-      <section className="cv-auto space-y-3 border-t pt-8" style={{ borderColor: 'var(--border)' }}>
+      {/* 常见问题（收紧间距，饱满节奏） */}
+      <section className="cv-auto space-y-3">
         <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
           常见问题
         </h2>
 
-        <div className="divide-y border-y" style={{ borderColor: 'var(--border)' }}>
+        <div
+          className="divide-y rounded-[10px] border"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+          }}
+        >
           {VIP_FAQS.map((item) => (
-            <details key={item.q} className="group" style={{ borderColor: 'var(--border)' }}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[14px] font-medium transition-colors hover:opacity-80 [&::-webkit-details-marker]:hidden">
+            <details key={item.q} className="group px-4 sm:px-5" style={{ borderColor: 'var(--border)' }}>
+              <summary className="flex min-h-[46px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-[13.5px] font-medium transition-colors hover:opacity-80 [&::-webkit-details-marker]:hidden">
                 <span style={{ color: 'var(--text)' }}>{item.q}</span>
                 <ChevronDown
                   className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
@@ -432,7 +523,7 @@ export default async function VipPage({
                 />
               </summary>
               <p
-                className="pb-4 text-[13px] leading-relaxed"
+                className="pb-3.5 text-[13px] leading-relaxed"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 {item.a}

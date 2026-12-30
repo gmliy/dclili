@@ -1,5 +1,6 @@
 'use client'
 
+import { KeyRound } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
@@ -66,45 +67,53 @@ export function VipRedeemCard({ isLoggedIn, primary = false }: VipRedeemCardProp
   return (
     <section
       id="redeem"
-      className={primary ? 'scroll-mt-24 space-y-4' : 'scroll-mt-24 border-t pt-8'}
-      style={!primary ? { borderColor: 'var(--border)' } : undefined}
+      data-testid="vip-redeem-card"
+      className="flex h-full scroll-mt-24 flex-col justify-between rounded-[12px] border p-5 sm:p-6"
+      style={{
+        backgroundColor: 'var(--surface)',
+        borderColor: primary ? 'var(--border-strong)' : 'var(--border)',
+      }}
     >
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-        <div className="space-y-1">
-          <h2 className="text-[16px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} strokeWidth={1.7} />
+          <h2 className="text-[15.5px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
             卡密兑换
           </h2>
-          <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            输入兑换码即可开通或续费会员
-          </p>
         </div>
+        <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          支持直接粘贴兑换码，有效期内兑换自动顺延时长
+        </p>
+      </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="flex w-full flex-col gap-2 sm:flex-row md:w-auto md:min-w-[420px]"
-        >
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col xl:flex-row">
           <div className="min-w-0 flex-1">
             <Input
               type="text"
-              controlSize="md"
+              controlSize="lg"
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="输入兑换码"
+              placeholder="粘贴或输入兑换码"
               aria-label="会员兑换码"
               className="font-mono uppercase tracking-wider"
             />
           </div>
-          <Button type="submit" variant="primary" size="md" loading={submitting} className="h-[38px]">
-            <span>{isLoggedIn ? (submitting ? '兑换中...' : '兑换') : '登录后兑换'}</span>
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            loading={submitting}
+            className="min-h-[44px] px-5"
+          >
+            <span>{isLoggedIn ? (submitting ? '兑换中...' : '立即兑换') : '登录后兑换'}</span>
           </Button>
-        </form>
-      </div>
-
-      {message && (
-        <div className="mt-3">
-          <FormAlert tone={message.type === 'ok' ? 'success' : 'error'}>{message.text}</FormAlert>
         </div>
-      )}
+
+        {message && (
+          <FormAlert tone={message.type === 'ok' ? 'success' : 'error'}>{message.text}</FormAlert>
+        )}
+      </form>
     </section>
   )
 }
