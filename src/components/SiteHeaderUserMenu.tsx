@@ -2,7 +2,6 @@
 
 import {
   Bookmark,
-  Clock,
   Crown,
   LogOut,
   PenSquare,
@@ -12,8 +11,6 @@ import {
   User as UserIcon,
 } from 'lucide-react'
 import Link from 'next/link'
-
-import { WATCH_LATER_HREF } from '@/lib/navigation'
 
 type SiteHeaderUserMenuProps = {
   userLabel: string
@@ -94,17 +91,6 @@ export function SiteHeaderUserMenu({
       </Link>
       <Link
         prefetch={false}
-        href={WATCH_LATER_HREF}
-        role="menuitem"
-        onClick={onClose}
-        className="flex h-9 items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] transition-colors duration-200 hover:bg-[var(--surface-subtle)]"
-        style={{ color: 'var(--text-body)' }}
-      >
-        <Clock className="h-4 w-4 shrink-0 opacity-70" strokeWidth={1.5} />
-        <span>稍后看</span>
-      </Link>
-      <Link
-        prefetch={false}
         href="/account?tab=activity"
         role="menuitem"
         onClick={onClose}
@@ -112,7 +98,7 @@ export function SiteHeaderUserMenu({
         style={{ color: 'var(--text-body)' }}
       >
         <Bookmark className="h-4 w-4 shrink-0 opacity-70" strokeWidth={1.5} />
-        <span>收藏与足迹</span>
+        <span>收藏</span>
       </Link>
       <Link
         prefetch={false}

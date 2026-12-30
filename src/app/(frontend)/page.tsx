@@ -7,7 +7,6 @@ import type { Where } from 'payload'
 import { ArticleCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import {
-  HomeCategoryNav,
   HomeCreatorRow,
   HomeHeroSection,
   HomePhotoFeature,
@@ -73,7 +72,6 @@ function trimToEvenRow<T>(items: T[], maxCount: number): T[] {
 
 export default async function HomePage({ searchParams }: HomePageProps) {
   const userPromise = getCurrentUser()
-  const categoriesPromise = getCachedCategories()
   const [{ category: activeCategorySlug }, settings] = await Promise.all([
     searchParams,
     getSiteSettings(),
@@ -178,26 +176,19 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     }, { staleWhileRevalidateMs: 120_000 })
   }
 
-  let categories: Awaited<ReturnType<typeof getCachedCategories>>
+  let matchedCategory: Awaited<ReturnType<typeof getCachedCategories>>[number] | undefined
   let homeData: Awaited<ReturnType<typeof fetchHomeData>>
   let user: Awaited<ReturnType<typeof getCurrentUser>>
   if (!activeCategorySlug) {
-    ;[categories, homeData, user] = await Promise.all([
-      categoriesPromise,
-      fetchHomeData(null),
-      userPromise,
-    ])
+    ;[homeData, user] = await Promise.all([fetchHomeData(null), userPromise])
   } else {
-    categories = await categoriesPromise
-    const matchedCat = categories.find((cat) => cat.slug === activeCategorySlug)
+    const categories = await getCachedCategories()
+    matchedCategory = categories.find((cat) => cat.slug === activeCategorySlug)
     ;[homeData, user] = await Promise.all([
-      fetchHomeData(matchedCat?.id ?? null),
+      fetchHomeData(matchedCategory?.id ?? null),
       userPromise,
     ])
   }
-  const matchedCategory = activeCategorySlug
-    ? categories.find((cat) => cat.slug === activeCategorySlug)
-    : undefined
 
   const {
     latestVideos,
@@ -347,12 +338,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     ? `?category=${encodeURIComponent(matchedCategory.slug)}`
     : ''
 
-  const catTotalMap = new Map(categoryStats.map((s) => [s.id, s.total]))
-  const visibleCategories =
-    categoryStats.length > 0
-      ? categories.filter((c) => (catTotalMap.get(c.id) ?? 0) > 0 || c.slug === matchedCategory?.slug)
-      : categories
-
   return (
     <div className="mx-auto w-full max-w-[1360px] space-y-10 sm:space-y-12 lg:space-y-14">
       <script
@@ -361,16 +346,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           __html: JSON.stringify([websiteJsonLd, organizationJsonLd]).replace(/</g, '\\u003c'),
         }}
       />
-
-      {visibleCategories.length > 0 && (
-        <div className="-mt-1">
-          <HomeCategoryNav
-            categories={visibleCategories}
-            activeCategory={matchedCategory?.slug}
-            catCountMap={catTotalMap}
-          />
-        </div>
-      )}
 
       {!hasAnyContent ? (
         <>

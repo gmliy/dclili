@@ -11,8 +11,8 @@ export async function generateMetadata({ searchParams }: TagsPageProps): Promise
   const [{ channel }, settings] = await Promise.all([searchParams, getSiteSettings()])
   const hasChannel = Boolean(channel && channel !== 'all')
   return buildPageMetadata({
-    title: '全部热门标签',
-    description: '通过热门标签快速发现感兴趣的高清视频、人像写真、图集与专栏文章。',
+    title: '标签',
+    description: '通过标签快速发现感兴趣的高清视频、人像写真、图集与专栏文章。',
     path: '/tags',
     noindex: hasChannel,
     follow: true,
@@ -34,20 +34,20 @@ export default async function TagsPage({ searchParams }: TagsPageProps) {
   const breadcrumbJsonLd = buildBreadcrumbJsonLd(
     [
       { name: '首页', path: '/' },
-      { name: '全部热门标签', path: '/tags' },
+      { name: '标签', path: '/tags' },
     ],
     baseUrl,
   )
   const collectionJsonLd = buildCollectionPageJsonLd({
-    name: '全部热门标签',
-    description: '通过热门标签快速发现感兴趣的高清视频、人像写真、图集与专栏文章',
+    name: '标签',
+    description: '通过标签快速发现感兴趣的高清视频、人像写真、图集与专栏文章',
     path: '/tags',
     items: tags.map((t) => ({ name: t.name, path: `/tags/${encodeURIComponent(t.slug)}` })),
     baseUrl,
   })
 
   return (
-    <div className="w-full">
+    <div className="mx-auto w-full max-w-[1200px]">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}

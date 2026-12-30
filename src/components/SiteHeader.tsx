@@ -9,7 +9,6 @@ import {
   Layers,
   Link2,
   Menu,
-  PenSquare,
   Search,
   Users,
   X,
@@ -460,7 +459,7 @@ export function SiteHeader({
             )}
           </nav>
 
-          {/* 右侧功能区：移动端仅「搜索、通知、菜单」；PC 端「搜索、发布、通知、浅/深色、个人头像」 */}
+          {/* 右侧功能区：移动端仅「搜索、通知、菜单」；PC 端「搜索、通知、浅/深色、个人头像」 */}
           <div className="flex shrink-0 items-center gap-1">
             {/* 搜索 */}
             <button
@@ -486,21 +485,6 @@ export function SiteHeader({
                 ⌘K
               </kbd>
             </button>
-
-            {/* 发布（仅 PC 桌面端顶栏显示） */}
-            <Link
-              prefetch={false}
-              href="/submit"
-              aria-current={isActive('/submit') ? 'page' : undefined}
-              className={`hidden h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] transition-colors duration-200 md:inline-flex ${
-                isActive('/submit')
-                  ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-              }`}
-            >
-              <PenSquare className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-              <span>发布</span>
-            </Link>
 
             {/* 通知（移动端与 PC 端均保留） */}
             <Link

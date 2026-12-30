@@ -1,16 +1,14 @@
 'use client'
 
 import {
-  Clock,
+  Bookmark,
   Compass,
-  Crown,
   ExternalLink,
   FolderOpen,
   Hash,
   Layers,
   Link2,
   LogOut,
-  PenSquare,
   Rss,
   Settings,
   Shield,
@@ -24,7 +22,6 @@ import { createPortal } from 'react-dom'
 
 import { ThemeToggle } from '@/components/ThemeToggle'
 import {
-  WATCH_LATER_HREF,
   isExternalNavHref,
   isNavHrefActive,
   normalizeComparableHref,
@@ -64,9 +61,7 @@ const BROWSE_LINKS = [
 
 const PERSONAL_LINKS = [
   { href: '/following', label: '关注', icon: Rss, hasDot: true },
-  { href: WATCH_LATER_HREF, label: '稍后看', icon: Clock },
-  { href: '/submit', label: '发布', icon: PenSquare },
-  { href: '/vip', label: '会员', icon: Crown },
+  { href: '/account?tab=activity', label: '收藏', icon: Bookmark },
 ] as const
 
 const ADMIN_LINKS = [
