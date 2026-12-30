@@ -11,7 +11,6 @@ import { lockBodyScroll } from '@/lib/scrollLock'
 
 const STORAGE_KEY = 'dclili-recent-searches'
 const MAX_HISTORY = 8
-const SUGGESTED_QUERIES = ['高清写真', '人像摄影', '4K 影像', '黑白胶片', '深度专访', 'VIP 独家']
 
 type SuggestTag = {
   id: number
@@ -35,13 +34,17 @@ type SearchOverlayProps = {
 }
 
 export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps) {
-  const suggestedList = hotKeywords && hotKeywords.length > 0 ? hotKeywords : SUGGESTED_QUERIES
+  const suggestedList = (hotKeywords || []).filter((k) => k.trim().length > 0)
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
+  const reqIdRef = useRef(0)
   const [keyword, setKeyword] = useState('')
   const [history, setHistory] = useState<string[]>([])
-  const [suggestTags, setSuggestTags] = useState<SuggestTag[]>([])
-  const [suggestItems, setSuggestItems] = useState<SuggestItem[]>([])
+  const [suggestState, setSuggestState] = useState<{
+    query: string
+    tags: SuggestTag[]
+    items: SuggestItem[]
+  }>({ query: '', tags: [], items: [] })
   const [suggestLoading, setSuggestLoading] = useState(false)
 
   useEffect(() => {
@@ -77,9 +80,9 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
 
   useEffect(() => {
     const trimmedQuery = keyword.trim()
+    const currentReqId = ++reqIdRef.current
     if (!open || trimmedQuery.length === 0) {
-      setSuggestTags([])
-      setSuggestItems([])
+      setSuggestState({ query: '', tags: [], items: [] })
       setSuggestLoading(false)
       return
     }
@@ -91,28 +94,31 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
         const res = await fetch(`/site-api/search/suggest?q=${encodeURIComponent(trimmedQuery)}`, {
           signal: controller.signal,
         })
+        if (controller.signal.aborted || reqIdRef.current !== currentReqId) return
         if (!res.ok) {
-          setSuggestTags([])
-          setSuggestItems([])
+          setSuggestState({ query: trimmedQuery, tags: [], items: [] })
           return
         }
         const data = (await res.json().catch(() => ({}))) as {
           tags?: SuggestTag[]
           items?: SuggestItem[]
         }
-        setSuggestTags(Array.isArray(data.tags) ? data.tags : [])
-        setSuggestItems(Array.isArray(data.items) ? data.items : [])
+        if (controller.signal.aborted || reqIdRef.current !== currentReqId) return
+        setSuggestState({
+          query: trimmedQuery,
+          tags: Array.isArray(data.tags) ? data.tags : [],
+          items: Array.isArray(data.items) ? data.items : [],
+        })
       } catch (err) {
-        if ((err as { name?: string })?.name !== 'AbortError') {
-          setSuggestTags([])
-          setSuggestItems([])
+        if ((err as { name?: string })?.name !== 'AbortError' && reqIdRef.current === currentReqId) {
+          setSuggestState({ query: trimmedQuery, tags: [], items: [] })
         }
       } finally {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && reqIdRef.current === currentReqId) {
           setSuggestLoading(false)
         }
       }
-    }, 220)
+    }, 200)
 
     return () => {
       window.clearTimeout(timer)
@@ -169,6 +175,9 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
   if (!open || typeof document === 'undefined') return null
 
   const trimmed = keyword.trim()
+  const isFreshSuggest = suggestState.query === trimmed && trimmed.length > 0
+  const suggestTags = isFreshSuggest ? suggestState.tags : []
+  const suggestItems = isFreshSuggest ? suggestState.items : []
   const hasSuggestions = suggestTags.length > 0 || suggestItems.length > 0
 
   return createPortal(
@@ -409,6 +418,7 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
               )}
             </div>
 
+          {suggestedList.length > 0 && (
             <div>
               <h3 className="mb-2.5 text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
                 热门探索
@@ -430,6 +440,7 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
                 ))}
               </div>
             </div>
+          )}
           </div>
         </div>
       </div>

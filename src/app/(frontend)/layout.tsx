@@ -10,6 +10,7 @@ import { SiteHeader } from '@/components/SiteHeader'
 import { ANN_DISMISS_COOKIE, VIP_DISMISS_COOKIE, hashAnnouncementToken } from '@/lib/bannerDismiss'
 import { isSafeGaId, resolveUmamiConfig } from '@/lib/analyticsConfig'
 import { getEffectiveTurnstileConfig } from '@/lib/integrations'
+import { getResolvedHotKeywords } from '@/lib/hotKeywords'
 import { getUnreadNotificationCount } from '@/lib/notifications'
 import { getRuntimeS3Config } from '@/lib/s3Presign'
 import {
@@ -18,7 +19,6 @@ import {
   getSiteSettings,
   getVipRemainingDays,
   hasVipAccess,
-  parseHotSearchKeywords,
   resolveHeaderNavItems,
   resolveMediaUrl,
   resolveMobileBottomNavItems,
@@ -183,12 +183,11 @@ export default async function FrontendLayout({ children }: { children: React.Rea
     cookies(),
     getEffectiveTurnstileConfig(),
   ])
-  const [unreadCount, avatarUrl] = user
-    ? await Promise.all([
-        getUnreadNotificationCount(user.id),
-        resolveMediaUrl(user.avatar, 'thumbnail'),
-      ])
-    : [0, null]
+  const [unreadCount, avatarUrl, hotKeywords] = await Promise.all([
+    user ? getUnreadNotificationCount(user.id) : Promise.resolve(0),
+    user ? resolveMediaUrl(user.avatar, 'thumbnail') : Promise.resolve(null),
+    getResolvedHotKeywords(settings),
+  ])
   const dismissedAnnToken = cookieStore.get(ANN_DISMISS_COOKIE)?.value || ''
   const hideVipBanner = cookieStore.get(VIP_DISMISS_COOKIE)?.value === '1'
 
@@ -309,7 +308,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
           announcementTone={(settings.announcementTone as 'default' | 'vip' | 'warning') || 'default'}
           unreadCount={unreadCount}
           allowRegistration={settings.allowRegistration !== false}
-          hotKeywords={parseHotSearchKeywords(settings.hotSearchKeywords)}
+          hotKeywords={hotKeywords}
           navItems={resolveHeaderNavItems(settings)}
           user={
             user

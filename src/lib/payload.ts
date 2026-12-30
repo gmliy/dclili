@@ -17,8 +17,8 @@ import {
 } from '@/lib/runtimeCache'
 import { createPresignedS3GetUrl, isS3SignedUrlEnabled } from '@/lib/s3Presign'
 import {
-  DEFAULT_HEADER_NAV_ITEMS,
   DEFAULT_MOBILE_BOTTOM_NAV_ITEMS,
+  mergeHeaderNavItems,
   sanitizeMobileBottomNavItems,
   sanitizeNavItems,
   type BottomNavTab,
@@ -87,7 +87,7 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   headerNavItems: [],
   mobileBottomNavItems: [],
   heroBanners: [],
-  hotSearchKeywords: '高清写真, 人像摄影, 4K 影像, 黑白胶片, 独家特写',
+  hotSearchKeywords: '',
   footerText: '视频 / 图集 / 文章综合内容平台',
   allowRegistration: true,
   requireEmailVerification: false,
@@ -654,10 +654,7 @@ export async function getUserEngagementState(
 }
 
 export function parseHotSearchKeywords(raw?: string | null): string[] {
-  const source =
-    typeof raw === 'string' && raw.trim().length > 0
-      ? raw
-      : DEFAULT_SITE_SETTINGS.hotSearchKeywords || ''
+  const source = typeof raw === 'string' && raw.trim().length > 0 ? raw : ''
   const seen = new Set<string>()
   const result: string[] = []
   for (const part of source.split(/[,，、\n]+/)) {
@@ -684,7 +681,7 @@ export function resolveHeaderNavItems(
 ): NavItem[] {
   const raw = Array.isArray(settings.headerNavItems) ? settings.headerNavItems : []
   const cleaned = sanitizeNavItems(raw, 12, 16, categorySlugById)
-  return cleaned.length > 0 ? cleaned : DEFAULT_HEADER_NAV_ITEMS
+  return mergeHeaderNavItems(cleaned, 12)
 }
 
 export function resolveMobileBottomNavItems(

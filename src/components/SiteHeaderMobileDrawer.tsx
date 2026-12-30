@@ -2,10 +2,15 @@
 
 import {
   Bookmark,
+  Camera,
   Compass,
+  Crown,
   ExternalLink,
+  FileText,
+  Film,
   FolderOpen,
   Hash,
+  Home,
   Layers,
   Link2,
   LogOut,
@@ -51,6 +56,14 @@ type FlatCustomNavItem = {
   openInNewTab?: boolean
 }
 
+const CORE_CHANNEL_LINKS = [
+  { href: '/', label: '首页', icon: Home },
+  { href: '/photosets', label: '写真', icon: Camera },
+  { href: '/videos', label: '视频', icon: Film },
+  { href: '/articles', label: '文章', icon: FileText },
+  { href: '/vip', label: '会员', icon: Crown },
+] as const
+
 const BROWSE_LINKS = [
   { href: '/explore', label: '发现', icon: Compass },
   { href: '/series', label: '合集', icon: Layers },
@@ -61,7 +74,7 @@ const BROWSE_LINKS = [
 
 const PERSONAL_LINKS = [
   { href: '/following', label: '关注', icon: Rss, hasDot: true },
-  { href: '/account?tab=activity', label: '收藏', icon: Bookmark },
+  { href: '/account?tab=activity#bookmarks', label: '收藏', icon: Bookmark },
 ] as const
 
 const ADMIN_LINKS = [
@@ -75,6 +88,7 @@ const KNOWN_HREFS = new Set<string>([
   '/photosets',
   '/galleries',
   '/articles',
+  '/vip',
   '/account',
   '/login',
   '/register',
@@ -148,7 +162,7 @@ export function SiteHeaderMobileDrawer({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex justify-end md:hidden"
+      className="fixed inset-0 z-50 flex justify-end lg:hidden"
       role="dialog"
       aria-modal="true"
       aria-label="导航菜单"
@@ -193,6 +207,35 @@ export function SiteHeaderMobileDrawer({
           style={{ overscrollBehavior: 'contain' }}
           aria-label="侧边导航"
         >
+          {/* 核心频道分组（平板端 768–1023px 无底部 Tab 栏，需在抽屉中提供完整核心频道直达） */}
+          <div className="space-y-0.5">
+            {CORE_CHANNEL_LINKS.map((item) => {
+              const Icon = item.icon
+              const active = isActive(item.href)
+              return (
+                <Link
+                  prefetch={false}
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={onClose}
+                  className={rowClass(active)}
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Icon
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={1.5}
+                      style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                </Link>
+              )
+            })}
+          </div>
+
+          <div className="mx-2 my-3.5 border-t" style={{ borderColor: 'var(--border)' }} />
+
           {/* 浏览分组 */}
           <div className="space-y-0.5">
             {BROWSE_LINKS.map((item) => {

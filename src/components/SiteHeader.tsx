@@ -19,11 +19,12 @@ import { usePathname, useRouter } from 'next/navigation'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { FOLLOWING_SEEN_EVENT, FOLLOWING_SEEN_STORAGE_KEY } from '@/components/FollowingFeedVisitedMarker'
+import { HeaderInlineSearch } from '@/components/HeaderInlineSearch'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import {
-  DEFAULT_HEADER_NAV_ITEMS,
   isExternalNavHref,
   isNavHrefActive,
+  mergeHeaderNavItems,
   sanitizeNavItems,
   type NavItem,
 } from '@/lib/navigation'
@@ -90,7 +91,7 @@ export function SiteHeader({
   navItems: propNavItems,
 }: SiteHeaderProps) {
   const sanitizedPropNav = sanitizeNavItems(propNavItems)
-  const navItems = sanitizedPropNav.length > 0 ? sanitizedPropNav : DEFAULT_HEADER_NAV_ITEMS
+  const navItems = mergeHeaderNavItems(sanitizedPropNav)
   const pathname = usePathname()
   const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -99,9 +100,15 @@ export function SiteHeader({
   const handleCloseSearch = useCallback(() => setSearchOpen(false), [])
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const handleCloseUserMenu = useCallback(() => setUserMenuOpen(false), [])
+  const inlineSearchInputRef = useRef<HTMLInputElement>(null)
   const openSearchOverlay = useCallback(() => {
     setMobileOpen(false)
     setUserMenuOpen(false)
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024 && inlineSearchInputRef.current) {
+      inlineSearchInputRef.current.focus()
+      inlineSearchInputRef.current.select()
+      return
+    }
     setSearchOpen(true)
   }, [])
   const [loggingOut, setLoggingOut] = useState(false)
@@ -340,9 +347,9 @@ export function SiteHeader({
             </span>
           </Link>
 
-          {/* 极简文字主导航：首页 / 视频 / 写真 / 文章 / 发现（下拉含合集/分类/标签/创作者） */}
+          {/* 极简文字主导航（>= 1024px 桌面端内联展示，< 1024px 收纳至抽屉，彻底避免 iPad 768px 拥挤折行） */}
           <nav
-            className="hidden items-center gap-1 md:flex"
+            className="hidden min-w-0 items-center gap-0.5 lg:flex xl:gap-1"
             aria-label="主导航"
           >
             {navItems.map((item, idx) => {
@@ -352,7 +359,7 @@ export function SiteHeader({
                 children?.some((c) => !isExternalNavHref(c.href) && isActive(c.href)),
               )
               const active = (!isExternal && isActive(item.href)) || childActive
-              const commonClass = `relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors duration-200 ${
+              const commonClass = `relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-2.5 text-[13px] transition-colors duration-200 xl:px-3 ${
                 active
                   ? 'font-semibold text-[var(--text)]'
                   : 'font-normal text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
@@ -450,7 +457,7 @@ export function SiteHeader({
                   prefetch={false}
                   href="/explore"
                   aria-current={exploreActive ? 'page' : undefined}
-                  className={`relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors duration-200 ${
+                  className={`relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-2.5 text-[13px] transition-colors duration-200 xl:px-3 ${
                     exploreActive
                       ? 'font-semibold text-[var(--text)]'
                       : 'font-normal text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
@@ -491,40 +498,34 @@ export function SiteHeader({
             )}
           </nav>
 
-          {/* 右侧功能区：移动端仅「搜索、通知、菜单」；PC 端「搜索、通知、浅/深色、个人头像」 */}
+          {/* 右侧功能区：< 1024px 仅「搜索(40px)、通知(40px)、菜单(40px)」；>= 1024px「内联搜索框、通知、浅/深色、个人头像」 */}
           <div className="flex shrink-0 items-center gap-1">
-            {/* 搜索 */}
+            {/* PC 桌面端内联真实搜索输入框 + 正下方联想下拉 */}
+            <HeaderInlineSearch inputRef={inlineSearchInputRef} hotKeywords={hotKeywords} />
+
+            {/* 平板/手机搜索触发按钮（40px 触控热区） */}
             <button
               type="button"
-              onClick={openSearchOverlay}
+              onClick={() => {
+                setMobileOpen(false)
+                setUserMenuOpen(false)
+                setSearchOpen(true)
+              }}
               aria-label="打开全局搜索"
               title="搜索 (⌘K)"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] text-[13px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:h-8 lg:w-[176px] lg:justify-between lg:bg-[var(--surface-subtle)] lg:px-3 lg:hover:bg-[var(--surface-muted)] xl:w-[196px]"
-              style={{ color: 'var(--text-muted)' }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:hidden"
+              style={{ color: 'var(--text)' }}
             >
-              <span className="inline-flex min-w-0 items-center gap-2">
-                <Search
-                  className="h-[18px] w-[18px] shrink-0 lg:h-4 lg:w-4"
-                  style={{ color: 'var(--text)' }}
-                  strokeWidth={1.65}
-                />
-                <span className="hidden truncate text-[12px] lg:inline">搜索...</span>
-              </span>
-              <kbd
-                className="hidden shrink-0 font-sans text-[11px] font-normal opacity-60 xl:inline"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                ⌘K
-              </kbd>
+              <Search className="h-[18px] w-[18px] shrink-0" strokeWidth={1.65} />
             </button>
 
-            {/* 通知（移动端与 PC 端均保留） */}
+            {/* 通知（移动端 40px 触控热区，PC 端 36px） */}
             <Link
               prefetch={false}
               href="/notifications"
               aria-label={user && unreadCount > 0 ? `消息通知，${unreadCount} 条未读` : '消息通知'}
               title="消息通知"
-              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 hover:bg-[var(--surface-subtle)]"
+              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:h-9 lg:w-9"
               style={{ color: 'var(--text)' }}
             >
               <Bell className="h-[18px] w-[18px]" strokeWidth={1.65} />
@@ -541,14 +542,14 @@ export function SiteHeader({
               ) : null}
             </Link>
 
-            {/* 浅/深色切换（PC 桌面端顶栏显示，移动端移至抽屉底部栏） */}
-            <div className="hidden md:flex">
+            {/* 浅/深色切换（>= 1024px 桌面端顶栏显示，< 1024px 收纳至抽屉底部栏） */}
+            <div className="hidden lg:flex">
               <ThemeToggle />
             </div>
 
             {/* PC 桌面端个人头像 / 登录 */}
             {user ? (
-              <div ref={userMenuRef} className="relative hidden md:block">
+              <div ref={userMenuRef} className="relative hidden lg:block">
                 <button
                   type="button"
                   onClick={() => setUserMenuOpen((prev) => !prev)}
@@ -606,13 +607,13 @@ export function SiteHeader({
               <Link
                 prefetch={false}
                 href="/login"
-                className="btn-primary hidden h-8 px-3.5 text-[13px] md:inline-flex"
+                className="btn-primary hidden h-8 px-3.5 text-[13px] lg:inline-flex"
               >
                 登录
               </Link>
             )}
 
-            {/* 移动端抽屉触发按钮 */}
+            {/* 平板/手机抽屉触发按钮（40px 触控热区） */}
             <button
               type="button"
               onClick={() => {
@@ -622,7 +623,7 @@ export function SiteHeader({
               }}
               aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}
               aria-expanded={mobileOpen}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] md:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:hidden"
               style={{ color: 'var(--text)' }}
             >
               {mobileOpen ? (

@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { type BasicSortMode, type ChannelTab, resolveBasicSort, resolveChannelTab } from '@/components/FilterBar'
 import { MasonryGallery } from '@/components/MasonryGallery'
 import { Pagination } from '@/components/Pagination'
+import { getResolvedHotKeywords } from '@/lib/hotKeywords'
 import {
   fetchArticlesForList,
   fetchGalleriesForList,
@@ -90,7 +91,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     searchParams,
     getSiteSettings(),
   ])
-  const hotKeywords = parseHotSearchKeywords(settings.hotSearchKeywords)
+  const hotKeywords = await getResolvedHotKeywords(settings)
   const keyword = q.trim().slice(0, 100)
   const activeType = resolveChannelTab(typeRaw)
   const { mode: activeSort, field: sortField } = resolveBasicSort(sortRaw)
