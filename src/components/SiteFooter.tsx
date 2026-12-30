@@ -47,7 +47,7 @@ export function SiteFooter({
     >
       <div
         data-testid="site-footer-inner"
-        className="mx-auto max-w-[1280px] px-4 py-7 sm:px-6 sm:py-8"
+        className="mx-auto max-w-[1440px] px-4 py-7 sm:px-6 sm:py-8 xl:px-8"
       >
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           {/* 极简品牌字标与一句话简介 */}

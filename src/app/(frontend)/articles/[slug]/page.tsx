@@ -233,7 +233,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
     preload(coverUrl, {
       as: 'image',
       fetchPriority: 'high',
-      ...(coverSrcSet ? { imageSrcSet: coverSrcSet, imageSizes: '(max-width: 760px) 100vw, 760px' } : {}),
+      ...(coverSrcSet ? { imageSrcSet: coverSrcSet, imageSizes: '(max-width: 840px) 100vw, 840px' } : {}),
     })
   }
   const categories = extractCategories(article.categories)
@@ -312,13 +312,13 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
       <ArticleReadingProgressBar />
       {access.allowed && <ViewTracker targetType="articles" targetId={article.id} />}
 
-      {/* 三列对称居中网格：左 1fr 留白、中 760px 严格居中阅读列、右 1fr Sticky 目录 */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_760px_1fr] xl:gap-x-8">
+      {/* 三列对称居中网格：左 1fr 留白、中 840px 严格居中阅读列、右 1fr Sticky 目录 */}
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_840px_1fr] xl:gap-x-8">
         <div className="hidden xl:block" aria-hidden="true" />
 
         <div
           data-testid="article-main-col"
-          className="mx-auto w-full min-w-0 max-w-[760px] xl:max-w-none"
+          className="mx-auto w-full min-w-0 max-w-[840px] xl:max-w-none"
         >
           <div className="mb-4">
             <Link
@@ -441,7 +441,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
                     <img
                       src={coverUrl}
                       srcSet={coverSrcSet}
-                      sizes={coverSrcSet ? '(max-width: 760px) 100vw, 760px' : undefined}
+                      sizes={coverSrcSet ? '(max-width: 840px) 100vw, 840px' : undefined}
                       width={coverMedia?.width ?? undefined}
                       height={coverMedia?.height ?? undefined}
                       alt={getMediaAlt(article.coverImage, article.title)}
@@ -578,7 +578,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
           </article>
         </div>
 
-        {/* 右侧 1fr 列：Sticky 自动目录（目录项 < 2 时隐藏） & 移动端底部抽屉 */}
+        {/* 右侧 1fr 列：Sticky 自动目录（标题数 < 3 时隐藏） & 移动端底部抽屉 */}
         <div className="min-w-0">
           <ArticleReadingEnhancer key={`toc-${article.id}`} containerId="article-prose" showToc={access.allowed} />
         </div>

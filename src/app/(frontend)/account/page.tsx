@@ -594,7 +594,7 @@ export default async function AccountPage({
                 : 'profile'
 
   return (
-    <div className="mx-auto max-w-[1120px] space-y-5 pb-8">
+    <div className="w-full space-y-5 pb-8">
       {/* 会员即将到期提醒 */}
       {vipDaysLeft !== null && vipDaysLeft <= 7 && (
         <div

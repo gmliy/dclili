@@ -177,14 +177,15 @@ export function ArticleReadingEnhancer({
     }
   }
 
-  if (!showToc || headings.length < 2) {
+  if (!showToc || headings.length < 3) {
     return null
   }
 
   return (
     <>
-      {/* 桌面端右侧悬浮目录（位于三列对称网格右侧 1fr 列，>= 1280px 展示） */}
+      {/* 桌面端右侧悬浮目录（位于三列对称网格右侧 1fr 列，>= 1280px 且标题数 >= 3 展示） */}
       <aside
+        data-testid="article-toc"
         aria-label="文章目录"
         className="hidden xl:block"
       >

@@ -324,7 +324,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
               : null
           }
         />
-        <main className="animate-fade-in mx-auto w-full max-w-[1280px] flex-1 px-4 py-4 sm:px-6 sm:py-6">
+        <main className="animate-fade-in mx-auto w-full max-w-[1440px] flex-1 px-4 py-4 sm:px-6 sm:py-6 xl:px-8">
           {children}
         </main>
         <SiteFooter

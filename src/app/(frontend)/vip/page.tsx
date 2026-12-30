@@ -225,7 +225,7 @@ export default async function VipPage({
               : '普通账号'
 
   return (
-    <div className="mx-auto max-w-[1040px] space-y-7 pb-6">
+    <div className="w-full space-y-6 pb-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, '\\u003c') }}

@@ -1,8 +1,8 @@
-import { Hash } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Suspense } from 'react'
 
+import { FilterTagRow } from '@/components/FilterTagRow'
 import { SortPreferenceSync } from '@/components/SortPreferenceSync'
 import type { Category, Tag } from '@/payload-types'
 
@@ -45,6 +45,7 @@ type FilterBarProps = {
   activeAccess?: AccessFilterMode
   rightSlot?: ReactNode
   compact?: boolean
+  maxCollapsedTags?: number
 }
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [
@@ -71,6 +72,7 @@ export function FilterBar({
   activeAccess = 'all',
   rightSlot,
   compact = false,
+  maxCollapsedTags = 10,
 }: FilterBarProps) {
   const buildHref = (
     cat?: string,
@@ -215,53 +217,26 @@ export function FilterBar({
       </div>
 
       {tags.length > 0 && (
-        <div className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="标签筛选">
-          {!compact && (
-            <Link
-              prefetch={false}
-              href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
-              aria-current={!activeTag ? 'true' : undefined}
-              className={`inline-flex h-7 shrink-0 items-center rounded-full border px-3 text-[12px] transition-colors ${
-                !activeTag
-                  ? 'border-[var(--text)] bg-[var(--surface)] font-medium text-[var(--text)]'
-                  : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]'
-              }`}
-            >
-              全部标签
-            </Link>
-          )}
-          {tags.map((tag) => {
+        <FilterTagRow
+          tags={tags.map((tag) => {
             const active = activeTag === tag.slug
             const href =
               compact && active
                 ? buildHref(activeCategory, undefined, activeSort, activeAccess)
                 : buildHref(activeCategory, tag.slug, activeSort, activeAccess)
-            return (
-              <Link
-                prefetch={false}
-                key={tag.id}
-                href={href}
-                aria-current={active ? 'true' : undefined}
-                className={
-                  compact
-                    ? `inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[12px] transition-colors ${
-                        active
-                          ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
-                          : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
-                      }`
-                    : `inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-3 text-[12px] transition-colors ${
-                        active
-                          ? 'border-[var(--text)] bg-[var(--surface)] font-medium text-[var(--text)]'
-                          : 'border-transparent bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
-                      }`
-                }
-              >
-                {!compact && <Hash className="h-3 w-3 opacity-55" />}
-                <span>{tag.name}</span>
-              </Link>
-            )
+            return {
+              id: tag.id,
+              slug: tag.slug,
+              name: tag.name,
+              href,
+              active,
+            }
           })}
-        </div>
+          allTagsHref={buildHref(activeCategory, undefined, activeSort, activeAccess)}
+          hasActiveTag={Boolean(activeTag)}
+          compact={compact}
+          maxCollapsed={maxCollapsedTags}
+        />
       )}
     </div>
   )

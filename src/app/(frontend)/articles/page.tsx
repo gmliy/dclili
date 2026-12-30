@@ -62,7 +62,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
         where: { and: conditions },
         sort: sortField,
         page: currentPage,
-        limit: 11,
+        limit: 12,
       })
     }
     return isDefaultCacheable
@@ -179,25 +179,34 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
       />
 
       {articles.length > 0 ? (
-        <>
+        <div className="space-y-8">
           {showLead && leadArticle ? (
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
-              <div className="lg:col-span-5">
-                <ArticleCard article={leadArticle} layout="featured" priority />
-              </div>
-              <div
-                className="lg:col-span-7 lg:border-l lg:pl-10"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                {listArticles.map((article, idx) => (
-                  <ArticleCard key={article.id} article={article} layout="row" eager={idx < 3} />
-                ))}
-              </div>
-            </div>
+            <>
+              <ArticleCard article={leadArticle} layout="banner" priority />
+              {listArticles.length > 0 && (
+                <div
+                  data-testid="articles-grid"
+                  className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                >
+                  {listArticles.map((article, idx) => (
+                    <ArticleCard key={article.id} article={article} layout="grid" eager={idx < 4} />
+                  ))}
+                </div>
+              )}
+            </>
           ) : (
-            <div className="max-w-4xl">
+            <div
+              data-testid="articles-grid"
+              className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            >
               {listArticles.map((article, idx) => (
-                <ArticleCard key={article.id} article={article} layout="row" priority={idx === 0} eager={idx > 0 && idx < 3} />
+                <ArticleCard
+                  key={article.id}
+                  article={article}
+                  layout="grid"
+                  priority={idx === 0}
+                  eager={idx > 0 && idx < 4}
+                />
               ))}
             </div>
           )}
@@ -212,7 +221,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
               access: activeAccess !== 'all' ? activeAccess : undefined,
             }}
           />
-        </>
+        </div>
       ) : (
         <EmptyState
           title="暂无符合条件的文章"

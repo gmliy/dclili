@@ -388,7 +388,7 @@ export function ArticleCard({
   eager = false,
 }: {
   article: Article
-  layout?: 'row' | 'featured' | 'grid'
+  layout?: 'row' | 'featured' | 'grid' | 'banner'
   priority?: boolean
   eager?: boolean
 }) {
@@ -396,13 +396,13 @@ export function ArticleCard({
   const cardCoverUrl = getMediaUrl(article.coverImage, 'card')
   const largeCoverUrl = getMediaUrl(article.coverImage, 'large')
   const coverUrl =
-    layout === 'featured'
+    layout === 'featured' || layout === 'banner'
       ? largeCoverUrl || cardCoverUrl
       : layout === 'row'
         ? thumbCoverUrl || cardCoverUrl
         : cardCoverUrl || thumbCoverUrl
   const featuredSrcSet =
-    layout === 'featured' && cardCoverUrl && largeCoverUrl && cardCoverUrl !== largeCoverUrl
+    (layout === 'featured' || layout === 'banner') && cardCoverUrl && largeCoverUrl && cardCoverUrl !== largeCoverUrl
       ? `${cardCoverUrl} 720w, ${largeCoverUrl} 1440w`
       : undefined
   const rowSrcSet =
@@ -416,6 +416,96 @@ export function ArticleCard({
   const categories = extractCategories(article.categories)
   const authorObj = typeof article.author === 'object' && article.author ? (article.author as User) : null
   const authorName = authorObj ? getDisplayName(authorObj) : null
+
+  if (layout === 'banner') {
+    return (
+      <Link
+        prefetch={false}
+        href={`/articles/${encodeURIComponent(article.slug)}`}
+        data-testid="articles-lead-banner"
+        className="group grid grid-cols-1 items-center gap-5 rounded-[12px] border p-4 transition-colors hover:border-[var(--border-strong)] sm:p-5 lg:grid-cols-12 lg:gap-7 lg:p-6"
+        style={{
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div
+          className="relative aspect-[16/10] w-full overflow-hidden rounded-[10px] lg:col-span-7"
+          style={{ backgroundColor: 'var(--surface-muted)' }}
+        >
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              srcSet={featuredSrcSet}
+              sizes={featuredSrcSet ? '(max-width: 1024px) 100vw, 58vw' : undefined}
+              alt={getMediaAlt(article.coverImage, article.title)}
+              loading={priority || eager ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : undefined}
+              decoding="async"
+              className="media-zoom h-full w-full object-cover object-top"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
+              <FileText className="h-10 w-10 opacity-35" />
+            </div>
+          )}
+          <div className="absolute left-3 top-3">
+            <AccessBadge doc={article} compact />
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-col justify-center space-y-3 lg:col-span-5">
+          <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            {categories[0] && (
+              <span
+                className="rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--surface-subtle)',
+                  color: 'var(--text)',
+                }}
+              >
+                {categories[0].name}
+              </span>
+            )}
+            {authorName && <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>{authorName}</span>}
+            <span className="tabular-nums">{formatDate(article.publishedAt || article.createdAt)}</span>
+            {(article.viewCount ?? 0) > 0 && (
+              <span className="tabular-nums inline-flex items-center gap-1">
+                <Eye className="h-3 w-3" />
+                {formatCompactCount(article.viewCount ?? 0)}
+              </span>
+            )}
+          </div>
+
+          <h2
+            className="line-clamp-3 text-[20px] font-semibold leading-[1.32] tracking-[-0.02em] transition-opacity group-hover:opacity-75 sm:text-[24px] lg:text-[26px]"
+            style={{ color: 'var(--text)' }}
+          >
+            {article.title}
+          </h2>
+
+          {article.summary && (
+            <p
+              className="line-clamp-3 text-[14px] leading-relaxed sm:text-[15px]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {article.summary}
+            </p>
+          )}
+
+          <div className="pt-1">
+            <span
+              className="inline-flex items-center gap-1 text-[13px] font-medium transition-opacity group-hover:opacity-75"
+              style={{ color: 'var(--text)' }}
+            >
+              阅读全文 →
+            </span>
+          </div>
+        </div>
+      </Link>
+    )
+  }
 
   if (layout === 'featured') {
     return (
@@ -493,7 +583,7 @@ export function ArticleCard({
             <img
               src={coverUrl}
               srcSet={gridSrcSet}
-              sizes={gridSrcSet ? '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw' : undefined}
+              sizes={gridSrcSet ? '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw' : undefined}
               alt={getMediaAlt(article.coverImage, article.title)}
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}

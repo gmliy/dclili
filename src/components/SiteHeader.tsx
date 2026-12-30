@@ -336,7 +336,7 @@ export function SiteHeader({
 
         <div
           data-testid="site-header-inner"
-          className="mx-auto flex h-[52px] max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 md:h-14"
+          className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 md:h-14 xl:px-8"
         >
           {/* 左侧：品牌字标 + 紧跟主导航（间距 28–32px），消除导航居中飘浮留白 */}
           <div className="flex min-w-0 items-center gap-7 xl:gap-8">
