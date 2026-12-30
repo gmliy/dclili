@@ -229,17 +229,26 @@ export async function POST(request: Request) {
       }
 
       const payload = await getPayloadClient()
+      const prevSettings = await getSiteSettings()
+      const nextBasic = {
+        siteName,
+        logoText: logoText || 'DC',
+        siteTagline,
+        footerText,
+        allowRegistration,
+        requireEmailVerification,
+        commentRequireApproval,
+      }
+      const basicChanges: Record<string, { before: unknown; after: unknown }> = {}
+      for (const [k, v] of Object.entries(nextBasic)) {
+        const prevVal = (prevSettings as unknown as Record<string, unknown>)[k] ?? ''
+        if (String(prevVal) !== String(v)) {
+          basicChanges[k] = { before: prevVal, after: v }
+        }
+      }
       await payload.updateGlobal({
         slug: 'site-settings',
-        data: {
-          siteName,
-          logoText: logoText || 'DC',
-          siteTagline,
-          footerText,
-          allowRegistration,
-          requireEmailVerification,
-          commentRequireApproval,
-        } as never,
+        data: nextBasic as never,
         overrideAccess: true,
       })
 
@@ -250,8 +259,9 @@ export async function POST(request: Request) {
         operator: user,
         action: 'site_config_update',
         targetType: 'site-settings',
-        targetCount: 1,
+        targetCount: Math.max(1, Object.keys(basicChanges).length),
         summary: `更新站点基础与安全配置（注册:${allowRegistration ? '开' : '关'} / 邮箱验证:${requireEmailVerification ? '开' : '关'} / 评论审核:${commentRequireApproval ? '开' : '关'}）`,
+        details: Object.keys(basicChanges).length > 0 ? { changes: basicChanges } : undefined,
       })
 
       return NextResponse.json(
@@ -458,26 +468,38 @@ export async function POST(request: Request) {
       const cloudflareBeaconToken = cleanStr(body.cloudflareBeaconToken, 64)
 
       const payload = await getPayloadClient()
+      const prevSeo = await getSiteSettings()
+      const nextSeoData = {
+        seoDefaultKeywords,
+        indexNowKey,
+        googleSiteVerification,
+        bingSiteVerification,
+        baiduSiteVerification,
+        yandexSiteVerification,
+        twitterHandle,
+        telegramChannel,
+        instagramUrl,
+        socialOtherUrls,
+        googleAnalyticsId,
+        umamiScriptUrl,
+        umamiWebsiteId,
+        clarityProjectId,
+        baiduTongjiId,
+        cloudflareBeaconToken,
+      }
+      const seoChanges: Record<string, { before: unknown; after: unknown }> = {}
+      for (const [k, v] of Object.entries(nextSeoData)) {
+        const prevVal = (prevSeo as unknown as Record<string, unknown>)[k] ?? ''
+        if (String(prevVal) !== String(v)) {
+          seoChanges[k] = {
+            before: k === 'indexNowKey' && prevVal ? '已配置' : prevVal,
+            after: k === 'indexNowKey' && v ? '已更新（脱敏）' : v,
+          }
+        }
+      }
       const updated = (await payload.updateGlobal({
         slug: 'site-settings',
-        data: {
-          seoDefaultKeywords,
-          indexNowKey,
-          googleSiteVerification,
-          bingSiteVerification,
-          baiduSiteVerification,
-          yandexSiteVerification,
-          twitterHandle,
-          telegramChannel,
-          instagramUrl,
-          socialOtherUrls,
-          googleAnalyticsId,
-          umamiScriptUrl,
-          umamiWebsiteId,
-          clarityProjectId,
-          baiduTongjiId,
-          cloudflareBeaconToken,
-        } as never,
+        data: nextSeoData as never,
         overrideAccess: true,
       })) as Partial<SiteSetting>
 
@@ -488,8 +510,9 @@ export async function POST(request: Request) {
         operator: user,
         action: 'seo_config_update',
         targetType: 'site-settings',
-        targetCount: 1,
-        summary: '快捷更新 SEO 关键词、站长验证、IndexNow、官方社媒与统计接入配置',
+        targetCount: Math.max(1, Object.keys(seoChanges).length),
+        summary: `快捷更新 SEO、社媒与统计接入配置（${Object.keys(seoChanges).length} 项变更）`,
+        details: Object.keys(seoChanges).length > 0 ? { changes: seoChanges } : undefined,
       })
 
       return NextResponse.json({
@@ -521,16 +544,25 @@ export async function POST(request: Request) {
       typeof body.hotSearchKeywords === 'string' ? body.hotSearchKeywords.trim().slice(0, 300) : undefined
 
     const payload = await getPayloadClient()
+    const prevAnn = await getSiteSettings()
+    const nextAnnData = {
+      announcementEnabled,
+      announcement,
+      announcementLink,
+      announcementTone,
+      announcementExpiresAt,
+      ...(hotSearchKeywords !== undefined ? { hotSearchKeywords } : {}),
+    }
+    const annChanges: Record<string, { before: unknown; after: unknown }> = {}
+    for (const [k, v] of Object.entries(nextAnnData)) {
+      const prevVal = (prevAnn as unknown as Record<string, unknown>)[k] ?? ''
+      if (String(prevVal ?? '') !== String(v ?? '')) {
+        annChanges[k] = { before: prevVal ?? '', after: v ?? '' }
+      }
+    }
     await payload.updateGlobal({
       slug: 'site-settings',
-      data: {
-        announcementEnabled,
-        announcement,
-        announcementLink,
-        announcementTone,
-        announcementExpiresAt,
-        ...(hotSearchKeywords !== undefined ? { hotSearchKeywords } : {}),
-      } as never,
+      data: nextAnnData as never,
       overrideAccess: true,
     })
 
@@ -541,8 +573,9 @@ export async function POST(request: Request) {
       operator: user,
       action: 'site_config_update',
       targetType: 'site-settings',
-      targetCount: 1,
+      targetCount: Math.max(1, Object.keys(annChanges).length),
       summary: '更新全站公告栏与热门搜索词配置',
+      details: Object.keys(annChanges).length > 0 ? { changes: annChanges } : undefined,
     })
 
     return NextResponse.json({

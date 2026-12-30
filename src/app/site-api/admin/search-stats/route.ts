@@ -5,6 +5,12 @@ import { getCurrentUser, getPayloadClient, getSiteSettings, parseHotSearchKeywor
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { getCachedOrCompute, invalidateAdminSearchStatsCache, invalidateSiteSettingsCache, setCachedValue } from '@/lib/runtimeCache'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import {
+  addSearchBlacklistKeyword,
+  getSearchBlacklist,
+  isBlockedSearchKeyword,
+  removeSearchBlacklistKeyword,
+} from '@/lib/searchBlacklist'
 import type { SearchLog } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -73,7 +79,7 @@ async function aggregateSearchStats(
            WHERE "created_at" >= $1 AND NULLIF(TRIM("keyword"), '') IS NOT NULL
            GROUP BY LOWER(TRIM("keyword"))
            ORDER BY "cnt" DESC, "lastSearchedAt" DESC
-           LIMIT 20`,
+           LIMIT 60`,
           [sinceIso],
         ),
         dbWithPool.pool.query(
@@ -88,7 +94,7 @@ async function aggregateSearchStats(
            GROUP BY LOWER(TRIM("keyword"))
            HAVING COUNT(*) FILTER (WHERE COALESCE("result_count", 0) = 0 OR "has_results" = false) > 0
            ORDER BY "zeroCnt" DESC, "lastSearchedAt" DESC
-           LIMIT 20`,
+           LIMIT 60`,
           [sinceIso],
         ),
       ])
@@ -102,29 +108,35 @@ async function aggregateSearchStats(
       const toIso = (val: unknown) =>
         val instanceof Date ? val.toISOString() : typeof val === 'string' ? val : ''
 
-      const topKeywords = (topRes.rows || []).map((r) => {
-        const kw = String(r.kw || '')
-        const cnt = Math.max(1, Number(r.cnt ?? 0) || 0)
-        const totalRes = Number(r.totalResults ?? 0) || 0
-        return {
-          keyword: String(r.displayKeyword || kw),
-          count: cnt,
-          avgResults: Math.round(totalRes / cnt),
-          zeroCount: Number(r.zeroCnt ?? 0) || 0,
-          lastSearchedAt: toIso(r.lastSearchedAt),
-          isHot: hotSet.has(kw),
-        }
-      })
+      const topKeywords = (topRes.rows || [])
+        .filter((r) => !isBlockedSearchKeyword(String(r.displayKeyword || r.kw || '')))
+        .slice(0, 20)
+        .map((r) => {
+          const kw = String(r.kw || '')
+          const cnt = Math.max(1, Number(r.cnt ?? 0) || 0)
+          const totalRes = Number(r.totalResults ?? 0) || 0
+          return {
+            keyword: String(r.displayKeyword || kw),
+            count: cnt,
+            avgResults: Math.round(totalRes / cnt),
+            zeroCount: Number(r.zeroCnt ?? 0) || 0,
+            lastSearchedAt: toIso(r.lastSearchedAt),
+            isHot: hotSet.has(kw),
+          }
+        })
 
-      const zeroResultKeywords = (zeroRes.rows || []).map((r) => {
-        const kw = String(r.kw || '')
-        return {
-          keyword: String(r.displayKeyword || kw),
-          zeroCount: Number(r.zeroCnt ?? 0) || 0,
-          totalCount: Number(r.cnt ?? 0) || 0,
-          lastSearchedAt: toIso(r.lastSearchedAt),
-        }
-      })
+      const zeroResultKeywords = (zeroRes.rows || [])
+        .filter((r) => !isBlockedSearchKeyword(String(r.displayKeyword || r.kw || '')))
+        .slice(0, 20)
+        .map((r) => {
+          const kw = String(r.kw || '')
+          return {
+            keyword: String(r.displayKeyword || kw),
+            zeroCount: Number(r.zeroCnt ?? 0) || 0,
+            totalCount: Number(r.cnt ?? 0) || 0,
+            lastSearchedAt: toIso(r.lastSearchedAt),
+          }
+        })
 
       return {
         summary: {
@@ -165,7 +177,7 @@ async function aggregateSearchStats(
 
   for (const row of docs) {
     const key = (row.keyword || '').trim().toLowerCase()
-    if (!key) continue
+    if (!key || isBlockedSearchKeyword(row.displayKeyword || key)) continue
     totalSearches += 1
     const resCount = Math.max(0, Number(row.resultCount ?? 0) || 0)
     const isZero = resCount === 0 || row.hasResults === false
@@ -283,6 +295,7 @@ export async function GET(request: Request) {
       {
         ok: true,
         days,
+        blacklist: getSearchBlacklist(),
         ...stats,
       },
       { headers: { 'Cache-Control': 'private, no-store' } },
@@ -346,6 +359,52 @@ export async function POST(request: Request) {
     })
 
     return NextResponse.json({ ok: true, alreadyExists: false, hotKeywords: next })
+  }
+
+  if (body.action === 'deleteKeyword' || body.action === 'blacklistKeyword') {
+    const rawKw = String(typeof body.keyword === 'string' ? body.keyword : '').trim().slice(0, 80)
+    const normalizedKw = rawKw.toLowerCase()
+    if (!normalizedKw) return NextResponse.json({ error: '关键词不能为空' }, { status: 400 })
+
+    const deleted = await payload.delete({
+      collection: 'search-logs',
+      where: {
+        or: [
+          { keyword: { equals: normalizedKw } },
+          { displayKeyword: { equals: rawKw } },
+        ],
+      },
+      overrideAccess: true,
+    })
+    const deletedCount = Array.isArray(deleted.docs) ? deleted.docs.length : 0
+
+    let blacklist = getSearchBlacklist()
+    if (body.action === 'blacklistKeyword') {
+      blacklist = addSearchBlacklistKeyword(normalizedKw)
+    }
+    invalidateAdminSearchStatsCache()
+
+    void recordAdminAudit({
+      payload,
+      action: body.action === 'blacklistKeyword' ? 'search_logs.blacklist' : 'search_logs.delete_keyword',
+      operator: user,
+      targetType: 'search-logs',
+      targetCount: Math.max(1, deletedCount),
+      summary:
+        body.action === 'blacklistKeyword'
+          ? `拉黑搜索词「${rawKw}」并删除 ${deletedCount} 条历史记录`
+          : `删除搜索词「${rawKw}」的 ${deletedCount} 条历史记录`,
+    })
+
+    return NextResponse.json({ ok: true, deletedCount, blacklist })
+  }
+
+  if (body.action === 'unblacklistKeyword') {
+    const rawKw = String(typeof body.keyword === 'string' ? body.keyword : '').trim().slice(0, 80)
+    if (!rawKw) return NextResponse.json({ error: '关键词不能为空' }, { status: 400 })
+    const blacklist = removeSearchBlacklistKeyword(rawKw)
+    invalidateAdminSearchStatsCache()
+    return NextResponse.json({ ok: true, blacklist })
   }
 
   if (body.action === 'clearOld') {

@@ -4,6 +4,7 @@ import path from 'node:path'
 
 const PREFIX = 'enc:v1:'
 const S3_SNAPSHOT_PATH = path.resolve(process.cwd(), 'data', 's3-runtime.json')
+const WEBHOOK_SNAPSHOT_PATH = path.resolve(process.cwd(), 'data', 'webhook-runtime.json')
 
 let cachedKey: Buffer | null = null
 
@@ -107,6 +108,60 @@ export function readBootS3Snapshot(): BootS3Snapshot | null {
         typeof parsed.signedUrlTtl === 'number' && Number.isFinite(parsed.signedUrlTtl)
           ? Math.min(Math.max(Math.floor(parsed.signedUrlTtl), 60), 86400)
           : 900,
+    }
+  } catch {
+    return null
+  }
+}
+
+export type RuntimeWebhookSnapshot = {
+  enabled: boolean
+  telegramBotToken: string
+  telegramChatId: string
+  webhookUrl: string
+}
+
+export function writeRuntimeWebhookSnapshot(cfg: RuntimeWebhookSnapshot | null): void {
+  try {
+    if (!cfg) {
+      if (fs.existsSync(WEBHOOK_SNAPSHOT_PATH)) {
+        fs.unlinkSync(WEBHOOK_SNAPSHOT_PATH)
+      }
+      return
+    }
+    const dir = path.dirname(WEBHOOK_SNAPSHOT_PATH)
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const payload = JSON.stringify({
+      enabled: Boolean(cfg.enabled),
+      telegramBotToken: encryptSecret(cfg.telegramBotToken),
+      telegramChatId: cfg.telegramChatId.trim(),
+      webhookUrl: encryptSecret(cfg.webhookUrl),
+      updatedAt: new Date().toISOString(),
+    })
+    const tmpPath = `${WEBHOOK_SNAPSHOT_PATH}.tmp.${process.pid}`
+    fs.writeFileSync(tmpPath, payload, { mode: 0o600, encoding: 'utf8' })
+    fs.renameSync(tmpPath, WEBHOOK_SNAPSHOT_PATH)
+  } catch (err) {
+    console.error('[secretVault] failed to write webhook runtime snapshot:', err)
+  }
+}
+
+export function readRuntimeWebhookSnapshot(): RuntimeWebhookSnapshot | null {
+  try {
+    if (!fs.existsSync(WEBHOOK_SNAPSHOT_PATH)) return null
+    const raw = fs.readFileSync(WEBHOOK_SNAPSHOT_PATH, 'utf8')
+    const parsed = JSON.parse(raw) as Partial<RuntimeWebhookSnapshot>
+    if (!parsed || typeof parsed !== 'object') return null
+    return {
+      enabled: Boolean(parsed.enabled),
+      telegramBotToken: decryptSecret(
+        typeof parsed.telegramBotToken === 'string' ? parsed.telegramBotToken : '',
+      ),
+      telegramChatId:
+        typeof parsed.telegramChatId === 'string' ? parsed.telegramChatId.trim() : '',
+      webhookUrl: decryptSecret(
+        typeof parsed.webhookUrl === 'string' ? parsed.webhookUrl : '',
+      ),
     }
   } catch {
     return null

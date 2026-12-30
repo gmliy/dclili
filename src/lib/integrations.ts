@@ -236,7 +236,7 @@ export async function getEffectiveTurnstileConfig(): Promise<EffectiveTurnstileC
 
   const siteKey = allowed ? adminSiteKey || envSiteKey : ''
   const secretKey = allowed ? adminSecretKey || envSecretKey : ''
-  const enabled = Boolean(allowed && secretKey)
+  const enabled = Boolean(allowed && siteKey && secretKey)
   const source: 'admin' | 'env' | 'none' = !enabled
     ? 'none'
     : adminSecretKey || adminSiteKey

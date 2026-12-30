@@ -4,7 +4,7 @@ import { recordAdminAudit } from '@/lib/auditLog'
 import { withLock } from '@/lib/lock'
 import { invalidateSeriesCache } from '@/lib/runtimeCache'
 
-import { getCachedTags, getCurrentUser, getPayloadClient, resolveAccessLevel } from '@/lib/payload'
+import { getCachedTags, getCurrentUser, getPayloadClient, resolveAccessLevel, resolveMediaUrl } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 import type { AccessLevel, TargetCollection } from '@/payload-types'
@@ -46,6 +46,7 @@ export async function GET(request: Request) {
     const sortField =
       sortParam === 'views' ? '-viewCount' : sortParam === 'published' ? '-publishedAt' : '-createdAt'
     const categoryId = Number(url.searchParams.get('categoryId') || 0)
+    const tagId = Number(url.searchParams.get('tagId') || 0)
     const q = (url.searchParams.get('q') || '').trim().slice(0, 60)
     const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1)
     const nowIso = new Date().toISOString()
@@ -97,6 +98,9 @@ export async function GET(request: Request) {
     if (Number.isInteger(categoryId) && categoryId > 0) {
       conditions.push({ categories: { in: [categoryId] } })
     }
+    if (Number.isInteger(tagId) && tagId > 0) {
+      conditions.push({ tags: { in: [tagId] } })
+    }
     if (q) {
       conditions.push({ title: { contains: q } })
     }
@@ -117,6 +121,8 @@ export async function GET(request: Request) {
           status: true,
           accessLevel: true,
           isVip: true,
+          isPinned: true,
+          coverImage: true,
           categories: true,
           tags: true,
           publishedAt: true,
@@ -138,38 +144,43 @@ export async function GET(request: Request) {
         .catch(() => ({ docs: [] as Array<{ id: number; title: string }> })),
     ])
 
-    const items = (res.docs as Array<Record<string, unknown>>).map((doc) => {
-      const cats = Array.isArray(doc.categories)
-        ? (doc.categories as Array<{ id?: number; name?: string } | number>)
-            .map((c) => (typeof c === 'object' && c?.name ? c.name : ''))
-            .filter(Boolean)
-        : []
-      const tags = Array.isArray(doc.tags)
-        ? (doc.tags as Array<{ id?: number; name?: string } | number>)
-            .map((t) => (typeof t === 'object' && t?.name ? t.name : ''))
-            .filter(Boolean)
-        : []
-      const publishedAt = (doc.publishedAt as string | null) || null
-      const isScheduled =
-        doc.status === 'published' &&
-        Boolean(publishedAt) &&
-        Number.isFinite(Date.parse(publishedAt!)) &&
-        Date.parse(publishedAt!) > Date.now()
-      return {
-        id: Number(doc.id),
-        title: String(doc.title || ''),
-        slug: String(doc.slug || ''),
-        status: doc.status === 'published' ? 'published' : 'draft',
-        isScheduled,
-        accessLevel: resolveAccessLevel(doc as { accessLevel?: AccessLevel | null; isVip?: boolean | null }),
-        categories: cats,
-        tags,
-        viewCount: Number(doc.viewCount || 0),
-        publishedAt: (doc.publishedAt as string | null) || null,
-        createdAt: String(doc.createdAt || ''),
-        adminUrl: `/admin/collections/${collection}/${doc.id}`,
-      }
-    })
+    const items = await Promise.all(
+      (res.docs as Array<Record<string, unknown>>).map(async (doc) => {
+        const cats = Array.isArray(doc.categories)
+          ? (doc.categories as Array<{ id?: number; name?: string } | number>)
+              .map((c) => (typeof c === 'object' && c?.name ? c.name : ''))
+              .filter(Boolean)
+          : []
+        const tags = Array.isArray(doc.tags)
+          ? (doc.tags as Array<{ id?: number; name?: string } | number>)
+              .map((t) => (typeof t === 'object' && t?.name ? t.name : ''))
+              .filter(Boolean)
+          : []
+        const publishedAt = (doc.publishedAt as string | null) || null
+        const isScheduled =
+          doc.status === 'published' &&
+          Boolean(publishedAt) &&
+          Number.isFinite(Date.parse(publishedAt!)) &&
+          Date.parse(publishedAt!) > Date.now()
+        const coverUrl = await resolveMediaUrl(doc.coverImage as never, 'thumbnail').catch(() => null)
+        return {
+          id: Number(doc.id),
+          title: String(doc.title || ''),
+          slug: String(doc.slug || ''),
+          status: doc.status === 'published' ? 'published' : 'draft',
+          isScheduled,
+          isPinned: doc.isPinned === true,
+          coverUrl,
+          accessLevel: resolveAccessLevel(doc as { accessLevel?: AccessLevel | null; isVip?: boolean | null }),
+          categories: cats,
+          tags,
+          viewCount: Number(doc.viewCount || 0),
+          publishedAt: (doc.publishedAt as string | null) || null,
+          createdAt: String(doc.createdAt || ''),
+          adminUrl: `/admin/collections/${collection}/${doc.id}`,
+        }
+      }),
+    )
 
     return NextResponse.json(
       {
@@ -224,7 +235,17 @@ export async function POST(request: Request) {
     const body = rawBody as {
       collection?: TargetCollection
       ids?: number[]
-      action?: 'publish' | 'draft' | 'setAccessLevel' | 'setCategory' | 'addTag' | 'addToSeries'
+      action?:
+        | 'publish'
+        | 'draft'
+        | 'setAccessLevel'
+        | 'setCategory'
+        | 'addTag'
+        | 'removeTag'
+        | 'pin'
+        | 'unpin'
+        | 'delete'
+        | 'addToSeries'
       accessLevel?: AccessLevel
       categoryId?: number
       tagId?: number
@@ -435,6 +456,118 @@ export async function POST(request: Request) {
         ok: true,
         updated,
         message: `已为 ${updated} 条内容批量添加标签`,
+      })
+    }
+
+    if (body.action === 'removeTag') {
+      const tagId = Number(body.tagId)
+      if (!Number.isInteger(tagId) || tagId <= 0) {
+        return NextResponse.json({ error: '请选择要移除的标签' }, { status: 400 })
+      }
+      const tagDoc = await payload
+        .findByID({ collection: 'tags', id: tagId, depth: 0, overrideAccess: true })
+        .catch(() => null)
+      const tagName = (tagDoc as { name?: string } | null)?.name || String(tagId)
+      for (const id of ids) {
+        const current = (await payload
+          .findByID({
+            collection,
+            id,
+            depth: 0,
+            select: { tags: true } as never,
+            overrideAccess: true,
+          })
+          .catch(() => null)) as { tags?: Array<number | { id: number }> | null } | null
+        if (!current) continue
+        const existingTagIds = Array.isArray(current.tags)
+          ? current.tags
+              .map((t) => (typeof t === 'object' ? Number(t?.id) : Number(t)))
+              .filter((n) => Number.isInteger(n) && n > 0)
+          : []
+        if (!existingTagIds.includes(tagId)) continue
+        const nextTagIds = existingTagIds.filter((tid) => tid !== tagId)
+        await payload
+          .update({
+            collection,
+            id,
+            data: { tags: nextTagIds },
+            overrideAccess: true,
+          })
+          .then(() => {
+            updated += 1
+          })
+          .catch(() => {})
+      }
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'bulk_content',
+        targetType: collection,
+        targetCount: updated,
+        summary: `批量从 ${updated} 条内容移除标签「#${tagName}」`,
+      })
+      return NextResponse.json({
+        ok: true,
+        updated,
+        message: `已从 ${updated} 条内容批量移除标签「#${tagName}」`,
+      })
+    }
+
+    if (body.action === 'pin' || body.action === 'unpin') {
+      const targetPinned = body.action === 'pin'
+      for (const id of ids) {
+        await payload
+          .update({
+            collection,
+            id,
+            data: { isPinned: targetPinned },
+            overrideAccess: true,
+          })
+          .then(() => {
+            updated += 1
+          })
+          .catch(() => {})
+      }
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'bulk_content',
+        targetType: collection,
+        targetCount: updated,
+        summary: `批量${targetPinned ? '置顶' : '取消置顶'} ${updated} 条内容`,
+      })
+      return NextResponse.json({
+        ok: true,
+        updated,
+        message: `已批量${targetPinned ? '置顶' : '取消置顶'} ${updated} 条内容`,
+      })
+    }
+
+    if (body.action === 'delete') {
+      for (const id of ids) {
+        await payload
+          .delete({
+            collection,
+            id,
+            overrideAccess: true,
+          })
+          .then(() => {
+            updated += 1
+          })
+          .catch(() => {})
+      }
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'bulk_content',
+        targetType: collection,
+        targetCount: updated,
+        summary: `批量永久删除 ${updated} 条内容（IDs: ${ids.slice(0, 15).join(', ')}${ids.length > 15 ? '…' : ''}）`,
+      })
+      return NextResponse.json({
+        ok: true,
+        updated,
+        message: `已永久删除 ${updated} 条内容`,
       })
     }
 

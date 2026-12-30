@@ -86,6 +86,54 @@ async function buildAdminIntegrationsPayload() {
     },
   }
 
+  const envHasResend = Boolean((process.env.RESEND_API_KEY || '').trim() && (process.env.SMTP_FROM || '').trim())
+  const envHasSmtp = Boolean(
+    (process.env.SMTP_HOST || '').trim() &&
+      (process.env.SMTP_USER || '').trim() &&
+      (process.env.SMTP_PASS || '').trim(),
+  )
+  const adminHasResend = Boolean(secrets.resendApiKey.configured && (doc?.smtpFrom || process.env.SMTP_FROM || '').trim())
+  const adminHasSmtp = Boolean((doc?.smtpHost || '').trim() && (doc?.smtpUser || '').trim() && secrets.smtpPass.configured)
+  const emailHasCredentials = adminHasResend || adminHasSmtp || envHasResend || envHasSmtp
+
+  const envHasStripe = Boolean(
+    (process.env.STRIPE_SECRET_KEY || '').trim() && (process.env.STRIPE_WEBHOOK_SECRET || '').trim(),
+  )
+  const adminHasStripe = Boolean(secrets.stripeSecretKey.configured && secrets.stripeWebhookSecret.configured)
+  const stripeHasCredentials = adminHasStripe || envHasStripe
+
+  const envHasEpay = Boolean(
+    (process.env.EPAY_API_URL || '').trim() &&
+      (process.env.EPAY_PID || '').trim() &&
+      (process.env.EPAY_KEY || '').trim(),
+  )
+  const adminHasEpay = Boolean(
+    (doc?.epayApiUrl || '').trim() && (doc?.epayPid || '').trim() && secrets.epayKey.configured,
+  )
+  const epayHasCredentials = adminHasEpay || envHasEpay
+
+  const envHasTurnstile = Boolean(
+    (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').trim() &&
+      (process.env.TURNSTILE_SECRET_KEY || '').trim(),
+  )
+  const adminHasTurnstile = Boolean((doc?.turnstileSiteKey || '').trim() && secrets.turnstileSecretKey.configured)
+  const turnstileHasCredentials = adminHasTurnstile || envHasTurnstile
+
+  const envHasS3 = Boolean(
+    (process.env.S3_BUCKET || '').trim() &&
+      (process.env.S3_ACCESS_KEY_ID || '').trim() &&
+      (process.env.S3_SECRET_ACCESS_KEY || '').trim(),
+  )
+  const adminHasS3 = Boolean(
+    (doc?.s3Bucket || '').trim() && (doc?.s3AccessKeyId || '').trim() && secrets.s3SecretAccessKey.configured,
+  )
+  const s3HasCredentials = adminHasS3 || envHasS3
+
+  const resolveState = (hasCreds: boolean, isEnabled: boolean): 'enabled' | 'configured_disabled' | 'unconfigured' => {
+    if (!hasCreds) return 'unconfigured'
+    return isEnabled ? 'enabled' : 'configured_disabled'
+  }
+
   return {
     ok: true,
     serverUrl,
@@ -96,39 +144,56 @@ async function buildAdminIntegrationsPayload() {
     status: {
       email: {
         configured: emailCfg.configured,
+        hasCredentials: emailHasCredentials,
+        state: resolveState(emailHasCredentials, emailCfg.configured),
         provider: emailCfg.provider,
         source: emailCfg.source,
       },
       stripe: {
         configured: payCfg.stripeEnabled,
+        hasCredentials: stripeHasCredentials,
+        state: resolveState(stripeHasCredentials, payCfg.stripeEnabled),
         source: payCfg.stripeSource,
       },
       epay: {
         configured: payCfg.epayEnabled,
+        hasCredentials: epayHasCredentials,
+        state: resolveState(epayHasCredentials, payCfg.epayEnabled),
         source: payCfg.epaySource,
       },
       turnstile: {
         configured: turnstileCfg.enabled,
+        hasCredentials: turnstileHasCredentials,
+        state: resolveState(turnstileHasCredentials, turnstileCfg.enabled),
         source: turnstileCfg.source,
       },
       s3: {
         configured: s3Cfg.enabled,
+        hasCredentials: s3HasCredentials,
+        state: resolveState(s3HasCredentials, s3Cfg.enabled),
         source: s3Cfg.source,
         restartRequired: isS3RestartRequired(),
       },
     },
+    envFallback: {
+      email: envHasResend || envHasSmtp,
+      stripe: envHasStripe,
+      epay: envHasEpay,
+      turnstile: envHasTurnstile,
+      s3: envHasS3,
+    },
     values: {
-      emailEnabled: doc?.emailEnabled !== false,
+      emailEnabled: emailHasCredentials ? doc?.emailEnabled !== false : Boolean(doc?.emailEnabled && adminHasResend || adminHasSmtp),
       smtpFrom: doc?.smtpFrom || '',
       smtpHost: doc?.smtpHost || '',
       smtpPort: typeof doc?.smtpPort === 'number' && Number.isFinite(doc.smtpPort) ? doc.smtpPort : 465,
       smtpSecure: doc?.smtpSecure || 'auto',
       smtpUser: doc?.smtpUser || '',
-      stripeEnabled: doc?.stripeEnabled !== false,
-      epayEnabled: doc?.epayEnabled !== false,
+      stripeEnabled: stripeHasCredentials ? doc?.stripeEnabled !== false : false,
+      epayEnabled: epayHasCredentials ? doc?.epayEnabled !== false : false,
       epayApiUrl: doc?.epayApiUrl || '',
       epayPid: doc?.epayPid || '',
-      turnstileEnabled: doc?.turnstileEnabled !== false,
+      turnstileEnabled: turnstileHasCredentials ? doc?.turnstileEnabled !== false : false,
       turnstileSiteKey: doc?.turnstileSiteKey || '',
       s3Enabled: Boolean(doc?.s3Enabled),
       s3Bucket: doc?.s3Bucket || '',
@@ -278,17 +343,17 @@ export async function POST(request: Request) {
 
     const existing = await getSystemIntegrationsDoc(true)
     const nextData: Record<string, unknown> = {
-      emailEnabled: v.emailEnabled !== false,
+      emailEnabled: v.emailEnabled === true,
       smtpFrom: typeof v.smtpFrom === 'string' ? v.smtpFrom.trim() : '',
       smtpHost: typeof v.smtpHost === 'string' ? v.smtpHost.trim() : '',
       smtpPort: Math.min(Math.max(Number(v.smtpPort) || 465, 1), 65535),
       smtpSecure: v.smtpSecure === 'true' || v.smtpSecure === 'false' ? v.smtpSecure : 'auto',
       smtpUser: typeof v.smtpUser === 'string' ? v.smtpUser.trim() : '',
-      stripeEnabled: v.stripeEnabled !== false,
-      epayEnabled: v.epayEnabled !== false,
+      stripeEnabled: v.stripeEnabled === true,
+      epayEnabled: v.epayEnabled === true,
       epayApiUrl,
       epayPid: typeof v.epayPid === 'string' ? v.epayPid.trim() : '',
-      turnstileEnabled: v.turnstileEnabled !== false,
+      turnstileEnabled: v.turnstileEnabled === true,
       turnstileSiteKey: typeof v.turnstileSiteKey === 'string' ? v.turnstileSiteKey.trim() : '',
       s3Enabled: Boolean(v.s3Enabled),
       s3Bucket: typeof v.s3Bucket === 'string' ? v.s3Bucket.trim() : '',
@@ -311,6 +376,84 @@ export async function POST(request: Request) {
       }
     }
 
+    // 防呆校验：启用支付 / 人机验证 / 对象存储时禁止密钥为空
+    const finalStripeSecret = decryptSecret(String(nextData.stripeSecretKey || '')) || (process.env.STRIPE_SECRET_KEY || '').trim()
+    const finalStripeWebhook = decryptSecret(String(nextData.stripeWebhookSecret || '')) || (process.env.STRIPE_WEBHOOK_SECRET || '').trim()
+    if (nextData.stripeEnabled === true && (!finalStripeSecret || !finalStripeWebhook)) {
+      return NextResponse.json(
+        { error: '启用 Stripe 在线支付前，请先填写 Stripe Secret Key 与 Webhook Secret' },
+        { status: 400, headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    const finalEpayUrl = String(nextData.epayApiUrl || '') || (process.env.EPAY_API_URL || '').trim()
+    const finalEpayPid = String(nextData.epayPid || '') || (process.env.EPAY_PID || '').trim()
+    const finalEpayKey = decryptSecret(String(nextData.epayKey || '')) || (process.env.EPAY_KEY || '').trim()
+    if (nextData.epayEnabled === true && (!finalEpayUrl || !finalEpayPid || !finalEpayKey)) {
+      return NextResponse.json(
+        { error: '启用易支付前，请先填写网关地址、商户 ID (PID) 与商户密钥 (KEY)' },
+        { status: 400, headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    const finalTurnstileSite = String(nextData.turnstileSiteKey || '') || (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').trim()
+    const finalTurnstileSecret = decryptSecret(String(nextData.turnstileSecretKey || '')) || (process.env.TURNSTILE_SECRET_KEY || '').trim()
+    if (nextData.turnstileEnabled === true && (!finalTurnstileSite || !finalTurnstileSecret)) {
+      return NextResponse.json(
+        { error: '启用 Turnstile 人机验证前，请先填写站点公钥（Site Key）与服务端私钥（Secret Key）' },
+        { status: 400, headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    const finalS3Bucket = String(nextData.s3Bucket || '') || (process.env.S3_BUCKET || '').trim()
+    const finalS3Access = String(nextData.s3AccessKeyId || '') || (process.env.S3_ACCESS_KEY_ID || '').trim()
+    const finalS3Secret = decryptSecret(String(nextData.s3SecretAccessKey || '')) || (process.env.S3_SECRET_ACCESS_KEY || '').trim()
+    if (nextData.s3Enabled === true && (!finalS3Bucket || !finalS3Access || !finalS3Secret)) {
+      return NextResponse.json(
+        { error: '启用 S3 / R2 对象存储前，请先填写存储桶名称、Access Key 与 Secret Key' },
+        { status: 400, headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    // 计算配置变更 Diff（密钥字段脱敏，仅记录是否变更/清除）
+    const changedFields: Record<string, { before: unknown; after: unknown }> = {}
+    const trackKeys = [
+      'emailEnabled',
+      'smtpFrom',
+      'smtpHost',
+      'smtpPort',
+      'smtpSecure',
+      'smtpUser',
+      'stripeEnabled',
+      'epayEnabled',
+      'epayApiUrl',
+      'epayPid',
+      'turnstileEnabled',
+      'turnstileSiteKey',
+      's3Enabled',
+      's3Bucket',
+      's3Region',
+      's3Endpoint',
+      's3AccessKeyId',
+      's3PublicUrl',
+      's3SignedUrls',
+      's3SignedUrlTtl',
+    ] as const
+    for (const k of trackKeys) {
+      const beforeVal = existing ? (existing as Record<string, unknown>)[k] ?? '' : ''
+      const afterVal = nextData[k] ?? ''
+      if (String(beforeVal) !== String(afterVal)) {
+        changedFields[k] = { before: beforeVal, after: afterVal }
+      }
+    }
+    for (const key of SECRET_KEYS) {
+      if (clearSet.has(key)) {
+        changedFields[key] = { before: '已配置', after: '已清除' }
+      } else if (typeof s[key] === 'string' && s[key]!.trim().length > 0) {
+        changedFields[key] = { before: existing?.[key] ? '已配置' : '未配置', after: '已更新（脱敏）' }
+      }
+    }
+
     const payload = await getPayloadClient()
     const saved = (await payload.updateGlobal({
       slug: 'system-integrations' as never,
@@ -322,13 +465,18 @@ export async function POST(request: Request) {
     resetEmailTransporter()
     syncRuntimeS3FromDoc(saved as unknown as Record<string, unknown>)
 
+    const changedKeys = Object.keys(changedFields)
     await recordAdminAudit({
       payload,
       operator: user,
       action: 'update_system_integrations',
       targetType: 'system-integrations',
-      targetCount: 1,
-      summary: '更新后台服务集成配置（邮件 / 支付 / Turnstile / 对象存储）',
+      targetCount: Math.max(1, changedKeys.length),
+      summary:
+        changedKeys.length > 0
+          ? `更新服务集成配置（${changedKeys.length} 项变更）`
+          : '保存服务集成配置（无字段变更）',
+      details: changedKeys.length > 0 ? { changes: changedFields } : undefined,
     })
 
     const refreshed = await buildAdminIntegrationsPayload()

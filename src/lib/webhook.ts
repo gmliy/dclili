@@ -1,15 +1,80 @@
 import { getServerUrl } from '@/lib/payload'
+import {
+  maskSecret,
+  readRuntimeWebhookSnapshot,
+  writeRuntimeWebhookSnapshot,
+  type RuntimeWebhookSnapshot,
+} from '@/lib/secretVault'
 
-function isWebhookConfigured(): boolean {
-  const hasTelegram = Boolean(
-    process.env.ADMIN_TELEGRAM_BOT_TOKEN?.trim() && process.env.ADMIN_TELEGRAM_CHAT_ID?.trim(),
-  )
-  const hasGeneric = Boolean(process.env.ADMIN_WEBHOOK_URL?.trim())
-  return hasTelegram || hasGeneric
+export type EffectiveWebhookConfig = {
+  configured: boolean
+  enabled: boolean
+  hasCredentials: boolean
+  source: 'admin' | 'env' | 'none'
+  telegramBotToken: string
+  telegramChatId: string
+  webhookUrl: string
+  telegramConfigured: boolean
+  genericConfigured: boolean
+  maskedTelegramToken: string
+  maskedWebhookUrl: string
+}
+
+export function getEffectiveWebhookConfig(): EffectiveWebhookConfig {
+  const snap = readRuntimeWebhookSnapshot()
+  const envTgToken = (process.env.ADMIN_TELEGRAM_BOT_TOKEN || '').trim()
+  const envTgChatId = (process.env.ADMIN_TELEGRAM_CHAT_ID || '').trim()
+  const envWebhookUrl = (process.env.ADMIN_WEBHOOK_URL || '').trim()
+
+  const useAdmin = snap !== null
+  const telegramBotToken = useAdmin ? snap.telegramBotToken || envTgToken : envTgToken
+  const telegramChatId = useAdmin ? snap.telegramChatId || envTgChatId : envTgChatId
+  const webhookUrl = useAdmin ? snap.webhookUrl || envWebhookUrl : envWebhookUrl
+
+  const telegramConfigured = Boolean(telegramBotToken && telegramChatId)
+  const genericConfigured = Boolean(webhookUrl && /^https?:\/\//i.test(webhookUrl))
+  const hasCredentials = telegramConfigured || genericConfigured
+  const enabled = useAdmin ? Boolean(snap.enabled && hasCredentials) : hasCredentials
+
+  let source: 'admin' | 'env' | 'none' = 'none'
+  if (hasCredentials) {
+    const adminSupplied =
+      useAdmin && Boolean(snap.telegramBotToken || snap.telegramChatId || snap.webhookUrl)
+    source = adminSupplied ? 'admin' : 'env'
+  }
+
+  return {
+    configured: enabled,
+    enabled,
+    hasCredentials,
+    source,
+    telegramBotToken,
+    telegramChatId,
+    webhookUrl,
+    telegramConfigured,
+    genericConfigured,
+    maskedTelegramToken: maskSecret(telegramBotToken),
+    maskedWebhookUrl: webhookUrl
+      ? (() => {
+          try {
+            const u = new URL(webhookUrl)
+            return `${u.origin}${u.pathname.slice(0, 12)}${u.pathname.length > 12 ? '•••' : ''}`
+          } catch {
+            return maskSecret(webhookUrl)
+          }
+        })()
+      : '',
+  }
+}
+
+export function saveRuntimeWebhookConfig(next: RuntimeWebhookSnapshot): EffectiveWebhookConfig {
+  writeRuntimeWebhookSnapshot(next)
+  return getEffectiveWebhookConfig()
 }
 
 /**
  * 向站长手机推送实时运维/运营告警（支持 Telegram Bot 与通用 Webhook，如飞书/钉钉/企业微信/自定义接口）。
+ * 优先读取后台加密表单配置，留空字段回退 .env 环境变量。
  * 所有请求均设置 6 秒超时且异常静默捕获，绝不阻塞主业务流程。
  */
 export async function sendAdminAlert(input: {
@@ -17,7 +82,8 @@ export async function sendAdminAlert(input: {
   message?: string
   link?: string
 }): Promise<void> {
-  if (!isWebhookConfigured()) return
+  const cfg = getEffectiveWebhookConfig()
+  if (!cfg.enabled) return
 
   const baseUrl = getServerUrl()
   const fullLink =
@@ -34,16 +100,13 @@ export async function sendAdminAlert(input: {
 
   const tasks: Promise<unknown>[] = []
 
-  // 1. Telegram Bot 推送
-  const tgToken = process.env.ADMIN_TELEGRAM_BOT_TOKEN?.trim()
-  const tgChatId = process.env.ADMIN_TELEGRAM_CHAT_ID?.trim()
-  if (tgToken && tgChatId) {
+  if (cfg.telegramConfigured) {
     tasks.push(
-      fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+      fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          chat_id: tgChatId,
+          chat_id: cfg.telegramChatId,
           text: plainText,
           disable_web_page_preview: true,
         }),
@@ -54,11 +117,9 @@ export async function sendAdminAlert(input: {
     )
   }
 
-  // 2. 通用 Webhook 推送（兼容飞书/钉钉/企微/Bark/自建接收端）
-  const webhookUrl = process.env.ADMIN_WEBHOOK_URL?.trim()
-  if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
+  if (cfg.genericConfigured) {
     tasks.push(
-      fetch(webhookUrl, {
+      fetch(cfg.webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

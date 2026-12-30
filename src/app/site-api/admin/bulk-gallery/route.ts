@@ -73,7 +73,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         ok: true,
-        importRoot: getImportRootDir(),
+        importRoot: 'imports',
         jobs: listGalleryImportJobs(),
       },
       { headers: PRIVATE_NO_STORE },

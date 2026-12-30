@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { csvEscape } from '@/lib/csv'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { isBlockedSearchKeyword } from '@/lib/searchBlacklist'
 
 import {
   getCurrentUser,
@@ -164,13 +165,15 @@ export async function GET(request: Request) {
              LIMIT 2000`,
             [sinceIso],
           )
-          rows = (sqlRes.rows || []).map((r) => [
-            String(r.display || r.kw || ''),
-            Number(r.cnt ?? 0) || 0,
-            Number(r.zeroCnt ?? 0) || 0,
-            Number(r.avgRes ?? 0) || 0,
-            r.lastAt ? new Date(String(r.lastAt)).toISOString() : '',
-          ])
+          rows = (sqlRes.rows || [])
+            .filter((r) => !isBlockedSearchKeyword(String(r.display || r.kw || '')))
+            .map((r) => [
+              String(r.display || r.kw || ''),
+              Number(r.cnt ?? 0) || 0,
+              Number(r.zeroCnt ?? 0) || 0,
+              Number(r.avgRes ?? 0) || 0,
+              r.lastAt ? new Date(String(r.lastAt)).toISOString() : '',
+            ])
         } catch {
           rows = null
         }
@@ -191,7 +194,7 @@ export async function GET(request: Request) {
         const agg = new Map<string, { display: string; count: number; zero: number; totalRes: number; lastAt: string }>()
         for (const row of logsRes.docs as SearchLog[]) {
           const key = (row.keyword || '').trim().toLowerCase()
-          if (!key) continue
+          if (!key || isBlockedSearchKeyword(row.displayKeyword || key)) continue
           const resCount = Math.max(0, Number(row.resultCount ?? 0) || 0)
           const isZero = resCount === 0 || row.hasResults === false
           const existing = agg.get(key)

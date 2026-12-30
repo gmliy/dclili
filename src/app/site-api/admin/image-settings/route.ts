@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       settings,
-      originalsDir: getOriginalsArchiveDir(),
+      originalsDir: 'media-originals',
     }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('[admin/image-settings] 读取失败:', error)
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       settings: updated,
-      originalsDir: getOriginalsArchiveDir(),
+      originalsDir: 'media-originals',
     })
   } catch (error) {
     console.error('[admin/image-settings] 保存失败:', error)

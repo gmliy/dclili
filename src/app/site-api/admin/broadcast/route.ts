@@ -8,8 +8,57 @@ import { createNotification } from '@/lib/notifications'
 import { getCurrentUser, getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { escapeHtml, forbiddenOriginResponse, isSameOriginRequest, sanitizeHref } from '@/lib/security'
-import { sendAdminAlert } from '@/lib/webhook'
+import { readRuntimeWebhookSnapshot } from '@/lib/secretVault'
+import { getEffectiveWebhookConfig, saveRuntimeWebhookConfig, sendAdminAlert } from '@/lib/webhook'
 import type { User } from '@/payload-types'
+
+export const dynamic = 'force-dynamic'
+
+const PRIVATE_NO_STORE = { 'Cache-Control': 'private, no-store' }
+
+function buildWebhookPayload() {
+  const cfg = getEffectiveWebhookConfig()
+  const snap = readRuntimeWebhookSnapshot()
+  return {
+    enabled: cfg.enabled,
+    hasCredentials: cfg.hasCredentials,
+    state: !cfg.hasCredentials ? 'unconfigured' : cfg.enabled ? 'enabled' : 'configured_disabled',
+    source: cfg.source,
+    telegramChatId: snap ? snap.telegramChatId : cfg.telegramChatId,
+    telegramTokenConfigured: Boolean(cfg.telegramBotToken),
+    maskedTelegramToken: cfg.maskedTelegramToken,
+    webhookUrlConfigured: Boolean(cfg.webhookUrl),
+    maskedWebhookUrl: cfg.maskedWebhookUrl,
+    envFallback: {
+      telegram: Boolean(
+        process.env.ADMIN_TELEGRAM_BOT_TOKEN?.trim() && process.env.ADMIN_TELEGRAM_CHAT_ID?.trim(),
+      ),
+      webhook: Boolean(process.env.ADMIN_WEBHOOK_URL?.trim()),
+    },
+  }
+}
+
+export async function GET(request: Request) {
+  const user = await getCurrentUser()
+  if (!user) {
+    return NextResponse.json({ error: '请先登录' }, { status: 401, headers: PRIVATE_NO_STORE })
+  }
+  if (user.role !== 'admin') {
+    return NextResponse.json({ error: '仅管理员可查看推送配置' }, { status: 403, headers: PRIVATE_NO_STORE })
+  }
+  const rate = checkRateLimit(request, 'admin:broadcast:get', {
+    limit: 60,
+    windowMs: 10 * 60 * 1000,
+    keySuffix: `u:${user.id}`,
+  })
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds)
+  }
+  return NextResponse.json(
+    { ok: true, webhook: buildWebhookPayload() },
+    { headers: PRIVATE_NO_STORE },
+  )
+}
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
@@ -35,12 +84,18 @@ export async function POST(request: Request) {
 
   try {
     const body = (((raw: unknown) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}))(await request.json().catch(() => null))) as {
-      action?: 'test_email' | 'test_webhook' | 'notify'
+      action?: 'test_email' | 'test_webhook' | 'save_webhook' | 'notify'
       to?: string
       audience?: 'all' | 'vip' | 'member'
       title?: string
       message?: string
       link?: string
+      enabled?: boolean
+      telegramBotToken?: string
+      telegramChatId?: string
+      webhookUrl?: string
+      clearTelegramToken?: boolean
+      clearWebhookUrl?: boolean
     }
 
     const settings = await getSiteSettings()
@@ -67,14 +122,93 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, message: `测试邮件已发送至 ${to}` })
     }
 
-    if (body.action === 'test_webhook') {
-      const hasTg = Boolean(
-        process.env.ADMIN_TELEGRAM_BOT_TOKEN?.trim() && process.env.ADMIN_TELEGRAM_CHAT_ID?.trim(),
-      )
-      const hasHook = Boolean(process.env.ADMIN_WEBHOOK_URL?.trim())
-      if (!hasTg && !hasHook) {
+    if (body.action === 'save_webhook') {
+      const existingSnap = readRuntimeWebhookSnapshot()
+      const nextChatId =
+        typeof body.telegramChatId === 'string' ? body.telegramChatId.trim().slice(0, 64) : existingSnap?.telegramChatId || ''
+      const nextToken = body.clearTelegramToken
+        ? ''
+        : typeof body.telegramBotToken === 'string' && body.telegramBotToken.trim()
+          ? body.telegramBotToken.trim().slice(0, 200)
+          : existingSnap?.telegramBotToken || ''
+      const rawHook = body.clearWebhookUrl
+        ? ''
+        : typeof body.webhookUrl === 'string' && body.webhookUrl.trim()
+          ? body.webhookUrl.trim().slice(0, 500)
+          : existingSnap?.webhookUrl || ''
+
+      if (rawHook && !/^https?:\/\/[^\s]+$/i.test(rawHook)) {
         return NextResponse.json(
-          { error: '尚未配置推送参数，请在 .env 中填写 ADMIN_TELEGRAM_BOT_TOKEN + ADMIN_TELEGRAM_CHAT_ID 或 ADMIN_WEBHOOK_URL' },
+          { error: 'Webhook 地址格式无效，需以 http:// 或 https:// 开头' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
+
+      const wantEnabled = body.enabled === true
+      const hasEffectiveTg = Boolean(
+        (nextToken || (process.env.ADMIN_TELEGRAM_BOT_TOKEN || '').trim()) &&
+          (nextChatId || (process.env.ADMIN_TELEGRAM_CHAT_ID || '').trim()),
+      )
+      const hasEffectiveHook = Boolean(rawHook || (process.env.ADMIN_WEBHOOK_URL || '').trim())
+      if (wantEnabled && !hasEffectiveTg && !hasEffectiveHook) {
+        return NextResponse.json(
+          { error: '启用告警推送前，请至少完整填写 Telegram Bot Token + Chat ID 或 Webhook 地址' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
+
+      saveRuntimeWebhookConfig({
+        enabled: wantEnabled,
+        telegramBotToken: nextToken,
+        telegramChatId: nextChatId,
+        webhookUrl: rawHook,
+      })
+
+      const payload = await getPayloadClient()
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'update_webhook_alert',
+        targetType: 'system-integrations',
+        targetCount: 1,
+        summary: `更新 Telegram / Webhook 手机告警配置（${wantEnabled ? '已启用' : '已停用'}）`,
+        details: {
+          changes: {
+            enabled: { before: existingSnap?.enabled ?? false, after: wantEnabled },
+            telegramChatId: { before: existingSnap?.telegramChatId || '', after: nextChatId },
+            telegramBotToken: {
+              before: existingSnap?.telegramBotToken ? '已配置' : '未配置',
+              after: nextToken ? '已配置（脱敏）' : '未配置',
+            },
+            webhookUrl: {
+              before: existingSnap?.webhookUrl ? '已配置' : '未配置',
+              after: rawHook ? '已配置（脱敏）' : '未配置',
+            },
+          },
+        },
+      })
+
+      return NextResponse.json(
+        {
+          ok: true,
+          message: 'Telegram / Webhook 告警配置已加密保存并立即生效',
+          webhook: buildWebhookPayload(),
+        },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'test_webhook') {
+      const cfg = getEffectiveWebhookConfig()
+      if (!cfg.hasCredentials) {
+        return NextResponse.json(
+          { error: '尚未配置推送参数，请在上方表单填写 Telegram Bot 或 Webhook 地址并保存' },
+          { status: 400 },
+        )
+      }
+      if (!cfg.enabled) {
+        return NextResponse.json(
+          { error: '告警推送当前处于关闭状态，请先打开开关并保存后再测试' },
           { status: 400 },
         )
       }

@@ -102,7 +102,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      rootDir: rootReal,
+      rootDir: 'imports',
       currentDir: currentRel,
       parentDir: parentRel,
       items,

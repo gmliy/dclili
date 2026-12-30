@@ -1,4 +1,5 @@
 import { getPayloadClient } from '@/lib/payload'
+import { isBlockedSearchKeyword } from '@/lib/searchBlacklist'
 
 const DEDUP_WINDOW_MS = 5_000
 const MAX_DEDUP_ENTRIES = 500
@@ -29,8 +30,9 @@ export async function recordSearchQuery(input: {
   try {
     const raw = input.keyword.replace(/\s+/g, ' ').trim()
     if (raw.length < 2 || raw.length > 60) return
-    // 忽略纯标点或空白字符
+    // 忽略纯标点、爬虫模板占位词（如 {search_term_string}）及黑名单热词
     if (!/[\p{L}\p{N}]/u.test(raw)) return
+    if (isBlockedSearchKeyword(raw)) return
 
     const normalized = raw.toLowerCase()
     const channel = input.channel || 'all'

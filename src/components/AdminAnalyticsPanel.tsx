@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Bookmark, CalendarClock, Check, CheckSquare, Copy, Crown, Download, ExternalLink, Eye, Flame, Heart, Loader2, MessageSquare, Plus, Receipt, RefreshCw, Search, Send, Square, Trash2, TrendingUp } from 'lucide-react'
+import { Ban, Bell, Bookmark, CalendarClock, Check, CheckSquare, Copy, Crown, Download, ExternalLink, Eye, Flame, Heart, Loader2, MessageSquare, Plus, Receipt, RefreshCw, Search, Send, Square, Trash2, TrendingUp, X } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -162,6 +162,7 @@ type AnalyticsData = {
 
 type SearchStatsData = {
   days: number
+  blacklist?: string[]
   summary: {
     totalSearches: number
     zeroResultSearches: number
@@ -238,6 +239,8 @@ export function AdminAnalyticsPanel({
   const [topKeyword, setTopKeyword] = useState('')
   const [searchStats, setSearchStats] = useState<SearchStatsData | null>(null)
   const [promotingKw, setPromotingKw] = useState<string | null>(null)
+  const [busySearchKw, setBusySearchKw] = useState<string | null>(null)
+  const [newBlacklistKw, setNewBlacklistKw] = useState('')
   const [clearingSearch, setClearingSearch] = useState(false)
   const [orderFilter, setOrderFilter] = useState('')
   const [copiedOrderNo, setCopiedOrderNo] = useState<string | null>(null)
@@ -407,6 +410,7 @@ export function AdminAnalyticsPanel({
         if (reqId === requestIdRef.current && sJson.ok) {
           setSearchStats({
             days: sJson.days,
+            blacklist: Array.isArray(sJson.blacklist) ? sJson.blacklist : [],
             summary: sJson.summary,
             topKeywords: sJson.topKeywords || [],
             zeroResultKeywords: sJson.zeroResultKeywords || [],
@@ -453,6 +457,80 @@ export function AdminAnalyticsPanel({
       onMessage('err', '网络异常，设为热词失败')
     } finally {
       setPromotingKw(null)
+    }
+  }
+
+  const handleDeleteOrBlacklistKeyword = async (
+    keyword: string,
+    mode: 'deleteKeyword' | 'blacklistKeyword',
+  ) => {
+    setBusySearchKw(`${mode}:${keyword}`)
+    try {
+      const res = await fetch('/site-api/admin/search-stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: mode, keyword }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        deletedCount?: number
+        blacklist?: string[]
+        error?: string
+      }
+      if (!res.ok || !json.ok) {
+        onMessage('err', json.error || '操作失败')
+        return
+      }
+      onMessage(
+        'ok',
+        mode === 'blacklistKeyword'
+          ? `已拉黑「${keyword}」并清理 ${json.deletedCount ?? 0} 条记录`
+          : `已删除搜索词「${keyword}」的 ${json.deletedCount ?? 0} 条记录`,
+      )
+      setSearchStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              blacklist: Array.isArray(json.blacklist) ? json.blacklist : prev.blacklist,
+              topKeywords: prev.topKeywords.filter((i) => i.keyword.toLowerCase() !== keyword.toLowerCase()),
+              zeroResultKeywords: prev.zeroResultKeywords.filter((i) => i.keyword.toLowerCase() !== keyword.toLowerCase()),
+            }
+          : prev,
+      )
+    } catch {
+      onMessage('err', '网络异常，操作失败')
+    } finally {
+      setBusySearchKw(null)
+    }
+  }
+
+  const handleUnblacklistKeyword = async (keyword: string) => {
+    setBusySearchKw(`unblacklist:${keyword}`)
+    try {
+      const res = await fetch('/site-api/admin/search-stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'unblacklistKeyword', keyword }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        blacklist?: string[]
+        error?: string
+      }
+      if (!res.ok || !json.ok) {
+        onMessage('err', json.error || '移除黑名单失败')
+        return
+      }
+      onMessage('ok', `已将「${keyword}」移出搜索词黑名单`)
+      setSearchStats((prev) =>
+        prev
+          ? { ...prev, blacklist: Array.isArray(json.blacklist) ? json.blacklist : prev.blacklist }
+          : prev,
+      )
+    } catch {
+      onMessage('err', '网络异常，移除失败')
+    } finally {
+      setBusySearchKw(null)
     }
   }
 
@@ -780,7 +858,7 @@ export function AdminAnalyticsPanel({
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 className="flex items-center gap-2 text-base font-semibold" style={{ color: 'var(--text)' }}>
             <TrendingUp className="h-4 w-4" />
-            <span>近 7 天 / 30 天转化与核销看板</span>
+            <span>近 {trendDays} 天运营数据与转化看板</span>
           </h2>
           {lastUpdatedAt && (
             <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -1032,11 +1110,11 @@ export function AdminAnalyticsPanel({
         )}
       </div>
 
-      {/* 今日实时运营速览（北京时间，含较昨日对比，点击直达对应趋势或订单明细） */}
+      {/* 今日实时运营速览（5 卡按容器宽度齐整排布，杜绝孤卡错位） */}
       {data.todaySummary && (
         <div
           id="analytics-today"
-          className="scroll-mt-32 grid grid-cols-2 gap-2.5 rounded-[8px] border p-2.5 sm:grid-cols-4"
+          className="scroll-mt-40 grid grid-cols-2 gap-2.5 rounded-[10px] border p-2.5 @2xl:grid-cols-3 @4xl:grid-cols-5"
           style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
         >
           <button
@@ -1151,7 +1229,7 @@ export function AdminAnalyticsPanel({
               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
               jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-trend'); jumpTimerRef.current = null }, 60)
             }}
-            className="rounded-[6px] p-2 text-left transition-colors hover:bg-[var(--surface)]"
+            className="col-span-2 rounded-[6px] p-2 text-left transition-colors hover:bg-[var(--surface)] @2xl:col-span-1"
           >
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               今日全站访问
@@ -1540,8 +1618,20 @@ export function AdminAnalyticsPanel({
             >
               {dailyTrend.map((pt, idx) => {
                 const val = trendValues[idx] || 0
-                const pct = val > 0 ? Math.max(8, Math.round((val / maxTrendVal) * 100)) : 3
+                const pct = val > 0 ? Math.max(8, Math.round((val / maxTrendVal) * 100)) : 4
                 const isSelected = activeTrendIdx === idx
+                const tickStep =
+                  dailyTrend.length <= 7
+                    ? 1
+                    : dailyTrend.length <= 14
+                      ? 2
+                      : dailyTrend.length <= 30
+                        ? 5
+                        : 10
+                const showDateLabel =
+                  idx === 0 || idx === dailyTrend.length - 1 || idx % tickStep === 0 || isSelected
+                const showValLabel =
+                  (val > 0 && (dailyTrend.length <= 30 || isSelected)) || isSelected
                 const tooltip = `${pt.date}：新增 ${pt.newUsers} 人 · 成交 ${pt.paidOrders} 单 · ${formatRevenue(pt.cnyCents, pt.usdCents)} · 发布 ${pt.publishedTotal ?? 0} 条`
                 return (
                   <button
@@ -1550,14 +1640,14 @@ export function AdminAnalyticsPanel({
                     title={tooltip}
                     aria-pressed={isSelected}
                     onClick={() => setSelectedTrendIdx(idx)}
-                    className="group flex flex-col items-center gap-1 rounded-[5px] p-0.5 transition-colors"
+                    className="touch-manipulation group flex flex-col items-center gap-1 rounded-[5px] p-0.5 transition-colors"
                     style={isSelected ? { backgroundColor: 'var(--surface-subtle)' } : undefined}
                   >
                     <span
-                      className="tabular-nums text-[11px] font-medium"
+                      className="tabular-nums h-4 text-[10.5px] font-medium leading-4"
                       style={{ color: val > 0 ? 'var(--text)' : 'var(--text-muted)' }}
                     >
-                      {val > 0 && (dailyTrend.length <= 30 || isSelected) ? val : ''}
+                      {showValLabel ? val : '\u00A0'}
                     </span>
                     <div
                       className="flex h-28 w-full items-end rounded-[4px] p-0.5"
@@ -1571,18 +1661,19 @@ export function AdminAnalyticsPanel({
                             ? 'var(--vip-text)'
                             : val > 0
                               ? 'var(--accent)'
-                              : 'var(--border)',
+                              : 'var(--border-strong)',
+                          opacity: val > 0 || isSelected ? 1 : 0.45,
                         }}
                       />
                     </div>
                     <span
-                      className="tabular-nums text-[11px]"
+                      className="tabular-nums h-4 whitespace-nowrap text-[10.5px] leading-4"
                       style={{
                         color: isSelected ? 'var(--text)' : 'var(--text-muted)',
                         fontWeight: isSelected ? 600 : 400,
                       }}
                     >
-                      {idx % (dailyTrend.length >= 90 ? 10 : dailyTrend.length >= 30 ? 4 : 2) === 0 || idx === dailyTrend.length - 1 || isSelected ? pt.label : ''}
+                      {showDateLabel ? pt.label : '\u00A0'}
                     </span>
                   </button>
                 )
@@ -2315,21 +2406,45 @@ export function AdminAnalyticsPanel({
                         {item.count} 次 · 均命中 {item.avgResults}
                       </span>
                     </div>
-                    {item.isHot ? (
-                      <span className="shrink-0 rounded-[4px] px-2 py-0.5 text-[11px]" style={{ backgroundColor: 'var(--surface)', color: 'var(--text-muted)' }}>
-                        已推荐
-                      </span>
-                    ) : (
+                    <div className="flex shrink-0 items-center gap-1">
+                      {item.isHot ? (
+                        <span className="shrink-0 rounded-[4px] px-2 py-0.5 text-[11px]" style={{ backgroundColor: 'var(--surface)', color: 'var(--text-muted)' }}>
+                          已推荐
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={promotingKw === item.keyword}
+                          onClick={() => void handlePromoteHotKeyword(item.keyword)}
+                          className="touch-manipulation btn-ghost inline-flex min-h-8 shrink-0 items-center gap-1 px-2 text-[11px] disabled:opacity-50"
+                        >
+                          <Plus className="h-3 w-3" />
+                          {promotingKw === item.keyword ? '设置中' : '热词'}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        disabled={promotingKw === item.keyword}
-                        onClick={() => void handlePromoteHotKeyword(item.keyword)}
-                        className="btn-ghost inline-flex min-h-9 shrink-0 items-center gap-1 px-2.5 text-[11px] disabled:opacity-50 sm:min-h-7 sm:px-2"
+                        title="拉黑该搜索词并清除历史记录"
+                        aria-label={`拉黑搜索词 ${item.keyword}`}
+                        disabled={busySearchKw !== null}
+                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'blacklistKeyword')}
+                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-45"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
                       >
-                        <Plus className="h-3 w-3" />
-                        {promotingKw === item.keyword ? '设置中' : '设为热词'}
+                        <Ban className="h-3.5 w-3.5" />
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        title="删除该搜索词的历史记录"
+                        aria-label={`删除搜索词 ${item.keyword}`}
+                        disabled={busySearchKw !== null}
+                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'deleteKeyword')}
+                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-45"
+                        style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -2361,29 +2476,118 @@ export function AdminAnalyticsPanel({
                         {item.keyword}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <span
                         className="tabular-nums rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium"
                         style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
                       >
-                        0 结果 × {item.zeroCount}
+                        0 × {item.zeroCount}
                       </span>
                       <Link
                         prefetch={false}
                         href={`/search?q=${encodeURIComponent(item.keyword)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="btn-ghost inline-flex min-h-9 items-center gap-1 px-2.5 text-[11px] sm:min-h-7 sm:px-2"
+                        className="touch-manipulation btn-ghost inline-flex min-h-8 items-center gap-1 px-2 text-[11px]"
                       >
                         <ExternalLink className="h-3 w-3" />
                         核验
                       </Link>
+                      <button
+                        type="button"
+                        title="拉黑该搜索词并清除记录"
+                        aria-label={`拉黑无结果词 ${item.keyword}`}
+                        disabled={busySearchKw !== null}
+                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'blacklistKeyword')}
+                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-45"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="删除该搜索词的历史记录"
+                        aria-label={`删除无结果词 ${item.keyword}`}
+                        disabled={busySearchKw !== null}
+                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'deleteKeyword')}
+                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-45"
+                        style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
+        </div>
+
+        {/* 热搜词黑名单管理条（内置自动过滤 {search_term_string} 等爬虫模板占位词） */}
+        <div
+          className="space-y-2.5 border-t pt-3.5"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="flex flex-col justify-between gap-2 @xl:flex-row @xl:items-center">
+            <div>
+              <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                搜索词过滤黑名单
+              </p>
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                系统已内置自动拦截 <code className="font-mono">{'{search_term_string}'}</code> 等爬虫占位符；拉黑词汇将不再进入统计。
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const kw = newBlacklistKw.trim()
+                if (!kw) return
+                setNewBlacklistKw('')
+                void handleDeleteOrBlacklistKeyword(kw, 'blacklistKeyword')
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                value={newBlacklistKw}
+                onChange={(e) => setNewBlacklistKw(e.target.value)}
+                placeholder="手动添加屏蔽词..."
+                className="h-9 min-w-[160px] rounded-[6px] border px-2.5 text-base sm:text-xs"
+                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+              <button
+                type="submit"
+                disabled={busySearchKw !== null || !newBlacklistKw.trim()}
+                className="touch-manipulation inline-flex min-h-9 shrink-0 items-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
+                style={{ borderColor: 'var(--border-strong)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
+              >
+                <Ban className="h-3.5 w-3.5" />
+                <span>加入黑名单</span>
+              </button>
+            </form>
+          </div>
+          {searchStats?.blacklist && searchStats.blacklist.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {searchStats.blacklist.map((kw) => (
+                <span
+                  key={kw}
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px]"
+                  style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                >
+                  <span>{kw}</span>
+                  <button
+                    type="button"
+                    aria-label={`移出黑名单 ${kw}`}
+                    disabled={busySearchKw !== null}
+                    onClick={() => void handleUnblacklistKeyword(kw)}
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-[var(--surface-hover)]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

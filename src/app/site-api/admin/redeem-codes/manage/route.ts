@@ -282,6 +282,7 @@ export async function POST(request: Request) {
     if (body.action === 'grant_vip') {
       const email = (typeof body.email === 'string' ? body.email : '').trim().toLowerCase()
       const durationDays = Number.parseInt(String(body.durationDays ?? 30), 10)
+      const grantNote = (typeof body.note === 'string' ? body.note : '').trim().slice(0, 120)
 
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return NextResponse.json({ error: '请输入有效的用户邮箱' }, { status: 400 })
@@ -332,9 +333,12 @@ export async function POST(request: Request) {
           durationDays === 0
             ? '管理员已为你开通永久 VIP'
             : `管理员已为你赠送 ${durationDays} 天 VIP 会员`,
-        message: nextExpiry
-          ? `当前 VIP 有效期至 ${formatDate(nextExpiry)}`
-          : '你已获得永久 VIP 会员权益',
+        message: [
+          nextExpiry ? `当前 VIP 有效期至 ${formatDate(nextExpiry)}` : '你已获得永久 VIP 会员权益',
+          grantNote ? `备注：${grantNote}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
         link: '/account',
       })
 
@@ -344,9 +348,12 @@ export async function POST(request: Request) {
         action: 'redeem_manage',
         targetType: 'redeem-codes',
         targetCount: 1,
-        summary: nextExpiry
-          ? `手动为用户 ${email} 开通/延期 VIP（${durationDays} 天）`
-          : `手动为用户 ${email} 开通永久 VIP`,
+        summary: `${
+          nextExpiry
+            ? `手动为用户 ${email} 开通/延期 VIP（${durationDays} 天）`
+            : `手动为用户 ${email} 开通永久 VIP`
+        }${grantNote ? ` · 备注：${grantNote}` : ''}`,
+        details: grantNote ? { email, durationDays, note: grantNote } : undefined,
       })
       return NextResponse.json({
         ok: true,

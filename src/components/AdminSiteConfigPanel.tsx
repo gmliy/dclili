@@ -21,7 +21,7 @@ import {
 import Link from 'next/link'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
-import { ChineseDateTimePicker } from '@/components/ui/AdminControls'
+import { ChineseDateTimePicker, ToggleSwitch } from '@/components/ui/AdminControls'
 
 type AnnouncementTone = 'default' | 'vip' | 'warning'
 
@@ -566,62 +566,74 @@ export function AdminSiteConfigPanel({
   ]
 
   return (
-    <div className="max-w-[920px] space-y-5">
-      {/* 极简下划线二级分类导航（去掉重边框盒子） */}
+    <div className="max-w-[980px] space-y-5">
+      {/* 二级分类 Tab 独立占一行，杜绝拥挤与盲滑 */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 border-b"
+        role="tablist"
+        aria-label="站点设置分类"
+        className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b"
         style={{ borderColor: 'var(--border)' }}
       >
-        <div
-          role="tablist"
-          aria-label="站点设置分类"
-          className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-1"
-        >
-          {subTabs.map((item) => {
-            const active = subTab === item.key
-            return (
-              <button
-                key={item.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSubTab(item.key)}
-                className="relative inline-flex shrink-0 items-center gap-1.5 pb-3 pt-1 text-[13px] transition-colors"
-                style={{
-                  color: active ? 'var(--text)' : 'var(--text-muted)',
-                  fontWeight: active ? 600 : 500,
-                }}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-                {item.badge && (
-                  <span
-                    className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
-                    style={{
-                      backgroundColor: 'var(--surface-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-                {active && (
-                  <span
-                    className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
-                    style={{ backgroundColor: 'var(--accent)' }}
-                  />
-                )}
-              </button>
-            )
-          })}
-        </div>
+        {subTabs.map((item) => {
+          const active = subTab === item.key
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSubTab(item.key)}
+              className="touch-manipulation relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 py-2 text-[13px] transition-colors"
+              style={{
+                color: active ? 'var(--text)' : 'var(--text-muted)',
+                fontWeight: active ? 600 : 500,
+              }}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+              {item.badge && (
+                <span
+                  className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                  style={{
+                    backgroundColor: 'var(--surface-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {item.badge}
+                </span>
+              )}
+              {active && (
+                <span
+                  className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* 顶部辅助提示与完整后台直达 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <span>
+          当前保存范围：
+          <strong style={{ color: 'var(--text)' }}>
+            {subTab === 'basic'
+              ? '基础信息与注册安全'
+              : subTab === 'announcement'
+                ? '全站顶部公告栏与搜索热词'
+                : subTab === 'seo'
+                  ? 'SEO、社媒与第三方统计'
+                  : '站内通知与告警推送'}
+          </strong>
+        </span>
         <Link
           href="/admin/globals/site-settings"
           prefetch={false}
-          className="inline-flex shrink-0 items-center gap-1 pb-2.5 text-xs font-medium transition-opacity hover:opacity-75"
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium transition-opacity hover:opacity-75"
           style={{ color: 'var(--text-secondary)' }}
         >
-          <span>完整站点设置</span>
+          <span>打开完整站点设置</span>
           <ExternalLink className="h-3 w-3" />
         </Link>
       </div>
@@ -743,87 +755,82 @@ export function AdminSiteConfigPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <label
-            className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border p-3 text-xs transition-colors hover:bg-[var(--surface-subtle)]"
-            style={{ borderColor: 'var(--border)' }}
+        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-3">
+          <div
+            className="rounded-[8px] border p-3.5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
           >
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={basicConfig.allowRegistration}
-              onChange={(e) => setBasicConfig((prev) => ({ ...prev, allowRegistration: e.target.checked }))}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+              onChange={(next) => setBasicConfig((prev) => ({ ...prev, allowRegistration: next }))}
+              label="开放前台新用户注册"
+              description="关闭后暂停 /register 新注册，不影响老用户登录"
             />
-            <span>
-              <strong className="block font-medium" style={{ color: 'var(--text)' }}>
-                开放前台新用户注册
-              </strong>
-              <span style={{ color: 'var(--text-muted)' }}>关闭后暂停 /register 新注册，不影响老用户登录</span>
-            </span>
-          </label>
+          </div>
 
-          <label
-            className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border p-3 text-xs transition-colors hover:bg-[var(--surface-subtle)]"
-            style={{ borderColor: 'var(--border)' }}
+          <div
+            className="rounded-[8px] border p-3.5"
+            style={{
+              borderColor:
+                !basicConfig.emailConfigured && !basicConfig.requireEmailVerification
+                  ? 'var(--warning-border)'
+                  : 'var(--border)',
+              backgroundColor: 'var(--surface-subtle)',
+            }}
           >
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={basicConfig.requireEmailVerification}
-              onChange={(e) =>
-                setBasicConfig((prev) => ({ ...prev, requireEmailVerification: e.target.checked }))
-              }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
-            />
-            <span>
-              <strong className="block font-medium" style={{ color: 'var(--text)' }}>
-                新用户注册需验证邮箱
-              </strong>
-              <span style={{ color: 'var(--text-muted)' }}>
-                {basicConfig.emailConfigured
+              disabled={!basicConfig.emailConfigured && !basicConfig.requireEmailVerification}
+              onChange={(next) => {
+                if (next && !basicConfig.emailConfigured) {
+                  onMessage('err', '尚未配置发信服务，请先前往「服务集成」配置 SMTP / Resend 后再开启邮箱验证')
+                  return
+                }
+                setBasicConfig((prev) => ({ ...prev, requireEmailVerification: next }))
+              }}
+              label="新用户注册需验证邮箱"
+              description={
+                basicConfig.emailConfigured
                   ? '新注册发送 24h 验证链接，验证后方可登录'
-                  : '需先在「服务集成」配置 SMTP / Resend'}
-              </span>
-            </span>
-          </label>
-
-          <label
-            className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border p-3 text-xs transition-colors hover:bg-[var(--surface-subtle)]"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <input
-              type="checkbox"
-              checked={basicConfig.commentRequireApproval}
-              onChange={(e) =>
-                setBasicConfig((prev) => ({ ...prev, commentRequireApproval: e.target.checked }))
+                  : '未配置发信服务，已锁定禁止开启（防止用户无法注册登录）'
               }
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
             />
-            <span>
-              <strong className="block font-medium" style={{ color: 'var(--text)' }}>
-                新评论需管理员审核
-              </strong>
-              <span style={{ color: 'var(--text-muted)' }}>开启后普通用户评论经审核通过才会公开展示</span>
-            </span>
-          </label>
+          </div>
+
+          <div
+            className="rounded-[8px] border p-3.5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+          >
+            <ToggleSwitch
+              checked={basicConfig.commentRequireApproval}
+              onChange={(next) => setBasicConfig((prev) => ({ ...prev, commentRequireApproval: next }))}
+              label="新评论需管理员审核"
+              description="开启后普通用户评论经审核通过才会公开展示"
+            />
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
           <div>
-            {!basicConfig.emailConfigured && onOpenIntegrations && (
+            {!basicConfig.emailConfigured && onOpenIntegrations ? (
               <button
                 type="button"
                 onClick={onOpenIntegrations}
-                className="text-xs font-medium underline underline-offset-4 transition-opacity hover:opacity-75"
+                className="touch-manipulation text-xs font-medium underline underline-offset-4 transition-opacity hover:opacity-75"
                 style={{ color: 'var(--text)' }}
               >
                 前往「服务集成」配置 SMTP / Resend 发信服务
               </button>
+            ) : (
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                仅保存当前「基础信息与注册安全」分栏配置
+              </span>
             )}
           </div>
           <button
             type="submit"
             disabled={savingBasic}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+            className="touch-manipulation inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:min-h-10"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
             {savingBasic ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
@@ -849,15 +856,11 @@ export function AdminSiteConfigPanel({
               随时发布节日活动横幅或维护通知（支持设置到点自动下线），也可调整搜索框推荐热词，保存后全站立即生效。
             </p>
           </div>
-          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium" style={{ color: 'var(--text)' }}>
-            <input
-              type="checkbox"
-              checked={announcementEnabled}
-              onChange={(e) => setAnnouncementEnabled(e.target.checked)}
-              className="h-4 w-4 accent-[var(--accent)]"
-            />
-            <span>启用顶部公告栏</span>
-          </label>
+          <ToggleSwitch
+            checked={announcementEnabled}
+            onChange={setAnnouncementEnabled}
+            label="启用顶部公告栏"
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">

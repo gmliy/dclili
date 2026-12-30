@@ -34,9 +34,10 @@ import {
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { FileDropPicker } from '@/components/ui/AdminControls'
+import type { RedeemBatchRow } from '@/components/AdminRedeemBatchesPanel'
+import { FileDropPicker, ToggleSwitch } from '@/components/ui/AdminControls'
 
 const AdminAnalyticsPanel = dynamic(
   () => import('@/components/AdminAnalyticsPanel').then((m) => m.AdminAnalyticsPanel),
@@ -333,6 +334,82 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   const [videoLevel, setVideoLevel] = useState<'public' | 'login' | 'vip'>('public')
   const [videoStatus, setVideoStatus] = useState<'published' | 'draft'>('published')
   const [videoCat, setVideoCat] = useState('')
+  const [showVideoPreview, setShowVideoPreview] = useState(false)
+
+  // 视频批量导入前端 dry-run 格式校验预览
+  const videoDryRun = useMemo(() => {
+    const rawLines = videoLines.split(/\r?\n/)
+    const rows: Array<{
+      lineNo: number
+      raw: string
+      title: string
+      videoUrl: string
+      duration: string
+      quality: string
+      description: string
+      errors: string[]
+      warnings: string[]
+      isDuplicate: boolean
+    }> = []
+    const seenTitles = new Set<string>()
+    let nonEmptyIdx = 0
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const trimmed = rawLines[i].trim()
+      if (!trimmed) continue
+      nonEmptyIdx += 1
+      const parts = trimmed.split('|').map((s) => s.trim())
+      const title = parts[0] || ''
+      const videoUrl = parts[1] || ''
+      const duration = parts[2] || ''
+      const quality = (parts[3] || '1080P').toUpperCase()
+      const description = parts[4] || ''
+      const errors: string[] = []
+      const warnings: string[] = []
+      if (nonEmptyIdx > 50) {
+        errors.push('超出单次最多 50 条限制')
+      }
+      if (!title || title.length < 2) {
+        errors.push('标题为空或少于 2 个字')
+      } else if (title.length > 120) {
+        errors.push('标题超过 120 字')
+      }
+      if (!videoUrl) {
+        errors.push('缺少播放地址')
+      } else if (!/^https?:\/\/[^\s]+$/i.test(videoUrl)) {
+        errors.push('播放地址须以 http:// 或 https:// 开头')
+      } else if (!/\.(m3u8|mp4|webm|mov)(\?|$)/i.test(videoUrl)) {
+        warnings.push('地址不含常见视频后缀，请确认可播放')
+      }
+      if (duration && !/^\d{1,3}:\d{2}(:\d{2})?$/.test(duration)) {
+        warnings.push('时长建议格式 mm:ss')
+      }
+      if (parts[3] && !['4K', '1080P', '720P', 'HDR'].includes(quality)) {
+        warnings.push(`清晰度「${parts[3]}」非标准值，将默认 1080P`)
+      }
+      const normTitle = title.toLowerCase()
+      const isDuplicate = Boolean(normTitle && seenTitles.has(normTitle))
+      if (normTitle) seenTitles.add(normTitle)
+      if (isDuplicate) {
+        warnings.push('当前批次内存在重名标题')
+      }
+      rows.push({
+        lineNo: i + 1,
+        raw: trimmed,
+        title,
+        videoUrl,
+        duration,
+        quality,
+        description,
+        errors,
+        warnings,
+        isDuplicate,
+      })
+    }
+    const validCount = rows.filter((r) => r.errors.length === 0).length
+    const errorCount = rows.filter((r) => r.errors.length > 0).length
+    const dupCount = rows.filter((r) => r.isDuplicate).length
+    return { rows, validCount, errorCount, dupCount }
+  }, [videoLines])
 
   // 卡密与 VIP 工具状态
   const [codeCount, setCodeCount] = useState('10')
@@ -342,8 +419,31 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   const [exportStatus, setExportStatus] = useState('unused')
   const [exportNote, setExportNote] = useState('')
   const [disableBatchNote, setDisableBatchNote] = useState('')
+  const [redeemBatches, setRedeemBatches] = useState<RedeemBatchRow[]>([])
+  const [redeemRefreshKey, setRedeemRefreshKey] = useState(0)
   const [grantEmail, setGrantEmail] = useState('')
   const [grantDays, setGrantDays] = useState('30')
+  const [grantNote, setGrantNote] = useState('')
+
+  // Telegram / Webhook 手机告警后台表单状态
+  const [webhookMeta, setWebhookMeta] = useState<{
+    enabled: boolean
+    hasCredentials: boolean
+    state: 'enabled' | 'configured_disabled' | 'unconfigured'
+    source: 'admin' | 'env' | 'none'
+    telegramChatId: string
+    telegramTokenConfigured: boolean
+    maskedTelegramToken: string
+    webhookUrlConfigured: boolean
+    maskedWebhookUrl: string
+  } | null>(null)
+  const [webhookEnabled, setWebhookEnabled] = useState(false)
+  const [webhookChatId, setWebhookChatId] = useState('')
+  const [webhookTokenInput, setWebhookTokenInput] = useState('')
+  const [webhookUrlInput, setWebhookUrlInput] = useState('')
+  const [clearWebhookToken, setClearWebhookToken] = useState(false)
+  const [clearWebhookUrl, setClearWebhookUrl] = useState(false)
+  const [webhookLoaded, setWebhookLoaded] = useState(false)
 
   // 孤儿媒体状态
   const [compressScan, setCompressScan] = useState<{
@@ -743,6 +843,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || '生成失败')
       setGeneratedCodes(data.codes || [])
+      setRedeemRefreshKey((k) => k + 1)
       showMsg('ok', `已生成 ${data.count} 张 VIP 兑换码`)
     } catch (err) {
       showMsg('err', err instanceof Error ? err.message : '生成失败')
@@ -754,7 +855,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   const handleDisableBatch = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!disableBatchNote.trim()) {
-      showMsg('err', '请输入要作废的批次备注名称')
+      showMsg('err', '请先从下拉框选择要作废的批次')
       return
     }
     if (!confirmDisableBatch) {
@@ -773,6 +874,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       if (!res.ok) throw new Error(data.error || '作废失败')
       showMsg('ok', data.message)
       setDisableBatchNote('')
+      setRedeemRefreshKey((k) => k + 1)
     } catch (err) {
       showMsg('err', err instanceof Error ? err.message : '作废失败')
     } finally {
@@ -791,15 +893,78 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
           action: 'grant_vip',
           email: grantEmail.trim(),
           durationDays: Number(grantDays),
+          note: grantNote.trim(),
         }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || '赠送失败')
       showMsg('ok', data.message)
       setGrantEmail('')
+      setGrantNote('')
       await loadOverview()
     } catch (err) {
       showMsg('err', err instanceof Error ? err.message : '赠送失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const loadWebhookConfig = useCallback(async () => {
+    try {
+      const res = await fetch('/site-api/admin/broadcast', { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.ok && data.webhook) {
+        setWebhookMeta(data.webhook)
+        setWebhookEnabled(Boolean(data.webhook.enabled))
+        setWebhookChatId(data.webhook.telegramChatId || '')
+        setWebhookTokenInput('')
+        setWebhookUrlInput('')
+        setClearWebhookToken(false)
+        setClearWebhookUrl(false)
+        setWebhookLoaded(true)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === 'notify' && !webhookLoaded) {
+      void loadWebhookConfig()
+    }
+  }, [activeTab, webhookLoaded, loadWebhookConfig])
+
+  const handleSaveWebhook = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusyKey('save-webhook')
+    try {
+      const res = await fetch('/site-api/admin/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_webhook',
+          enabled: webhookEnabled,
+          telegramBotToken: webhookTokenInput,
+          telegramChatId: webhookChatId,
+          webhookUrl: webhookUrlInput,
+          clearTelegramToken: clearWebhookToken,
+          clearWebhookUrl: clearWebhookUrl,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '保存告警配置失败')
+      if (data.webhook) {
+        setWebhookMeta(data.webhook)
+        setWebhookEnabled(Boolean(data.webhook.enabled))
+        setWebhookChatId(data.webhook.telegramChatId || '')
+      }
+      setWebhookTokenInput('')
+      setWebhookUrlInput('')
+      setClearWebhookToken(false)
+      setClearWebhookUrl(false)
+      showMsg('ok', data.message || '告警推送配置已保存')
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '保存告警配置失败')
     } finally {
       setBusyKey(null)
     }
@@ -1747,7 +1912,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             {/* 图集整包上传 / 服务器导入 */}
             <form
               onSubmit={handleBulkGallerySubmit}
-              className="space-y-4 rounded-[6px] border p-5"
+              className="@container space-y-4 rounded-[8px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1815,11 +1980,12 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
               />
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
                 <select
+                  aria-label="图集类型"
                   value={galleryType}
                   onChange={(e) => setGalleryType(e.target.value as 'portrait' | 'photo')}
-                  className="h-10 min-w-0 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="portrait">人像写真（3:4 竖图）</option>
@@ -1827,9 +1993,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </select>
 
                 <select
+                  aria-label="图集访问权限"
                   value={galleryLevel}
                   onChange={(e) => setGalleryLevel(e.target.value as 'public' | 'login' | 'vip')}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="public">完全公开</option>
@@ -1838,9 +2005,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </select>
 
                 <select
+                  aria-label="图集所属分类"
                   value={galleryCat}
                   onChange={(e) => setGalleryCat(e.target.value)}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="">不选分类</option>
@@ -1850,9 +2018,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </select>
 
                 <select
+                  aria-label="图集导入后状态"
                   value={galleryStatus}
                   onChange={(e) => setGalleryStatus(e.target.value as 'published' | 'draft')}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="published">导入后直接发布</option>
@@ -1905,9 +2074,9 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 <div className="space-y-3 rounded-[6px] border p-3.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
-                      <span style={{ color: 'var(--text-muted)' }}>目录：</span>
+                      <span style={{ color: 'var(--text-muted)' }}>当前导入目录：</span>
                       <code className="break-all font-mono" style={{ color: 'var(--text)' }}>
-                        {serverRootDir || './imports'}{serverCurrentDir ? `/${serverCurrentDir}` : ''}
+                        imports{serverCurrentDir ? `/${serverCurrentDir}` : ''}
                       </code>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -2025,17 +2194,29 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </button>
             </form>
 
-            {/* 视频批量导入 */}
+            {/* 视频批量导入（含格式校验预览 dry-run） */}
             <form
               onSubmit={handleBulkVideoSubmit}
-              className="space-y-4 rounded-[6px] border p-5"
+              className="@container space-y-4 rounded-[8px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
-              <div className="flex items-center gap-2">
-                <Film className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  视频批量导入（每次最多 50 条）
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Film className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                  <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                    视频批量导入（每次最多 50 条）
+                  </h2>
+                </div>
+                {videoDryRun.rows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowVideoPreview((v) => !v)}
+                    className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2.5 text-[11px] font-medium hover:bg-[var(--surface-hover)]"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                  >
+                    <span>{showVideoPreview ? '收起校验预览' : `格式校验预览 (${videoDryRun.rows.length})`}</span>
+                  </button>
+                )}
               </div>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 每行一条，用竖线 <code className="font-mono">|</code> 分隔：
@@ -2044,7 +2225,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </p>
 
               <textarea
-                rows={10}
+                rows={9}
                 required
                 placeholder={'示例视频一 | https://cdn.example.com/v1/index.m3u8 | 12:35 | 4K | 精彩幕后花絮\n示例视频二 | https://cdn.example.com/v2.mp4 | 08:20 | 1080P'}
                 value={videoLines}
@@ -2053,11 +2234,102 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
               />
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {/* 实时格式校验（dry-run）摘要与明细 */}
+              {videoDryRun.rows.length > 0 && (
+                <div
+                  className="space-y-2 rounded-[6px] border p-3 text-xs"
+                  style={{
+                    borderColor: videoDryRun.errorCount > 0 ? 'var(--danger-border)' : 'var(--border)',
+                    backgroundColor: videoDryRun.errorCount > 0 ? 'var(--danger-soft)' : 'var(--surface-subtle)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="tabular-nums flex flex-wrap items-center gap-2">
+                      <span style={{ color: 'var(--text)' }}>
+                        已识别 <strong>{videoDryRun.rows.length}</strong> 行
+                      </span>
+                      <span style={{ color: 'var(--success)' }}>有效 {videoDryRun.validCount} 条</span>
+                      {videoDryRun.errorCount > 0 && (
+                        <span style={{ color: 'var(--danger)' }}>格式异常 {videoDryRun.errorCount} 条</span>
+                      )}
+                      {videoDryRun.dupCount > 0 && (
+                        <span style={{ color: 'var(--warning)' }}>批内重名 {videoDryRun.dupCount} 条</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {videoDryRun.errorCount > 0 && videoDryRun.validCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const kept = videoDryRun.rows
+                              .filter((r) => r.errors.length === 0)
+                              .map((r) => r.raw)
+                              .join('\n')
+                            setVideoLines(kept)
+                            showMsg('ok', `已剔除 ${videoDryRun.errorCount} 条格式异常行，保留 ${videoDryRun.validCount} 条有效数据`)
+                          }}
+                          className="touch-manipulation rounded-[5px] border px-2 py-1 text-[11px] font-medium"
+                          style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                        >
+                          仅保留有效行
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowVideoPreview((v) => !v)}
+                        className="text-[11px] underline underline-offset-2"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        {showVideoPreview ? '收起' : '查看每行校验'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {(showVideoPreview || videoDryRun.errorCount > 0) && (
+                    <div
+                      className="max-h-44 divide-y overflow-y-auto rounded-[5px] border text-[11px]"
+                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+                    >
+                      {(showVideoPreview ? videoDryRun.rows : videoDryRun.rows.filter((r) => r.errors.length > 0 || r.warnings.length > 0)).map((row) => (
+                        <div key={row.lineNo} className="space-y-0.5 px-2.5 py-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="truncate font-medium" style={{ color: 'var(--text)' }}>
+                              <span className="tabular-nums mr-1.5" style={{ color: 'var(--text-muted)' }}>
+                                L{row.lineNo}
+                              </span>
+                              {row.title || '（未填标题）'}
+                            </span>
+                            <span
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                              style={
+                                row.errors.length > 0
+                                  ? { backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }
+                                  : row.warnings.length > 0
+                                    ? { backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }
+                                    : { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
+                              }
+                            >
+                              {row.errors.length > 0 ? '格式错误' : row.warnings.length > 0 ? '需注意' : `${row.quality} · 通过`}
+                            </span>
+                          </div>
+                          {(row.errors.length > 0 || row.warnings.length > 0) && (
+                            <p style={{ color: row.errors.length > 0 ? 'var(--danger)' : 'var(--warning)' }}>
+                              {[...row.errors, ...row.warnings].join('；')}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
                 <select
+                  aria-label="视频访问权限"
                   value={videoLevel}
                   onChange={(e) => setVideoLevel(e.target.value as 'public' | 'login' | 'vip')}
-                  className="h-10 min-w-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="public">完全公开</option>
@@ -2066,9 +2338,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </select>
 
                 <select
+                  aria-label="视频所属分类"
                   value={videoCat}
                   onChange={(e) => setVideoCat(e.target.value)}
-                  className="h-10 rounded-[6px] border px-2 text-base sm:text-xs"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="">不选分类</option>
@@ -2078,9 +2351,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </select>
 
                 <select
+                  aria-label="视频导入后状态"
                   value={videoStatus}
                   onChange={(e) => setVideoStatus(e.target.value as 'published' | 'draft')}
-                  className="h-10 rounded-[6px] border px-2 text-base sm:text-xs"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="published">直接发布</option>
@@ -2090,12 +2364,16 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
               <button
                 type="submit"
-                disabled={busyKey === 'bulk-videos'}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
+                disabled={busyKey === 'bulk-videos' || (videoDryRun.rows.length > 0 && videoDryRun.validCount === 0)}
+                className="touch-manipulation inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
               >
                 {busyKey === 'bulk-videos' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
-                {busyKey === 'bulk-videos' ? '正在批量导入...' : '开始批量导入视频'}
+                {busyKey === 'bulk-videos'
+                  ? '正在批量导入...'
+                  : videoDryRun.validCount > 0
+                    ? `开始导入（预计 ${videoDryRun.validCount} 条有效）`
+                    : '开始批量导入视频'}
               </button>
             </form>
           </div>
@@ -2254,10 +2532,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
       {/* Tab 3: 卡密与 VIP 管理 */}
       {activeTab === 'vip' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2">
           <form
             onSubmit={handleGenerateCodes}
-            className="space-y-4 rounded-[6px] border p-5"
+            className="space-y-4 rounded-[10px] border p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
             <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
@@ -2265,42 +2543,45 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>数量（1-50）</label>
+                <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>数量（1-50）</label>
                 <input
                   type="number"
                   min={1}
                   max={50}
                   value={codeCount}
                   onChange={(e) => setCodeCount(e.target.value)}
-                  className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="tabular-nums h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>有效天数（0 为永久）</label>
+                <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>有效天数（0 为永久）</label>
                 <input
                   type="number"
                   min={0}
                   max={3650}
                   value={codeDays}
                   onChange={(e) => setCodeDays(e.target.value)}
-                  className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="tabular-nums h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 />
               </div>
             </div>
-            <input
-              type="text"
-              placeholder="批次备注（如：2026-12-发卡网月卡，方便后续导出或作废）"
-              value={codeNote}
-              onChange={(e) => setCodeNote(e.target.value)}
-              className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
-            />
+            <div>
+              <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>批次备注（建议按渠道与月份命名）</label>
+              <input
+                type="text"
+                placeholder="如：2026-12-发卡网月卡（便于导出与按批次作废）"
+                value={codeNote}
+                onChange={(e) => setCodeNote(e.target.value)}
+                className="h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              />
+            </div>
             <button
               type="submit"
               disabled={busyKey === 'gen-codes'}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
+              className="touch-manipulation inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[6px] text-sm font-medium disabled:opacity-50"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
             >
               {busyKey === 'gen-codes' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ticket className="h-4 w-4" />}
@@ -2334,7 +2615,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                         showMsg('err', '剪贴板不可用，请长按下方文本框手动复制')
                       }
                     }}
-                    className="inline-flex items-center gap-1 hover:underline"
+                    className="touch-manipulation inline-flex items-center gap-1 hover:underline"
                     style={{ color: 'var(--accent)' }}
                   >
                     <ClipboardCopy className="h-3.5 w-3.5" />
@@ -2352,19 +2633,26 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             )}
           </form>
 
-          <div className="space-y-6">
+          <div className="space-y-5">
+            {/* 独立卡片 1：导出卡密 */}
             <div
-              className="space-y-4 rounded-[6px] border p-5"
+              className="space-y-4 rounded-[10px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                导出卡密 / 按批次作废
-              </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  导出卡密
+                </h2>
+                <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  按使用状态或批次备注筛选导出 CSV 表格或纯文本发卡文件。
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
                 <select
+                  aria-label="导出卡密状态筛选"
                   value={exportStatus}
                   onChange={(e) => setExportStatus(e.target.value)}
-                  className="h-10 min-w-0 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
                   <option value="unused">仅未使用</option>
@@ -2374,17 +2662,17 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </select>
                 <input
                   type="text"
-                  placeholder="按备注筛选（选填）"
+                  placeholder="按备注关键字筛选（选填）"
                   value={exportNote}
                   onChange={(e) => setExportNote(e.target.value)}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  className="h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 />
               </div>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-2.5">
                 <a
                   href={exportUrl('csv')}
-                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[6px] border text-xs font-medium hover:bg-[var(--surface-hover)]"
+                  className="touch-manipulation inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium hover:bg-[var(--surface-hover)] sm:min-h-10"
                   style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -2392,50 +2680,80 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </a>
                 <a
                   href={exportUrl('txt')}
-                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[6px] border text-xs font-medium hover:bg-[var(--surface-hover)]"
+                  className="touch-manipulation inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium hover:bg-[var(--surface-hover)] sm:min-h-10"
                   style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                 >
                   <Download className="h-3.5 w-3.5" />
                   导出纯文本 TXT
                 </a>
               </div>
+            </div>
 
-              <form onSubmit={handleDisableBatch} className="flex gap-2 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-                <input
-                  type="text"
-                  placeholder="输入精确批次备注以作废该批未用卡密"
+            {/* 独立卡片 2：按批次下拉作废未用卡密 */}
+            <form
+              onSubmit={handleDisableBatch}
+              className="space-y-3 rounded-[10px] border p-5"
+              style={{ borderColor: 'var(--danger-border)', backgroundColor: 'var(--surface)' }}
+            >
+              <div>
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  按批次批量作废未用卡密
+                </h2>
+                <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  从已有批次下拉选择，仅停用该批次尚未兑换的卡密，不影响已兑换用户。
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 @sm:flex-row">
+                <select
+                  aria-label="选择要作废的卡密批次"
                   value={disableBatchNote}
                   onChange={(e) => {
                     setDisableBatchNote(e.target.value)
                     setConfirmDisableBatch(false)
                   }}
-                  className="h-9 flex-1 rounded-[6px] border px-3 text-base sm:text-xs"
+                  className="h-11 min-w-0 flex-1 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
-                />
-                <button
-                  type="submit"
-                  disabled={busyKey === 'disable-batch'}
-                  className="h-9 shrink-0 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
                 >
-                  {confirmDisableBatch ? '确认作废' : '批量作废'}
-                </button>
-                {confirmDisableBatch && (
+                  <option value="">
+                    {redeemBatches.filter((b) => b.batch !== '未分组批次' && b.unused > 0).length > 0
+                      ? '请选择包含未用卡密的批次...'
+                      : '当前没有可作废的未用批次'}
+                  </option>
+                  {redeemBatches
+                    .filter((b) => b.batch !== '未分组批次' && b.unused > 0)
+                    .map((b) => (
+                      <option key={b.batch} value={b.batch}>
+                        {b.batch}（剩余 {b.unused} 张未用 / 共 {b.total} 张）
+                      </option>
+                    ))}
+                </select>
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
-                    type="button"
-                    onClick={() => setConfirmDisableBatch(false)}
-                    className="h-9 shrink-0 rounded-[6px] border px-2.5 text-xs"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                    type="submit"
+                    disabled={busyKey === 'disable-batch' || !disableBatchNote}
+                    className="touch-manipulation min-h-[44px] flex-1 rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-45 sm:min-h-10 @sm:flex-initial"
+                    style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
                   >
-                    取消
+                    {confirmDisableBatch ? '确认作废该批次' : '批量作废'}
                   </button>
-                )}
-              </form>
-            </div>
+                  {confirmDisableBatch && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDisableBatch(false)}
+                      className="touch-manipulation min-h-[44px] rounded-[6px] border px-3 text-xs sm:min-h-10"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                    >
+                      取消
+                    </button>
+                  )}
+                </div>
+              </div>
+            </form>
 
+            {/* 独立卡片 3：手动给用户开通 / 延期 VIP（带天数标签、快捷档位与备注） */}
             <form
               onSubmit={handleGrantVip}
-              className="space-y-3 rounded-[6px] border p-5"
+              className="space-y-3.5 rounded-[10px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
               <div className="flex items-center gap-2">
@@ -2444,31 +2762,77 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   手动给用户开通 / 延期 VIP
                 </h2>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 @sm:grid-cols-3">
+                <div className="space-y-1 @sm:col-span-2">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    用户注册邮箱
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="user@example.com"
+                    value={grantEmail}
+                    onChange={(e) => setGrantEmail(e.target.value)}
+                    className="h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    赠送天数（0=永久）
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={3650}
+                    value={grantDays}
+                    onChange={(e) => setGrantDays(e.target.value)}
+                    className="tabular-nums h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { label: '7 天', days: '7' },
+                  { label: '30 天', days: '30' },
+                  { label: '90 天', days: '90' },
+                  { label: '365 天', days: '365' },
+                  { label: '永久 VIP', days: '0' },
+                ].map((preset) => (
+                  <button
+                    key={preset.days}
+                    type="button"
+                    onClick={() => setGrantDays(preset.days)}
+                    className="touch-manipulation min-h-8 rounded-[5px] border px-2.5 text-[11px] font-medium transition-colors"
+                    style={
+                      grantDays === preset.days
+                        ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                        : { backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  开通原因 / 备注（选填，将写入站内通知与操作日志）
+                </label>
                 <input
-                  type="email"
-                  required
-                  placeholder="用户注册邮箱"
-                  value={grantEmail}
-                  onChange={(e) => setGrantEmail(e.target.value)}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm sm:col-span-2"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={3650}
-                  placeholder="天数(0永久)"
-                  value={grantDays}
-                  onChange={(e) => setGrantDays(e.target.value)}
-                  className="h-10 rounded-[6px] border px-3 text-base sm:text-sm"
+                  type="text"
+                  maxLength={120}
+                  placeholder="例如：线下转账补单 / 活动奖励 / 创作者激励"
+                  value={grantNote}
+                  onChange={(e) => setGrantNote(e.target.value)}
+                  className="h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 />
               </div>
               <button
                 type="submit"
                 disabled={busyKey === 'grant-vip'}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                className="touch-manipulation inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:min-h-10"
                 style={{ backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -2477,7 +2841,11 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </form>
           </div>
 
-          <AdminRedeemBatchesPanel onMessage={showMsg} />
+          <AdminRedeemBatchesPanel
+            onMessage={showMsg}
+            refreshKey={redeemRefreshKey}
+            onBatchesLoaded={setRedeemBatches}
+          />
         </div>
       )}
 
@@ -3159,30 +3527,160 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </div>
             </div>
 
-            <div
-              className="space-y-3 rounded-[6px] border p-5"
+            <form
+              onSubmit={handleSaveWebhook}
+              className="space-y-4 rounded-[10px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
-              <div className="flex items-center gap-2">
-                <Send className="h-4 w-4" style={{ color: 'var(--text-secondary)' }} />
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  Telegram / Webhook 手机实时推送测试
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Send className="h-4 w-4" style={{ color: 'var(--text-secondary)' }} />
+                  <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                    Telegram / Webhook 手机实时告警
+                  </h2>
+                  {webhookMeta && (
+                    <span
+                      className="inline-flex items-center rounded-[5px] border px-2 py-0.5 text-[11px] font-medium"
+                      style={
+                        webhookMeta.state === 'enabled'
+                          ? { backgroundColor: 'var(--success-soft)', borderColor: 'var(--success-border)', color: 'var(--success)' }
+                          : webhookMeta.state === 'configured_disabled'
+                            ? { backgroundColor: 'var(--warning-soft)', borderColor: 'var(--warning-border)', color: 'var(--warning)' }
+                            : { backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-muted)' }
+                      }
+                    >
+                      {webhookMeta.state === 'enabled'
+                        ? webhookMeta.source === 'env'
+                          ? '已启用 · 环境变量'
+                          : '已启用'
+                        : webhookMeta.state === 'configured_disabled'
+                          ? '已配置未启用'
+                          : '未配置'}
+                    </span>
+                  )}
+                </div>
+                <ToggleSwitch
+                  checked={webhookEnabled}
+                  onChange={setWebhookEnabled}
+                  label="启用推送"
+                />
               </div>
+
               <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                在 .env 配置 <code className="font-mono">ADMIN_TELEGRAM_BOT_TOKEN</code> + <code className="font-mono">ADMIN_TELEGRAM_CHAT_ID</code> 或 <code className="font-mono">ADMIN_WEBHOOK_URL</code> 后，新订单、新投稿、新举报及后台图集导入完成将自动推到手机。
+                配置后，新支付订单、新投稿、新举报及后台图集导入完成将自动推到手机；密钥采用 AES-256 加密保存，留空自动回退服务器环境变量。
               </p>
-              <button
-                type="button"
-                disabled={busyKey === 'test-webhook'}
-                onClick={() => void handleBroadcastAction({ action: 'test_webhook' }, 'test-webhook')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium hover:bg-[var(--surface-hover)] disabled:opacity-50"
-                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <Send className="h-3.5 w-3.5" />
-                发送一条测试推送
-              </button>
-            </div>
+
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Telegram Bot Token（选填）
+                    </label>
+                    {webhookMeta?.telegramTokenConfigured && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClearWebhookToken((v) => !v)
+                          setWebhookTokenInput('')
+                        }}
+                        className="text-[11px] hover:underline"
+                        style={{ color: clearWebhookToken ? 'var(--danger)' : 'var(--text-muted)' }}
+                      >
+                        {clearWebhookToken ? '已标记清除（点击撤销）' : `已保存 ${webhookMeta.maskedTelegramToken} · 清除`}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    disabled={clearWebhookToken}
+                    value={webhookTokenInput}
+                    onChange={(e) => setWebhookTokenInput(e.target.value)}
+                    placeholder={
+                      clearWebhookToken
+                        ? '保存后将清空 Bot Token'
+                        : webhookMeta?.telegramTokenConfigured
+                          ? `留空保持已加密 Token (${webhookMeta.maskedTelegramToken})`
+                          : '例如：123456789:AAH...'
+                    }
+                    className="h-11 w-full rounded-[6px] border px-3 text-base disabled:opacity-50 sm:h-10 sm:text-xs"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Telegram Chat ID（配合 Bot Token 使用）
+                  </label>
+                  <input
+                    type="text"
+                    value={webhookChatId}
+                    onChange={(e) => setWebhookChatId(e.target.value)}
+                    placeholder="例如：-1001234567890 或个人数字 ID"
+                    className="h-11 w-full rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      通用 Webhook 地址（飞书 / 钉钉 / 企业微信 / Bark）
+                    </label>
+                    {webhookMeta?.webhookUrlConfigured && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClearWebhookUrl((v) => !v)
+                          setWebhookUrlInput('')
+                        }}
+                        className="text-[11px] hover:underline"
+                        style={{ color: clearWebhookUrl ? 'var(--danger)' : 'var(--text-muted)' }}
+                      >
+                        {clearWebhookUrl ? '已标记清除（点击撤销）' : `已保存 ${webhookMeta.maskedWebhookUrl} · 清除`}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    disabled={clearWebhookUrl}
+                    value={webhookUrlInput}
+                    onChange={(e) => setWebhookUrlInput(e.target.value)}
+                    placeholder={
+                      clearWebhookUrl
+                        ? '保存后将清空 Webhook 地址'
+                        : webhookMeta?.webhookUrlConfigured
+                          ? `留空保持已加密地址 (${webhookMeta.maskedWebhookUrl})`
+                          : 'https://open.feishu.cn/open-apis/bot/v2/hook/...'
+                    }
+                    className="h-11 w-full rounded-[6px] border px-3 text-base disabled:opacity-50 sm:h-10 sm:text-xs"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={busyKey === 'save-webhook'}
+                  className="touch-manipulation inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:min-h-10"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  {busyKey === 'save-webhook' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  <span>保存告警配置</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyKey === 'test-webhook'}
+                  onClick={() => void handleBroadcastAction({ action: 'test_webhook' }, 'test-webhook')}
+                  className="touch-manipulation inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium hover:bg-[var(--surface-hover)] disabled:opacity-50 sm:min-h-10"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>发送测试推送</span>
+                </button>
+              </div>
+            </form>
           </div>
           </div>
           }
