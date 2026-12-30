@@ -8,6 +8,7 @@ import { MobileBottomNav } from '@/components/MobileBottomNav'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ANN_DISMISS_COOKIE, VIP_DISMISS_COOKIE, hashAnnouncementToken } from '@/lib/bannerDismiss'
+import { isSafeGaId, resolveUmamiConfig } from '@/lib/analyticsConfig'
 import { getEffectiveTurnstileConfig } from '@/lib/integrations'
 import { getUnreadNotificationCount } from '@/lib/notifications'
 import { getRuntimeS3Config } from '@/lib/s3Presign'
@@ -25,27 +26,6 @@ import { collectFooterSocialLinks, normalizeSocialHandle, parseSeoKeywords, reso
 
 import { THEME_INIT_SCRIPT } from '@/lib/theme'
 import './globals.css'
-
-function isSafeHttpUrl(raw: string | null | undefined): string | null {
-  if (!raw) return null
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString()
-    }
-  } catch {
-    return null
-  }
-  return null
-}
-
-function isSafeGaId(raw: string | null | undefined): string | null {
-  if (!raw) return null
-  const trimmed = raw.trim()
-  return /^[A-Za-z0-9_-]{4,40}$/.test(trimmed) ? trimmed : null
-}
 
 function isSafeClarityId(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -192,8 +172,10 @@ export default async function FrontendLayout({ children }: { children: React.Rea
   const dismissedAnnToken = cookieStore.get(ANN_DISMISS_COOKIE)?.value || ''
   const hideVipBanner = cookieStore.get(VIP_DISMISS_COOKIE)?.value === '1'
 
-  const umamiScriptUrl = isSafeHttpUrl(settings.umamiScriptUrl)
-  const umamiWebsiteId = settings.umamiWebsiteId?.trim() || ''
+  const { scriptUrl: umamiScriptUrl, websiteId: umamiWebsiteId } = resolveUmamiConfig(
+    settings.umamiScriptUrl,
+    settings.umamiWebsiteId,
+  )
   const gaId = isSafeGaId(settings.googleAnalyticsId)
   const cfToken = isSafeCfToken(settings.cloudflareBeaconToken)
   const clarityId = isSafeClarityId(settings.clarityProjectId)
@@ -229,26 +211,29 @@ export default async function FrontendLayout({ children }: { children: React.Rea
             <link rel="dns-prefetch" href={origin} />
           </React.Fragment>
         ))}
-      </head>
-      <body data-turnstile-site-key={turnstileCfg.enabled ? turnstileCfg.siteKey : ""} className="flex min-h-[100svh] flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] antialiased md:pb-0">
-        {umamiScriptUrl && umamiWebsiteId ? (
-          <Script
-            src={umamiScriptUrl}
-            data-website-id={umamiWebsiteId}
-            strategy="lazyOnload"
-          />
-        ) : null}
         {gaId ? (
           <>
-            <Script
+            <script
+              async
               src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
-              strategy="lazyOnload"
             />
-            <Script id="dclili-ga4" strategy="lazyOnload">
-              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${JSON.stringify(gaId)});`}
-            </Script>
+            <script
+              id="dclili-ga4"
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}window.gtag=gtag;gtag('js',new Date());gtag('config',${JSON.stringify(gaId)});`,
+              }}
+            />
           </>
         ) : null}
+        {umamiScriptUrl && umamiWebsiteId ? (
+          <script
+            defer
+            src={umamiScriptUrl}
+            data-website-id={umamiWebsiteId}
+          />
+        ) : null}
+      </head>
+      <body data-turnstile-site-key={turnstileCfg.enabled ? turnstileCfg.siteKey : ""} className="flex min-h-[100svh] flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] antialiased md:pb-0">
         {cfToken ? (
           <Script
             src="https://static.cloudflareinsights.com/beacon.min.js"

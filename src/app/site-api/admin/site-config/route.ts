@@ -1,5 +1,7 @@
+import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 
+import { resolveUmamiConfig } from '@/lib/analyticsConfig'
 import { recordAdminAudit } from '@/lib/auditLog'
 import { notifyIndexNow } from '@/lib/indexNow'
 import { getEffectiveEmailConfig } from '@/lib/integrations'
@@ -32,7 +34,16 @@ function isPublicProductionDomain(rawUrl: string): boolean {
   }
 }
 
+function revalidateSiteSettingsLayout() {
+  try {
+    revalidatePath('/', 'layout')
+  } catch {
+    // Ignore outside request context
+  }
+}
+
 function buildSeoHealth(settings: Partial<SiteSetting>, serverUrl: string) {
+  const umami = resolveUmamiConfig(settings.umamiScriptUrl, settings.umamiWebsiteId)
   return {
     serverUrl,
     isPublicDomain: isPublicProductionDomain(serverUrl),
@@ -55,7 +66,7 @@ function buildSeoHealth(settings: Partial<SiteSetting>, serverUrl: string) {
     },
     analytics: {
       ga4: Boolean(settings.googleAnalyticsId?.trim()),
-      umami: Boolean(settings.umamiScriptUrl?.trim() && settings.umamiWebsiteId?.trim()),
+      umami: Boolean(umami.scriptUrl && umami.websiteId),
       clarity: Boolean(settings.clarityProjectId?.trim()),
       baidu: Boolean(settings.baiduTongjiId?.trim()),
       cloudflare: Boolean(settings.cloudflareBeaconToken?.trim()),
@@ -85,6 +96,7 @@ export async function GET(request: Request) {
     const [settings, emailCfg] = await Promise.all([getSiteSettings(), getEffectiveEmailConfig()])
     const serverUrl = getServerUrl()
     const seoHealth = buildSeoHealth(settings, serverUrl)
+    const umami = resolveUmamiConfig(settings.umamiScriptUrl, settings.umamiWebsiteId)
 
     return NextResponse.json(
       {
@@ -118,8 +130,8 @@ export async function GET(request: Request) {
           instagramUrl: settings.instagramUrl || '',
           socialOtherUrls: settings.socialOtherUrls || '',
           googleAnalyticsId: settings.googleAnalyticsId || '',
-          umamiScriptUrl: settings.umamiScriptUrl || '',
-          umamiWebsiteId: settings.umamiWebsiteId || '',
+          umamiScriptUrl: umami.scriptUrl || settings.umamiScriptUrl || '',
+          umamiWebsiteId: umami.websiteId || settings.umamiWebsiteId || '',
           clarityProjectId: settings.clarityProjectId || '',
           baiduTongjiId: settings.baiduTongjiId || '',
           cloudflareBeaconToken: settings.cloudflareBeaconToken || '',
@@ -232,6 +244,7 @@ export async function POST(request: Request) {
       })
 
       invalidateSiteSettingsCache()
+      revalidateSiteSettingsLayout()
       await recordAdminAudit({
         payload,
         operator: user,
@@ -415,21 +428,17 @@ export async function POST(request: Request) {
           { status: 400 },
         )
       }
-      const umamiScriptUrl = cleanStr(body.umamiScriptUrl, 300)
-      if (umamiScriptUrl) {
-        try {
-          const parsed = new URL(umamiScriptUrl)
-          if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-            throw new Error('invalid protocol')
-          }
-        } catch {
-          return NextResponse.json(
-            { error: 'Umami 脚本地址须为有效的 http(s) URL' },
-            { status: 400 },
-          )
-        }
+      const rawUmamiScriptUrl = cleanStr(body.umamiScriptUrl, 500)
+      const rawUmamiWebsiteId = cleanStr(body.umamiWebsiteId, 80)
+      const resolvedUmami = resolveUmamiConfig(rawUmamiScriptUrl, rawUmamiWebsiteId)
+      if (rawUmamiScriptUrl && !resolvedUmami.scriptUrl) {
+        return NextResponse.json(
+          { error: 'Umami 脚本地址须为有效的 http(s) URL（或完整的 Umami <script> 嵌入代码）' },
+          { status: 400 },
+        )
       }
-      const umamiWebsiteId = cleanStr(body.umamiWebsiteId, 80)
+      const umamiScriptUrl = resolvedUmami.scriptUrl || ''
+      const umamiWebsiteId = resolvedUmami.websiteId || rawUmamiWebsiteId
       const clarityProjectId = cleanStr(body.clarityProjectId, 32)
       if (clarityProjectId && !/^[A-Za-z0-9]{6,32}$/.test(clarityProjectId)) {
         return NextResponse.json(
@@ -471,6 +480,7 @@ export async function POST(request: Request) {
       })) as Partial<SiteSetting>
 
       invalidateSiteSettingsCache()
+      revalidateSiteSettingsLayout()
       await recordAdminAudit({
         payload,
         operator: user,
@@ -523,6 +533,7 @@ export async function POST(request: Request) {
     })
 
     invalidateSiteSettingsCache()
+    revalidateSiteSettingsLayout()
     await recordAdminAudit({
       payload,
       operator: user,

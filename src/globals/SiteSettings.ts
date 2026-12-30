@@ -1,6 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
 import { isAdmin } from '../access/roles'
+import { resolveUmamiConfig } from '../lib/analyticsConfig'
 import { invalidateSiteSettingsCache } from '../lib/runtimeCache'
 
 export const SiteSettings: GlobalConfig = {
@@ -15,9 +16,32 @@ export const SiteSettings: GlobalConfig = {
     update: isAdmin,
   },
   hooks: {
+    beforeValidate: [
+      ({ data }) => {
+        if (!data || typeof data !== 'object') return data
+        const rawScriptUrl = typeof data.umamiScriptUrl === 'string' ? data.umamiScriptUrl : null
+        const rawWebsiteId = typeof data.umamiWebsiteId === 'string' ? data.umamiWebsiteId : null
+        if (rawScriptUrl && /<script\b/i.test(rawScriptUrl)) {
+          const resolved = resolveUmamiConfig(rawScriptUrl, rawWebsiteId)
+          if (resolved.scriptUrl) {
+            data.umamiScriptUrl = resolved.scriptUrl
+          }
+          if (!rawWebsiteId?.trim() && resolved.websiteId) {
+            data.umamiWebsiteId = resolved.websiteId
+          }
+        }
+        return data
+      },
+    ],
     afterChange: [
-      () => {
+      async () => {
         invalidateSiteSettingsCache()
+        try {
+          const { revalidatePath } = await import('next/cache')
+          revalidatePath('/', 'layout')
+        } catch {
+          // Ignore when executed outside Next.js request lifecycle (e.g. CLI scripts)
+        }
       },
     ],
   },
