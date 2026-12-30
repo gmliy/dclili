@@ -1097,6 +1097,7 @@ async function runFrontendPolishSuite(browser, token) {
   const urlObj = new URL(BASE_URL)
   const cookieHeader = `payload-token=${token}`
   const createdGalleryIds = []
+  let createdMediaId = null
 
   // Ensure at least 2 published galleries exist so we can verify /galleries/[slug] share & /account?tab=activity multi-column history grid
   let gallerySlugs = []
@@ -1110,7 +1111,26 @@ async function runFrontendPolishSuite(browser, token) {
       const docs = Array.isArray(existingJson.docs) ? existingJson.docs : []
       gallerySlugs = docs.map((d) => ({ id: d.id, slug: d.slug })).filter((d) => d.slug)
     }
-    while (gallerySlugs.length < 2) {
+    if (gallerySlugs.length < 2) {
+      // Upload a 1x1 PNG to /api/media so Galleries.images (minRows: 1) passes validation
+      const pngBytes = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      )
+      const formData = new FormData()
+      formData.append('file', new Blob([pngBytes], { type: 'image/png' }), 'ci-verify-1x1.png')
+      formData.append('_payload', JSON.stringify({ alt: 'CI verify placeholder' }))
+      const mediaRes = await fetch(`${BASE_URL}/api/media`, {
+        method: 'POST',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+        body: formData,
+      })
+      if (mediaRes.ok) {
+        const mediaJson = await mediaRes.json()
+        createdMediaId = mediaJson?.doc?.id ?? mediaJson?.id ?? null
+      }
+    }
+    while (gallerySlugs.length < 2 && createdMediaId) {
       const idx = gallerySlugs.length + 1
       const slug = `ci-verify-gallery-${Date.now()}-${idx}`
       const createRes = await fetch(`${BASE_URL}/api/galleries`, {
@@ -1126,6 +1146,8 @@ async function runFrontendPolishSuite(browser, token) {
           galleryType: 'portrait',
           status: 'published',
           accessLevel: 'public',
+          coverImage: createdMediaId,
+          images: [{ image: createdMediaId }],
         }),
       })
       if (!createRes.ok) break
@@ -1177,11 +1199,11 @@ async function runFrontendPolishSuite(browser, token) {
 
     await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
 
-    // Assert PC header has core channels (写真 / 视频 / 文章 / 会员) and zero line wrapping
+    // Assert PC header has core channels (写真 / 视频 / 文章 / 会员) and zero line wrapping (top-level nav items only)
     const headerCheck = await page.evaluate(() => {
       const nav = document.querySelector('header nav[aria-label="主导航"]')
       if (!nav) return { ok: false, reason: 'missing desktop nav' }
-      const links = Array.from(nav.querySelectorAll('a'))
+      const links = Array.from(nav.querySelectorAll(':scope > a, :scope > div.group > a'))
       const texts = links.map((a) => (a.textContent || '').trim())
       const required = ['写真', '视频', '文章', '会员']
       const missing = required.filter((label) => !texts.includes(label))
@@ -1371,9 +1393,15 @@ async function runFrontendPolishSuite(browser, token) {
       await ctx.close()
     }
   } finally {
-    // Cleanup temporary CI-seeded galleries
+    // Cleanup temporary CI-seeded galleries & media
     for (const id of createdGalleryIds) {
       await fetch(`${BASE_URL}/api/galleries/${id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+    if (createdMediaId) {
+      await fetch(`${BASE_URL}/api/media/${createdMediaId}`, {
         method: 'DELETE',
         headers: { Cookie: cookieHeader, Origin: BASE_URL },
       }).catch(() => {})
