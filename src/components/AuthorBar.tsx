@@ -20,7 +20,7 @@ type AuthorBarProps = {
   isSelf: boolean
   isLoggedIn: boolean
   actionOnly?: boolean
-  variant?: 'card' | 'minimal'
+  variant?: 'card' | 'minimal' | 'sidebar'
 }
 
 export function AuthorBar({
@@ -125,6 +125,77 @@ export function AuthorBar({
   }
 
   const isMinimal = variant === 'minimal'
+
+  if (variant === 'sidebar') {
+    return (
+      <div
+        data-testid="article-author-card"
+        className="space-y-3.5 rounded-[14px] border p-4"
+        style={{
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <Link prefetch={false} href={`/r/${authorId}`} className="group flex min-w-0 items-center gap-3">
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={authorName}
+                width={44}
+                height={44}
+                loading="lazy"
+                decoding="async"
+                className="h-11 w-11 shrink-0 rounded-full border object-cover transition-opacity group-hover:opacity-85"
+                style={{ borderColor: 'var(--border)' }}
+              />
+            ) : (
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold"
+                style={{ backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }}
+              >
+                {authorName.slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p
+                className="truncate text-[14.5px] font-semibold leading-tight transition-opacity group-hover:opacity-75"
+                style={{ color: 'var(--text)' }}
+              >
+                {authorName}
+              </p>
+              <p className="tabular-nums mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                {followersCount} 粉丝
+              </p>
+            </div>
+          </Link>
+
+          {!isSelf && (
+            <button
+              type="button"
+              onClick={toggleFollow}
+              disabled={busy}
+              className={
+                following
+                  ? 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3.5 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] disabled:opacity-55'
+                  : 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-medium text-[var(--accent-ink)] transition-opacity hover:opacity-88 disabled:opacity-55'
+              }
+            >
+              {following ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+              <span>{following ? '已关注' : '关注'}</span>
+            </button>
+          )}
+        </div>
+
+        {authorBio ? (
+          <p className="line-clamp-3 text-[12.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            {authorBio}
+          </p>
+        ) : null}
+        {authModal}
+      </div>
+    )
+  }
 
   return (
     <div

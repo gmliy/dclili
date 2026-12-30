@@ -1,9 +1,10 @@
-import { ArrowLeft, ArrowRight, Hash } from 'lucide-react'
+import { ArrowRight, Hash } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { ArticleCard, VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { type BasicSortMode, type ChannelTab, resolveBasicSort, resolveChannelTab } from '@/components/FilterBar'
@@ -21,7 +22,7 @@ import {
 } from '@/lib/payload'
 import { preloadChannelFirstLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 import { getTagChannelStats } from '@/lib/taxonomyStats'
 import type { Article, Gallery, Tag, Video } from '@/payload-types'
 
@@ -176,15 +177,6 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
     ],
     baseUrl: serverUrl,
   })
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '热门标签', path: '/tags' },
-      { name: tag.name, path: tagPath },
-    ],
-    serverUrl,
-  )
-
   preloadChannelFirstLcp({
     video: activeTab === 'all' || activeTab === 'videos' ? videos[0] : undefined,
     gallery: activeTab === 'all' || activeTab === 'galleries' ? galleries[0] : undefined,
@@ -197,21 +189,17 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
-      />
 
       <header className="space-y-4">
-        <Link
-          prefetch={false}
-          href="/tags"
-          className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>全部标签</span>
-        </Link>
+        <Breadcrumb
+          items={[
+            { label: '首页', href: '/' },
+            { label: '标签', href: '/tags' },
+            { label: `# ${tag.name}` },
+          ]}
+          currentPath={tagPath}
+          className="mb-0"
+        />
 
         <div className="flex items-start gap-3">
           <span

@@ -1,17 +1,17 @@
-import { ArrowLeft, BookOpen, Film, Images, Layers } from 'lucide-react'
+import { BookOpen, Film, Images, Layers } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 
-
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { ArticleCard, GalleryCard, VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { SeriesShareButton } from '@/components/SeriesShareButton'
 import { preloadChannelFirstLcp, preloadPublicImage } from '@/lib/lcpPreload'
 import { getMediaUrl, getServerUrl, getSiteSettings, safeDecodeSlug } from '@/lib/payload'
 import { fetchSeriesBySlug } from '@/lib/series'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata, isProtectedMediaDoc, isProtectedMediaUrl } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata, isProtectedMediaDoc, isProtectedMediaUrl } from '@/lib/seo'
 
 export const dynamic = 'force-dynamic'
 
@@ -74,14 +74,6 @@ export default async function SeriesDetailPage({ params }: SeriesDetailProps) {
 
   const serverUrl = getServerUrl()
   const seriesPath = `/series/${encodeURIComponent(series.slug)}`
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '专题合集', path: '/series' },
-      { name: series.title, path: seriesPath },
-    ],
-    serverUrl,
-  )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: series.title,
     description: series.description || `浏览专题合集「${series.title}」收录的全部精选内容`,
@@ -100,20 +92,22 @@ export default async function SeriesDetailPage({ params }: SeriesDetailProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c'),
+          __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c'),
         }}
       />
-      <div>
-        <Link
-          prefetch={false}
-          href="/series"
-          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium transition-opacity hover:opacity-70"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>返回全部专题合集</span>
-        </Link>
-      </div>
+      <Breadcrumb
+        items={[
+          { label: '首页', href: '/' },
+          { label: '专题合集', href: '/series' },
+          { label: series.title },
+        ]}
+        mobileItems={[
+          { label: '首页', href: '/' },
+          { label: '专题合集', href: '/series' },
+        ]}
+        currentPath={seriesPath}
+        className="-mb-6"
+      />
 
       {/* 专题头图与简介 */}
       <section

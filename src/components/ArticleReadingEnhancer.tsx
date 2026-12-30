@@ -16,6 +16,10 @@ type TocHeading = {
 type ArticleReadingEnhancerProps = {
   containerId?: string
   showToc?: boolean
+  /** 嵌入右侧边栏卡片模式（由外层边栏负责 sticky） */
+  embedded?: boolean
+  /** 显示目录所需的最少 h2 标题数，默认 2 */
+  minH2Count?: number
 }
 
 export function ArticleReadingProgressBar() {
@@ -74,6 +78,8 @@ export function ArticleReadingProgressBar() {
 export function ArticleReadingEnhancer({
   containerId = 'article-prose',
   showToc = true,
+  embedded = false,
+  minH2Count = 2,
 }: ArticleReadingEnhancerProps) {
   const pathname = usePathname()
   const [headings, setHeadings] = useState<TocHeading[]>([])
@@ -177,26 +183,41 @@ export function ArticleReadingEnhancer({
     }
   }
 
-  if (!showToc || headings.length < 3) {
+  const h2Count = headings.filter((h) => h.level === 2).length
+  if (!showToc || h2Count < minH2Count) {
     return null
   }
 
   return (
     <>
-      {/* 桌面端右侧悬浮目录（位于三列对称网格右侧 1fr 列，>= 1280px 且标题数 >= 3 展示） */}
-      <aside
+      {/* 桌面端右侧边栏目录（>= 1280px 且二级标题数 >= 2 展示） */}
+      <div
         data-testid="article-toc"
         aria-label="文章目录"
         className="hidden xl:block"
       >
-        <div className="sticky top-24 max-w-[200px] space-y-3">
-          <div className="flex items-baseline justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border)' }}>
+        <div
+          className={
+            embedded
+              ? 'space-y-3 rounded-[14px] border p-4'
+              : 'sticky top-24 max-w-[200px] space-y-3'
+          }
+          style={
+            embedded
+              ? { backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }
+              : undefined
+          }
+        >
+          <div className="flex items-baseline justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--border)' }}>
             <span className="text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
               文章目录
             </span>
+            <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {headings.length} 节
+            </span>
           </div>
 
-          <nav className="max-h-[calc(100dvh-14rem)] overflow-y-auto pr-1">
+          <nav className="max-h-[calc(100dvh-22rem)] overflow-y-auto pr-1">
             <ul className="space-y-1 border-l" style={{ borderColor: 'var(--border)' }}>
               {headings.map((item) => {
                 const isActive = activeId === item.id
@@ -222,7 +243,7 @@ export function ArticleReadingEnhancer({
             </ul>
           </nav>
         </div>
-      </aside>
+      </div>
 
       {/* 移动端与平板目录浮动按钮 */}
       <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 md:bottom-6 xl:hidden">

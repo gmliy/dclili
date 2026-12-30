@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { Where } from 'payload'
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { ArticleCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { FilterBar, resolveAccessFilter, resolveSort } from '@/components/FilterBar'
@@ -10,7 +11,7 @@ import { buildAccessFilterWhere, fetchArticlesForList, getCachedCategories, getC
 import { preloadArticleCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
 import { getCategoryChannelStats, getTagChannelStats } from '@/lib/taxonomyStats'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 import type { Article } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -115,21 +116,10 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
 
   const articles = articlesRes.docs as Article[]
   const hasFilters = Boolean(matchedCategory || matchedTag || activeAccess !== 'all')
-  const showLead = !hasFilters && currentPage === 1 && articles.length >= 2
-  const leadArticle = showLead ? articles[0] : null
-  const listArticles = showLead ? articles.slice(1) : articles
 
-  const lcpArticle = leadArticle ?? listArticles[0]
-  preloadArticleCardLcp(lcpArticle?.coverImage, leadArticle ? 'lead' : 'list')
+  preloadArticleCardLcp(articles[0]?.coverImage, 'list')
 
   const baseUrl = getServerUrl()
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '专栏文章', path: '/articles' },
-    ],
-    baseUrl,
-  )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: currentPage > 1 ? `专栏文章 - 第 ${currentPage} 页` : '专栏文章',
     description: '高级数字杂志风深度专栏、人物访谈与视觉文化观察',
@@ -137,13 +127,20 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
     items: articles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
     baseUrl,
   })
+  const breadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: '文章', href: matchedCategory || matchedTag ? '/articles' : undefined },
+    ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
+    ...(!matchedCategory && matchedTag ? [{ label: `# ${matchedTag.name}` }] : []),
+  ]
 
   return (
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
+      <Breadcrumb items={breadcrumbItems} currentPath="/articles" className="mb-3" />
       <PageHeader
         title="文章"
         description="深度专栏、人物访谈与视觉文化观察"
@@ -180,36 +177,35 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
 
       {articles.length > 0 ? (
         <div className="space-y-8">
-          {showLead && leadArticle ? (
-            <>
-              <ArticleCard article={leadArticle} layout="banner" priority />
-              {listArticles.length > 0 && (
-                <div
-                  data-testid="articles-grid"
-                  className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-                >
-                  {listArticles.map((article, idx) => (
-                    <ArticleCard key={article.id} article={article} layout="grid" eager={idx < 4} />
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <div
-              data-testid="articles-grid"
-              className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-            >
-              {listArticles.map((article, idx) => (
-                <ArticleCard
-                  key={article.id}
-                  article={article}
-                  layout="grid"
-                  priority={idx === 0}
-                  eager={idx > 0 && idx < 4}
-                />
-              ))}
-            </div>
-          )}
+          {/* 手机端（< 768px）：左文右图紧凑杂志列表行 */}
+          <div data-testid="articles-mobile-list" className="md:hidden">
+            {articles.map((article, idx) => (
+              <ArticleCard
+                key={`m-${article.id}`}
+                article={article}
+                layout="mobile-row"
+                priority={idx === 0}
+                eager={idx > 0 && idx < 4}
+              />
+            ))}
+          </div>
+
+          {/* PC 与平板端（>= 768px）：规整 2/3 列满行杂志卡片网格 */}
+          <div
+            data-testid="articles-grid"
+            className="hidden gap-6 md:grid md:grid-cols-2 lg:grid-cols-3"
+          >
+            {articles.map((article, idx) => (
+              <ArticleCard
+                key={article.id}
+                article={article}
+                layout="grid"
+                priority={idx === 0}
+                eager={idx > 0 && idx < 6}
+              />
+            ))}
+          </div>
+
           <Pagination
             basePath="/articles"
             currentPage={articlesRes.page ?? currentPage}

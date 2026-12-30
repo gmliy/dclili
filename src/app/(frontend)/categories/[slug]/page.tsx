@@ -1,9 +1,9 @@
-import { ArrowLeft } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { ArticleCard, VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { type BasicSortMode, type ChannelTab, resolveBasicSort, resolveChannelTab } from '@/components/FilterBar'
@@ -23,7 +23,7 @@ import {
 } from '@/lib/payload'
 import { preloadChannelFirstLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 import { getCategoryChannelStats } from '@/lib/taxonomyStats'
 import type { Article, Category, Gallery, Video } from '@/payload-types'
 
@@ -260,15 +260,6 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
     ],
     baseUrl: serverUrl,
   })
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '栏目分类', path: '/categories' },
-      { name: category.name, path: catPath },
-    ],
-    serverUrl,
-  )
-
   preloadChannelFirstLcp({
     video: activeTab === 'all' || activeTab === 'videos' ? videos[0] : undefined,
     gallery: activeTab === 'all' || activeTab === 'galleries' ? galleries[0] : undefined,
@@ -281,20 +272,17 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
-      />
 
       <header className="space-y-4">
-        <Link
-          prefetch={false}
-          href="/categories"
-          className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text)]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>返回全部栏目</span>
-        </Link>
+        <Breadcrumb
+          items={[
+            { label: '首页', href: '/' },
+            { label: '栏目分类', href: '/categories' },
+            { label: category.name },
+          ]}
+          currentPath={catPath}
+          className="mb-0"
+        />
 
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">

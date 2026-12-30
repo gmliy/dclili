@@ -1,4 +1,4 @@
-import { ArrowLeft, Calendar, Clock, Crown, Eye, Hash, Lock } from 'lucide-react'
+import { Calendar, Clock, Crown, Eye, FileText, Hash, Lock } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -8,6 +8,7 @@ import { preload } from 'react-dom'
 import nextDynamic from 'next/dynamic'
 
 import { AuthorBar } from '@/components/AuthorBar'
+import { Breadcrumb } from '@/components/Breadcrumb'
 
 import { ArticleCard, formatCompactCount } from '@/components/ContentCards'
 import { EngagementBar } from '@/components/EngagementBar'
@@ -41,7 +42,7 @@ import {
   safeDecodeSlug,
 } from '@/lib/payload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
-import { buildBreadcrumbJsonLd, buildPageMetadata, buildPublisherJsonLd, collectSocialSameAs, isProtectedMediaDoc, isProtectedMediaUrl, resolveOgImage } from '@/lib/seo'
+import { buildPageMetadata, buildPublisherJsonLd, collectSocialSameAs, isProtectedMediaDoc, isProtectedMediaUrl, resolveOgImage } from '@/lib/seo'
 import type { Article, Media, User } from '@/payload-types'
 
 const ArticleReadingEnhancer = nextDynamic(() =>
@@ -114,8 +115,8 @@ const fetchArticleBySlug = cache(async (rawSlug: string): Promise<Article | null
   )
 })
 
-async function fetchRelatedArticles(article: Article, categoryIds: number[]): Promise<Article[]> {
-  const cacheKey = `content:related:articles:${article.id}:${categoryIds.slice().sort((a, b) => a - b).join(',')}`
+async function fetchRelatedArticles(article: Article, categoryIds: number[], limit = 4): Promise<Article[]> {
+  const cacheKey = `content:related:articles:${article.id}:${categoryIds.slice().sort((a, b) => a - b).join(',')}:${limit}`
   return getCachedOrCompute(
     cacheKey,
     45_000,
@@ -128,11 +129,11 @@ async function fetchRelatedArticles(article: Article, categoryIds: number[]): Pr
         and: [...baseExclude, { categories: { in: categoryIds } }],
       },
       sort: '-publishedAt',
-      limit: 3,
+      limit,
       pagination: false,
     })
     const catDocs = byCat.docs as Article[]
-    if (catDocs.length >= 3) {
+    if (catDocs.length >= limit) {
       return catDocs
     }
 
@@ -140,14 +141,14 @@ async function fetchRelatedArticles(article: Article, categoryIds: number[]): Pr
     const fallback = await fetchArticlesForList({
       where: { and: baseExclude },
       sort: '-publishedAt',
-      limit: 6,
+      limit: limit + 4,
       pagination: false,
     })
     const merged = [...catDocs]
     for (const doc of fallback.docs as Article[]) {
       if (!existingIds.has(doc.id)) {
         merged.push(doc)
-        if (merged.length >= 3) break
+        if (merged.length >= limit) break
       }
     }
     return merged
@@ -156,7 +157,7 @@ async function fetchRelatedArticles(article: Article, categoryIds: number[]): Pr
   const fallback = await fetchArticlesForList({
     where: { and: baseExclude },
     sort: '-publishedAt',
-    limit: 3,
+    limit,
     pagination: false,
   })
   return fallback.docs as Article[]
@@ -233,7 +234,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
     preload(coverUrl, {
       as: 'image',
       fetchPriority: 'high',
-      ...(coverSrcSet ? { imageSrcSet: coverSrcSet, imageSizes: '(max-width: 840px) 100vw, 840px' } : {}),
+      ...(coverSrcSet ? { imageSrcSet: coverSrcSet, imageSizes: '(max-width: 1280px) 100vw, 1020px' } : {}),
     })
   }
   const categories = extractCategories(article.categories)
@@ -290,14 +291,21 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
     image: resolveOgImage(article.coverImage, article.title, settings, serverUrl, 'articles').url,
   }
 
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '专栏文章', path: '/articles' },
-      { name: article.title, path: currentPath },
-    ],
-    serverUrl,
-  )
+  const breadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: '文章', href: '/articles' },
+    ...(categories[0]
+      ? [{ label: categories[0].name, href: `/articles?category=${encodeURIComponent(categories[0].slug)}` }]
+      : []),
+    { label: article.title },
+  ]
+  const mobileBreadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: '文章', href: '/articles' },
+    ...(categories[0]
+      ? [{ label: categories[0].name, href: `/articles?category=${encodeURIComponent(categories[0].slug)}` }]
+      : []),
+  ]
 
   return (
     <div className="pb-6">
@@ -305,34 +313,26 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
-      />
       <ArticleReadingProgressBar />
       {access.allowed && <ViewTracker targetType="articles" targetId={article.id} />}
 
-      {/* 三列对称居中网格：左 1fr 留白、中 840px 严格居中阅读列、右 1fr Sticky 目录 */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_840px_1fr] xl:gap-x-8">
-        <div className="hidden xl:block" aria-hidden="true" />
-
+      {/* 全宽 1440px 左主右辅双栏（>= 1280px 左右边线严格对齐全站容器，< 1280px 自然单列） */}
+      <div
+        data-testid="article-detail-layout"
+        className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-10"
+      >
         <div
           data-testid="article-main-col"
-          className="mx-auto w-full min-w-0 max-w-[840px] xl:max-w-none"
+          className="w-full min-w-0"
         >
-          <div className="mb-4">
-            <Link
-              prefetch={false}
-              href="/articles"
-              className="inline-flex min-h-[36px] items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>专栏文章</span>
-            </Link>
-          </div>
+          <Breadcrumb
+            items={breadcrumbItems}
+            mobileItems={mobileBreadcrumbItems}
+            currentPath={currentPath}
+            className="mb-4"
+          />
 
-          {/* 杂志风文头（与下方头图、正文、标签、作者卡、评论区严格共线 760px） */}
+          {/* 杂志风文头 */}
           <header data-testid="article-header" className="space-y-5">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {accessLevel === 'vip' && (
@@ -441,14 +441,14 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
                     <img
                       src={coverUrl}
                       srcSet={coverSrcSet}
-                      sizes={coverSrcSet ? '(max-width: 840px) 100vw, 840px' : undefined}
+                      sizes={coverSrcSet ? '(max-width: 1280px) 100vw, 1020px' : undefined}
                       width={coverMedia?.width ?? undefined}
                       height={coverMedia?.height ?? undefined}
                       alt={getMediaAlt(article.coverImage, article.title)}
                       loading="eager"
                       fetchPriority="high"
                       decoding="async"
-                      className="h-auto max-h-[520px] w-full object-cover object-top"
+                      className="h-auto max-h-[540px] w-full object-cover object-top"
                     />
                   )
                 })()}
@@ -541,17 +541,19 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
               />
 
               {author && (
-                <AuthorBar
-                  key={`author-${author.id}`}
-                  authorId={author.id}
-                  authorName={getDisplayName(author)}
-                  authorBio={author.bio}
-                  avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
-                  initialFollowersCount={author.followersCount ?? 0}
-                  initialFollowing={engagement.following}
-                  isSelf={user?.id === author.id}
-                  isLoggedIn={Boolean(user)}
-                />
+                <div className="xl:hidden">
+                  <AuthorBar
+                    key={`author-${author.id}`}
+                    authorId={author.id}
+                    authorName={getDisplayName(author)}
+                    authorBio={author.bio}
+                    avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
+                    initialFollowersCount={author.followersCount ?? 0}
+                    initialFollowing={engagement.following}
+                    isSelf={user?.id === author.id}
+                    isLoggedIn={Boolean(user)}
+                  />
+                </div>
               )}
             </div>
 
@@ -578,10 +580,44 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
           </article>
         </div>
 
-        {/* 右侧 1fr 列：Sticky 自动目录（标题数 < 3 时隐藏） & 移动端底部抽屉 */}
-        <div className="min-w-0">
-          <ArticleReadingEnhancer key={`toc-${article.id}`} containerId="article-prose" showToc={access.allowed} />
-        </div>
+        {/* 右侧固定边栏（320px，sticky top-24）：作者名片卡 + 文章目录（h2 >= 2）+ 同分类精选 */}
+        <aside
+          data-testid="article-sidebar"
+          className="min-w-0 space-y-5 xl:sticky xl:top-24"
+        >
+          {author && (
+            <div className="hidden xl:block">
+              <AuthorBar
+                key={`sidebar-author-${author.id}`}
+                authorId={author.id}
+                authorName={getDisplayName(author)}
+                authorBio={author.bio}
+                avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
+                initialFollowersCount={author.followersCount ?? 0}
+                initialFollowing={engagement.following}
+                isSelf={user?.id === author.id}
+                isLoggedIn={Boolean(user)}
+                variant="sidebar"
+              />
+            </div>
+          )}
+
+          <ArticleReadingEnhancer
+            key={`toc-${article.id}`}
+            containerId="article-prose"
+            showToc={access.allowed}
+            embedded
+            minH2Count={2}
+          />
+
+          <Suspense fallback={null}>
+            <StreamedSidebarRecommendedArticles
+              article={article}
+              categoryIds={categoryIds}
+              primaryCategoryName={primaryCategory?.name ?? null}
+            />
+          </Suspense>
+        </aside>
       </div>
 
       {/* 文末 3 列相关文章（流式加载，不阻塞正文首屏） */}
@@ -642,6 +678,83 @@ async function StreamedArticleComments({
   )
 }
 
+async function StreamedSidebarRecommendedArticles({
+  article,
+  categoryIds,
+  primaryCategoryName,
+}: {
+  article: Article
+  categoryIds: number[]
+  primaryCategoryName: string | null
+}) {
+  const recommended = await fetchRelatedArticles(article, categoryIds, 4)
+  if (recommended.length === 0) return null
+  return (
+    <section
+      data-testid="article-sidebar-picks"
+      className="hidden space-y-3.5 rounded-[14px] border p-4 xl:block"
+      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+    >
+      <div className="flex items-baseline justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--border)' }}>
+        <h2 className="text-[13.5px] font-semibold" style={{ color: 'var(--text)' }}>
+          {primaryCategoryName ? `${primaryCategoryName}精选` : '推荐阅读'}
+        </h2>
+        <Link
+          prefetch={false}
+          href="/articles"
+          className="text-[12px] transition-colors hover:text-[var(--text)]"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          全部
+        </Link>
+      </div>
+      <div className="space-y-3">
+        {recommended.map((item) => {
+          const thumb = getMediaUrl(item.coverImage, 'thumbnail') || getMediaUrl(item.coverImage, 'card')
+          return (
+            <Link
+              key={item.id}
+              prefetch={false}
+              href={`/articles/${encodeURIComponent(item.slug)}`}
+              className="group flex items-start gap-3"
+            >
+              <div
+                className="relative h-[54px] w-[76px] shrink-0 overflow-hidden rounded-[6px]"
+                style={{ backgroundColor: 'var(--surface-muted)' }}
+              >
+                {thumb ? (
+                  <img
+                    src={thumb}
+                    alt={getMediaAlt(item.coverImage, item.title)}
+                    loading="lazy"
+                    decoding="async"
+                    className="media-zoom h-full w-full object-cover object-top"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
+                    <FileText className="h-4 w-4 opacity-35" />
+                  </div>
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p
+                  className="line-clamp-2 text-[13px] font-medium leading-snug transition-opacity group-hover:opacity-75"
+                  style={{ color: 'var(--text)' }}
+                >
+                  {item.title}
+                </p>
+                <p className="tabular-nums text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  {formatDate(item.publishedAt || item.createdAt)}
+                </p>
+              </div>
+            </Link>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 async function StreamedRelatedArticles({
   article,
   categoryIds,
@@ -649,10 +762,11 @@ async function StreamedRelatedArticles({
   article: Article
   categoryIds: number[]
 }) {
-  const relatedArticles = await fetchRelatedArticles(article, categoryIds)
+  const relatedArticles = (await fetchRelatedArticles(article, categoryIds, 4)).slice(0, 3)
   if (relatedArticles.length === 0) return null
   return (
     <section
+      data-testid="article-related-section"
       className="cv-auto mt-10 w-full border-t pt-7"
       style={{ borderColor: 'var(--border)' }}
     >

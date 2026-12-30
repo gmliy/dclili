@@ -1,4 +1,4 @@
-import { ArrowLeft, Crown, Download, Hash } from 'lucide-react'
+import { Crown, Download, Hash } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -6,6 +6,7 @@ import { cache, Suspense } from 'react'
 import { preload } from 'react-dom'
 
 import { AuthorBar } from '@/components/AuthorBar'
+import { Breadcrumb } from '@/components/Breadcrumb'
 import nextDynamic from 'next/dynamic'
 
 import { AccessBadge, formatCompactCount, GalleryCard } from '@/components/ContentCards'
@@ -43,7 +44,7 @@ import {
   safeDecodeSlug,
 } from '@/lib/payload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
-import { buildBreadcrumbJsonLd, buildPageMetadata, buildPublisherJsonLd, collectSocialSameAs, isProtectedMediaDoc, isProtectedMediaUrl, resolveOgImage } from '@/lib/seo'
+import { buildPageMetadata, buildPublisherJsonLd, collectSocialSameAs, isProtectedMediaDoc, isProtectedMediaUrl, resolveOgImage } from '@/lib/seo'
 import type { Gallery, Media, User } from '@/payload-types'
 
 const CommentSection = nextDynamic(() =>
@@ -301,7 +302,6 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
   const currentGalleryType: 'photo' | 'portrait' =
     gallery.galleryType === 'portrait' ? 'portrait' : 'photo'
   const backHref = currentGalleryType === 'portrait' ? '/photosets' : '/galleries'
-  const backLabel = currentGalleryType === 'portrait' ? '写真频道' : '图集频道'
 
   const categoryIds = categories.map((c) => c.id)
   const primaryCategory = categories[0] ? { id: categories[0].id, name: categories[0].name } : null
@@ -466,40 +466,37 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
     ...(publicImageObjects.length > 0 ? { associatedMedia: publicImageObjects } : {}),
   }
 
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: gallery.galleryType === 'portrait' ? '写真频道' : '图集频道', path: backHref },
-      { name: gallery.title, path: currentPath },
-    ],
-    serverUrl,
-  )
+  const channelName = currentGalleryType === 'portrait' ? '写真' : '图集'
+  const breadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: channelName, href: backHref },
+    ...(categories[0]
+      ? [{ label: categories[0].name, href: `${backHref}?category=${encodeURIComponent(categories[0].slug)}` }]
+      : []),
+    { label: gallery.title },
+  ]
+  const mobileBreadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: channelName, href: backHref },
+    ...(categories[0]
+      ? [{ label: categories[0].name, href: `${backHref}?category=${encodeURIComponent(categories[0].slug)}` }]
+      : []),
+  ]
 
   return (
-    <div className="space-y-9 sm:space-y-11">
+    <div className="space-y-6 sm:space-y-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
-      />
       {access.allowed && <ViewTracker targetType="galleries" targetId={gallery.id} />}
 
-      {visibleItems.length === 0 && (
-        <div>
-          <Link
-            prefetch={false}
-            href={backHref}
-            className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>{backLabel}</span>
-          </Link>
-        </div>
-      )}
+      <Breadcrumb
+        items={breadcrumbItems}
+        mobileItems={mobileBreadcrumbItems}
+        currentPath={currentPath}
+        className="mb-0"
+      />
 
       {/* 画廊主展台 + 精致策展信息栏（桌面 8/4 分栏，移动端上下自然衔接） */}
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-10">
@@ -509,8 +506,6 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
               key={gallery.id}
               items={visibleItems}
               galleryId={gallery.id}
-              backHref={backHref}
-              backLabel={backLabel}
             />
           )}
 

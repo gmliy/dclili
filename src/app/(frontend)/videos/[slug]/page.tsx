@@ -1,4 +1,4 @@
-import { ArrowLeft, Crown, Lock } from 'lucide-react'
+import { Crown, Lock } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -6,6 +6,7 @@ import { cache, Suspense } from 'react'
 import { preload } from 'react-dom'
 
 import { AuthorBar } from '@/components/AuthorBar'
+import { Breadcrumb } from '@/components/Breadcrumb'
 import nextDynamic from 'next/dynamic'
 
 import { AccessBadge, formatCompactCount, VideoCard } from '@/components/ContentCards'
@@ -39,7 +40,7 @@ import {
   safeDecodeSlug,
 } from '@/lib/payload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
-import { buildBreadcrumbJsonLd, buildPageMetadata, buildPublisherJsonLd, collectSocialSameAs, formatIsoDuration, isProtectedMediaDoc, isProtectedMediaUrl, resolveOgImage } from '@/lib/seo'
+import { buildPageMetadata, buildPublisherJsonLd, collectSocialSameAs, formatIsoDuration, isProtectedMediaDoc, isProtectedMediaUrl, resolveOgImage } from '@/lib/seo'
 import type { User, Video } from '@/payload-types'
 
 const CommentSection = nextDynamic(() =>
@@ -285,14 +286,21 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
     thumbnailUrl: resolveOgImage(video.coverImage, video.title, settings, serverUrl, 'videos').url,
   }
 
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '视频频道', path: '/videos' },
-      { name: video.title, path: currentPath },
-    ],
-    serverUrl,
-  )
+  const breadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: '视频', href: '/videos' },
+    ...(categories[0]
+      ? [{ label: categories[0].name, href: `/videos?category=${encodeURIComponent(categories[0].slug)}` }]
+      : []),
+    { label: video.title },
+  ]
+  const mobileBreadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: '视频', href: '/videos' },
+    ...(categories[0]
+      ? [{ label: categories[0].name, href: `/videos?category=${encodeURIComponent(categories[0].slug)}` }]
+      : []),
+  ]
 
   const metaItems = [
     primaryCategory ? (
@@ -316,29 +324,19 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
   ].filter(Boolean)
 
   return (
-    <div className="-mt-3 sm:mt-0 sm:space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
-      />
       {access.allowed && <ViewTracker targetType="videos" targetId={video.id} />}
 
-      {/* 桌面端轻量返回入口；移动端隐藏以让播放器贴合顶部沉浸展开 */}
-      <div className="hidden sm:block">
-        <Link
-          prefetch={false}
-          href="/videos"
-          className="inline-flex h-7 items-center gap-1 text-[12.5px] font-medium transition-colors hover:text-[var(--text)]"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>视频</span>
-        </Link>
-      </div>
+      <Breadcrumb
+        items={breadcrumbItems}
+        mobileItems={mobileBreadcrumbItems}
+        currentPath={currentPath}
+        className="mb-0"
+      />
 
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-9">
         <div className="space-y-5 lg:col-span-8">

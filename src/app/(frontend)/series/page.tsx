@@ -3,11 +3,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { preloadPublicImage } from '@/lib/lcpPreload'
 
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { fetchPublishedSeriesList } from '@/lib/series'
 import { getServerUrl, getSiteSettings } from '@/lib/payload'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,13 +27,6 @@ export default async function SeriesListPage() {
   preloadPublicImage(seriesList[0]?.coverUrl)
 
   const baseUrl = getServerUrl()
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '专题合集', path: '/series' },
-    ],
-    baseUrl,
-  )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: '专题合集',
     description: '精心策划的主题合集，串联相关视频、图集与专栏文章',
@@ -45,7 +39,15 @@ export default async function SeriesListPage() {
     <div className="space-y-8">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
+      />
+      <Breadcrumb
+        items={[
+          { label: '首页', href: '/' },
+          { label: '专题合集' },
+        ]}
+        currentPath="/series"
+        className="-mb-4"
       />
       <PageHeader
         title="专题合集"

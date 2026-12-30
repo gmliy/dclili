@@ -388,7 +388,7 @@ export function ArticleCard({
   eager = false,
 }: {
   article: Article
-  layout?: 'row' | 'featured' | 'grid' | 'banner'
+  layout?: 'row' | 'mobile-row' | 'featured' | 'grid' | 'banner'
   priority?: boolean
   eager?: boolean
 }) {
@@ -398,7 +398,7 @@ export function ArticleCard({
   const coverUrl =
     layout === 'featured' || layout === 'banner'
       ? largeCoverUrl || cardCoverUrl
-      : layout === 'row'
+      : layout === 'row' || layout === 'mobile-row'
         ? thumbCoverUrl || cardCoverUrl
         : cardCoverUrl || thumbCoverUrl
   const featuredSrcSet =
@@ -406,7 +406,7 @@ export function ArticleCard({
       ? `${cardCoverUrl} 720w, ${largeCoverUrl} 1440w`
       : undefined
   const rowSrcSet =
-    layout === 'row' && thumbCoverUrl && cardCoverUrl && thumbCoverUrl !== cardCoverUrl
+    (layout === 'row' || layout === 'mobile-row') && thumbCoverUrl && cardCoverUrl && thumbCoverUrl !== cardCoverUrl
       ? `${thumbCoverUrl} 480w, ${cardCoverUrl} 720w`
       : undefined
   const gridSrcSet =
@@ -568,12 +568,74 @@ export function ArticleCard({
     )
   }
 
+  if (layout === 'mobile-row') {
+    return (
+      <Link
+        prefetch={false}
+        href={`/articles/${encodeURIComponent(article.slug)}`}
+        data-testid="article-mobile-row"
+        className="group flex items-start justify-between gap-3.5 border-b py-3.5 first:pt-1 last:border-b-0 last:pb-0"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            {categories[0] && (
+              <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                {categories[0].name}
+              </span>
+            )}
+            <AccessBadge doc={article} compact />
+          </div>
+          <h3
+            className="line-clamp-2 text-[15px] font-semibold leading-[1.35] transition-opacity group-hover:opacity-75"
+            style={{ color: 'var(--text)' }}
+          >
+            {article.title}
+          </h3>
+          <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            <span className="shrink-0 tabular-nums">{formatDate(article.publishedAt || article.createdAt)}</span>
+            {article.summary && (
+              <>
+                <span aria-hidden="true" className="shrink-0">·</span>
+                <span className="min-w-0 truncate" style={{ color: 'var(--text-secondary)' }}>
+                  {article.summary}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div
+          className="relative h-[78px] w-[108px] shrink-0 overflow-hidden rounded-[8px]"
+          style={{ backgroundColor: 'var(--surface-muted)' }}
+        >
+          {coverUrl ? (
+            <img
+              src={coverUrl}
+              srcSet={rowSrcSet}
+              sizes={rowSrcSet ? '108px' : undefined}
+              alt={getMediaAlt(article.coverImage, article.title)}
+              loading={priority || eager ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : undefined}
+              decoding="async"
+              className="media-zoom h-full w-full object-cover object-top"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
+              <FileText className="h-5 w-5 opacity-35" />
+            </div>
+          )}
+        </div>
+      </Link>
+    )
+  }
+
   if (layout === 'grid') {
     return (
       <Link
         prefetch={false}
         href={`/articles/${encodeURIComponent(article.slug)}`}
-        className="group block"
+        className="group flex flex-col"
       >
         <div
           className="relative aspect-[16/10] w-full overflow-hidden rounded-[10px]"
@@ -583,7 +645,7 @@ export function ArticleCard({
             <img
               src={coverUrl}
               srcSet={gridSrcSet}
-              sizes={gridSrcSet ? '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw' : undefined}
+              sizes={gridSrcSet ? '(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw' : undefined}
               alt={getMediaAlt(article.coverImage, article.title)}
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}
@@ -599,7 +661,7 @@ export function ArticleCard({
             <AccessBadge doc={article} compact />
           </div>
         </div>
-        <div className="mt-2.5 space-y-1.5">
+        <div className="mt-3 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
             {categories[0] && (
               <span className="font-medium" style={{ color: 'var(--text)' }}>
@@ -607,16 +669,22 @@ export function ArticleCard({
               </span>
             )}
             <span className="tabular-nums">{formatDate(article.publishedAt || article.createdAt)}</span>
+            {(article.viewCount ?? 0) > 0 && (
+              <span className="tabular-nums inline-flex items-center gap-1">
+                <Eye className="h-3 w-3" />
+                {formatCompactCount(article.viewCount ?? 0)}
+              </span>
+            )}
           </div>
           <h3
-            className="line-clamp-2 text-[15px] font-semibold leading-snug transition-opacity group-hover:opacity-75"
+            className="line-clamp-2 text-[16px] font-semibold leading-snug tracking-[-0.01em] transition-opacity group-hover:opacity-75"
             style={{ color: 'var(--text)' }}
           >
             {article.title}
           </h3>
           {article.summary && (
             <p
-              className="line-clamp-2 text-[13px] leading-relaxed"
+              className="line-clamp-2 text-[13.5px] leading-relaxed"
               style={{ color: 'var(--text-secondary)' }}
             >
               {article.summary}
@@ -681,7 +749,7 @@ export function ArticleCard({
             loading={priority || eager ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : undefined}
             decoding="async"
-            className="media-zoom h-full w-full object-cover"
+            className="media-zoom h-full w-full object-cover object-top"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>

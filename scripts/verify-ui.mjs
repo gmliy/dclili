@@ -1098,18 +1098,24 @@ async function runFrontendPolishSuite(browser, token) {
   const cookieHeader = `payload-token=${token}`
   const createdGalleryIds = []
   const createdArticleIds = []
+  const createdVideoIds = []
   let createdMediaId = null
 
-  // Ensure at least 2 published galleries and 2 published articles exist so we can verify /galleries/[slug], /articles, /articles/[slug] & /account grids
+  // Ensure at least 2 published galleries, 3 published articles, and 1 published video exist
   let gallerySlugs = []
   let articleSlugs = []
+  let videoSlugs = []
   let articleSlug = null
+  let videoSlug = null
   try {
-    const [existingRes, existingArtRes] = await Promise.all([
+    const [existingRes, existingArtRes, existingVidRes] = await Promise.all([
       fetch(`${BASE_URL}/api/galleries?limit=2&where[status][equals]=published`, {
         headers: { Cookie: cookieHeader },
       }),
-      fetch(`${BASE_URL}/api/articles?limit=2&where[status][equals]=published`, {
+      fetch(`${BASE_URL}/api/articles?limit=3&where[status][equals]=published`, {
+        headers: { Cookie: cookieHeader },
+      }),
+      fetch(`${BASE_URL}/api/videos?limit=1&where[status][equals]=published`, {
         headers: { Cookie: cookieHeader },
       }),
     ])
@@ -1124,8 +1130,14 @@ async function runFrontendPolishSuite(browser, token) {
       articleSlugs = artDocs.map((d) => d.slug).filter(Boolean)
       if (articleSlugs[0]) articleSlug = articleSlugs[0]
     }
-    if (gallerySlugs.length < 2 || articleSlugs.length < 2) {
-      // Upload a 1x1 PNG to /api/media so Galleries.images & Article coverImage pass validation
+    if (existingVidRes.ok) {
+      const vidJson = await existingVidRes.json()
+      const vidDocs = Array.isArray(vidJson.docs) ? vidJson.docs : []
+      videoSlugs = vidDocs.map((d) => d.slug).filter(Boolean)
+      if (videoSlugs[0]) videoSlug = videoSlugs[0]
+    }
+    if (gallerySlugs.length < 2 || articleSlugs.length < 3 || videoSlugs.length < 1) {
+      // Upload a 1x1 PNG to /api/media so Galleries.images & Article/Video coverImage pass validation
       const pngBytes = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
         'base64',
@@ -1173,7 +1185,7 @@ async function runFrontendPolishSuite(browser, token) {
         break
       }
     }
-    while (articleSlugs.length < 2) {
+    while (articleSlugs.length < 3) {
       const idx = articleSlugs.length + 1
       const slug = `ci-verify-article-${Date.now()}-${idx}`
       const createArtRes = await fetch(`${BASE_URL}/api/articles`, {
@@ -1186,7 +1198,7 @@ async function runFrontendPolishSuite(browser, token) {
         body: JSON.stringify({
           title: `CI Verify Editorial Layout Article ${idx}`,
           slug,
-          summary: 'Verifying symmetric 840px centered reading column and 4-col articles grid.',
+          summary: 'Verifying 1440px left-main right-sidebar article detail and 3-col articles grid.',
           status: 'published',
           accessLevel: 'public',
           ...(createdMediaId ? { coverImage: createdMediaId } : {}),
@@ -1213,7 +1225,7 @@ async function runFrontendPolishSuite(browser, token) {
                   direction: 'ltr',
                   format: '',
                   indent: 0,
-                  children: [{ type: 'text', version: 1, text: 'Body paragraph for symmetric layout verification.', detail: 0, format: 0, mode: 'normal', style: '' }],
+                  children: [{ type: 'text', version: 1, text: 'Body paragraph for 1440px full-width layout verification.', detail: 0, format: 0, mode: 'normal', style: '' }],
                 },
                 {
                   type: 'heading',
@@ -1238,6 +1250,34 @@ async function runFrontendPolishSuite(browser, token) {
         if (!articleSlug) articleSlug = doc.slug
       } else {
         break
+      }
+    }
+    if (videoSlugs.length < 1) {
+      const slug = `ci-verify-video-${Date.now()}`
+      const createVidRes = await fetch(`${BASE_URL}/api/videos`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookieHeader,
+          'Content-Type': 'application/json',
+          Origin: BASE_URL,
+        },
+        body: JSON.stringify({
+          title: 'CI Verify Video Breadcrumb',
+          slug,
+          videoUrl: 'https://example.com/ci-verify.mp4',
+          status: 'published',
+          accessLevel: 'public',
+          ...(createdMediaId ? { coverImage: createdMediaId } : {}),
+        }),
+      })
+      if (createVidRes.ok) {
+        const createdVid = await createVidRes.json()
+        const doc = createdVid?.doc || createdVid
+        if (doc?.id && doc?.slug) {
+          createdVideoIds.push(doc.id)
+          videoSlugs.push(doc.slug)
+          videoSlug = doc.slug
+        }
       }
     }
 
@@ -1383,75 +1423,154 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] header/main/footer 1440px baseline aligned', JSON.stringify(alignCheck))
     }
 
-    // Assert /articles full-width banner + 4-column card grid (no left-side void)
+    // Assert /articles PC is a clean 3-column full-row grid with no top lead banner + flush-left breadcrumb
     await page.goto(`${BASE_URL}/articles`, { waitUntil: 'networkidle' })
     const articlesListCheck = await page.evaluate(() => {
       const mainEl = document.querySelector('main')
       const banner = document.querySelector('[data-testid="articles-lead-banner"]')
       const grid = document.querySelector('[data-testid="articles-grid"]')
+      const mobileList = document.querySelector('[data-testid="articles-mobile-list"]')
+      const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
       if (!mainEl || !grid) return { ok: false, reason: 'missing main or articles-grid' }
       const mainCs = getComputedStyle(mainEl)
       const mainRect = mainEl.getBoundingClientRect()
       const padL = parseFloat(mainCs.paddingLeft) || 0
       const padR = parseFloat(mainCs.paddingRight) || 0
-      const contentWidth = mainRect.width - padL - padR
       const contentLeft = mainRect.left + padL
+      const contentRight = mainRect.right - padR
       const gridRect = grid.getBoundingClientRect()
       const gridCols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
-      const bannerRect = banner ? banner.getBoundingClientRect() : null
-      const bannerFullWidth = !bannerRect || Math.abs(bannerRect.width - contentWidth) <= 4
-      const gridLeftAligned = Math.abs(gridRect.left - contentLeft) <= 4
+      const cardCount = grid.children.length
+      const mobileHidden = !mobileList || getComputedStyle(mobileList).display === 'none'
+      const bcRect = breadcrumb ? breadcrumb.getBoundingClientRect() : null
+      const bcAligned = Boolean(bcRect && bcRect.width > 0 && Math.abs(bcRect.left - contentLeft) <= 4)
+      const gridAligned =
+        Math.abs(gridRect.left - contentLeft) <= 4 && Math.abs(gridRect.right - contentRight) <= 4
       return {
-        ok: gridCols === 4 && gridLeftAligned && bannerFullWidth,
+        ok:
+          !banner &&
+          gridCols === 3 &&
+          cardCount >= 3 &&
+          cardCount % 3 === 0 &&
+          gridAligned &&
+          mobileHidden &&
+          bcAligned,
+        hasBanner: Boolean(banner),
         gridCols,
-        hasBanner: Boolean(bannerRect),
-        bannerWidth: bannerRect ? Math.round(bannerRect.width) : null,
-        contentWidth: Math.round(contentWidth),
-        gridLeftAligned,
+        cardCount,
+        gridAligned,
+        mobileHidden,
+        bcAligned,
       }
     })
     if (articlesListCheck.ok) {
-      pass('[Desktop-1440] /articles full-width banner & 4-col card grid (no left void)', JSON.stringify(articlesListCheck))
+      pass('[Desktop-1440] /articles 3-col full-row grid (no banner) & aligned breadcrumb', JSON.stringify(articlesListCheck))
     } else {
-      fail('[Desktop-1440] /articles full-width banner & 4-col card grid (no left void)', JSON.stringify(articlesListCheck))
+      fail('[Desktop-1440] /articles 3-col full-row grid (no banner) & aligned breadcrumb', JSON.stringify(articlesListCheck))
     }
 
-    // Assert /articles/[slug] main reading column is strictly centered (840px), aligned edges, and TOC hidden when headings < 3
+    // Assert /articles/[slug] PC full-width 1440px left-main right-sidebar alignment, breadcrumb & no isolated back button
     if (articleSlug) {
       await page.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
         waitUntil: 'networkidle',
       })
       const articleCheck = await page.evaluate(() => {
-        const vw = window.innerWidth
+        const mainEl = document.querySelector('main')
+        const layout = document.querySelector('[data-testid="article-detail-layout"]')
         const mainCol = document.querySelector('[data-testid="article-main-col"]')
-        const header = document.querySelector('[data-testid="article-header"]')
-        const cover = document.querySelector('[data-testid="article-cover"]')
+        const sidebar = document.querySelector('[data-testid="article-sidebar"]')
+        const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
         const prose = document.getElementById('article-prose')
         const toc = document.querySelector('[data-testid="article-toc"]')
-        const headingCount = prose ? prose.querySelectorAll('h2, h3').length : 0
-        if (!mainCol || !header) return { ok: false, reason: 'missing article-main-col/header' }
+        const h2Count = prose ? prose.querySelectorAll('h2').length : 0
+        if (!mainEl || !layout || !mainCol || !sidebar || !breadcrumb) {
+          return { ok: false, reason: 'missing layout/mainCol/sidebar/breadcrumb' }
+        }
+        const mainCs = getComputedStyle(mainEl)
+        const mainRect = mainEl.getBoundingClientRect()
+        const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
+        const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
         const mc = mainCol.getBoundingClientRect()
-        const hr = header.getBoundingClientRect()
-        const cr = cover ? cover.getBoundingClientRect() : null
-        const pr = prose ? prose.getBoundingClientRect() : null
-        const centerDiff = Math.abs((mc.left + mc.right) / 2 - vw / 2)
-        const coverAligned = !cr || (Math.abs(cr.left - hr.left) <= 2 && Math.abs(cr.right - hr.right) <= 2)
-        const proseAligned = !pr || (Math.abs(pr.left - hr.left) <= 2 && Math.abs(pr.right - hr.right) <= 2)
-        const tocRuleOk = headingCount < 3 ? !toc : Boolean(toc)
+        const sb = sidebar.getBoundingClientRect()
+        const bc = breadcrumb.getBoundingClientRect()
+        const layoutCols = getComputedStyle(layout).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+        const leftAligned = Math.abs(mc.left - contentLeft) <= 4 && Math.abs(bc.left - contentLeft) <= 4
+        const rightAligned = Math.abs(sb.right - contentRight) <= 4
+        const sidebarWidthOk = Math.abs(sb.width - 320) <= 4
+        const tocRuleOk = h2Count >= 2 ? Boolean(toc) : !toc
+        const bcText = (breadcrumb.textContent || '').trim()
+        const hasBreadcrumbJsonLd = Array.from(document.querySelectorAll('script[type="application/ld+json"]')).some(
+          (s) => (s.textContent || '').includes('BreadcrumbList'),
+        )
+        const isolatedBackBtn = Array.from(document.querySelectorAll('a')).some((a) => {
+          const txt = (a.textContent || '').trim()
+          return a.getBoundingClientRect().width > 0 && /^(←\s*)?(专栏文章|返回文章|返回视频|返回写真)$/.test(txt)
+        })
         return {
-          ok: centerDiff <= 4 && Math.abs(mc.width - 840) <= 4 && coverAligned && proseAligned && tocRuleOk,
-          width: Math.round(mc.width),
-          centerDiff: Math.round(centerDiff),
-          coverAligned,
-          proseAligned,
-          headingCount,
+          ok:
+            layoutCols === 2 &&
+            leftAligned &&
+            rightAligned &&
+            sidebarWidthOk &&
+            tocRuleOk &&
+            bcText.includes('首页') &&
+            bcText.includes('文章') &&
+            hasBreadcrumbJsonLd &&
+            !isolatedBackBtn,
+          layoutCols,
+          leftAligned,
+          rightAligned,
+          mainLeft: Math.round(mc.left),
+          contentLeft: Math.round(contentLeft),
+          sidebarRight: Math.round(sb.right),
+          contentRight: Math.round(contentRight),
+          sidebarWidth: Math.round(sb.width),
+          h2Count,
           tocRendered: Boolean(toc),
+          hasBreadcrumbJsonLd,
+          isolatedBackBtn,
         }
       })
       if (articleCheck.ok) {
-        pass('[Desktop-1440] /articles/[slug] centered 840px column, aligned edges & TOC >= 3 rule', JSON.stringify(articleCheck))
+        pass('[Desktop-1440] /articles/[slug] 1440px aligned left-main/320px-sidebar, breadcrumb & no back btn', JSON.stringify(articleCheck))
       } else {
-        fail('[Desktop-1440] /articles/[slug] centered 840px column, aligned edges & TOC >= 3 rule', JSON.stringify(articleCheck))
+        fail('[Desktop-1440] /articles/[slug] 1440px aligned left-main/320px-sidebar, breadcrumb & no back btn', JSON.stringify(articleCheck))
+      }
+    }
+
+    // Assert /videos/[slug] PC shows breadcrumb & no isolated back button
+    if (videoSlug) {
+      await page.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, {
+        waitUntil: 'networkidle',
+      })
+      const videoBcCheck = await page.evaluate(() => {
+        const mainEl = document.querySelector('main')
+        const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
+        if (!mainEl || !breadcrumb) return { ok: false, reason: 'missing breadcrumb' }
+        const mainCs = getComputedStyle(mainEl)
+        const contentLeft = mainEl.getBoundingClientRect().left + (parseFloat(mainCs.paddingLeft) || 0)
+        const bcRect = breadcrumb.getBoundingClientRect()
+        const bcText = (breadcrumb.textContent || '').trim()
+        const isolatedBackBtn = Array.from(document.querySelectorAll('a')).some((a) => {
+          const txt = (a.textContent || '').trim()
+          const inBc = breadcrumb.contains(a)
+          return !inBc && a.getBoundingClientRect().width > 0 && /^(←\s*)?(返回视频|视频频道)$/.test(txt)
+        })
+        return {
+          ok:
+            bcRect.width > 0 &&
+            Math.abs(bcRect.left - contentLeft) <= 4 &&
+            bcText.includes('首页') &&
+            bcText.includes('视频') &&
+            !isolatedBackBtn,
+          bcText: bcText.slice(0, 60),
+          isolatedBackBtn,
+        }
+      })
+      if (videoBcCheck.ok) {
+        pass('[Desktop-1440] /videos/[slug] breadcrumb visible & no isolated back button', JSON.stringify(videoBcCheck))
+      } else {
+        fail('[Desktop-1440] /videos/[slug] breadcrumb visible & no isolated back button', JSON.stringify(videoBcCheck))
       }
     }
 
@@ -1532,12 +1651,42 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /vip identity card, redeem card & 2x2 perks hierarchy', JSON.stringify(vipCheck))
     }
 
-    // Assert gallery detail page Share button opens visible Share dialog with feedback
+    // Assert gallery detail page shows breadcrumb (no isolated back button) & Share button opens visible Share dialog
     if (gallerySlugs.length > 0) {
       const targetSlug = gallerySlugs[0].slug
       await page.goto(`${BASE_URL}/galleries/${encodeURIComponent(targetSlug)}`, {
         waitUntil: 'networkidle',
       })
+      const galleryBcCheck = await page.evaluate(() => {
+        const mainEl = document.querySelector('main')
+        const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
+        if (!mainEl || !breadcrumb) return { ok: false, reason: 'missing breadcrumb' }
+        const mainCs = getComputedStyle(mainEl)
+        const contentLeft = mainEl.getBoundingClientRect().left + (parseFloat(mainCs.paddingLeft) || 0)
+        const bcRect = breadcrumb.getBoundingClientRect()
+        const bcText = (breadcrumb.textContent || '').trim()
+        const isolatedBackBtn = Array.from(document.querySelectorAll('a')).some((a) => {
+          const txt = (a.textContent || '').trim()
+          const inBc = breadcrumb.contains(a)
+          return !inBc && a.getBoundingClientRect().width > 0 && /^(←\s*)?(写真频道|图集频道|返回写真|返回图集)$/.test(txt)
+        })
+        return {
+          ok:
+            bcRect.width > 0 &&
+            Math.abs(bcRect.left - contentLeft) <= 4 &&
+            bcText.includes('首页') &&
+            (bcText.includes('写真') || bcText.includes('图集')) &&
+            !isolatedBackBtn,
+          bcText: bcText.slice(0, 60),
+          isolatedBackBtn,
+        }
+      })
+      if (galleryBcCheck.ok) {
+        pass('[Desktop-1440] /galleries/[slug] breadcrumb visible & no isolated back button', JSON.stringify(galleryBcCheck))
+      } else {
+        fail('[Desktop-1440] /galleries/[slug] breadcrumb visible & no isolated back button', JSON.stringify(galleryBcCheck))
+      }
+
       const shareBtn = page.locator('button[data-share-trigger="true"]').first()
       await shareBtn.waitFor({ state: 'visible', timeout: 8000 })
       await shareBtn.click()
@@ -1577,6 +1726,8 @@ async function runFrontendPolishSuite(browser, token) {
       '/videos',
       '/articles',
       ...(articleSlug ? [`/articles/${encodeURIComponent(articleSlug)}`] : []),
+      ...(videoSlug ? [`/videos/${encodeURIComponent(videoSlug)}`] : []),
+      ...(gallerySlugs[0] ? [`/galleries/${encodeURIComponent(gallerySlugs[0].slug)}`] : []),
       '/account',
       '/account?tab=history',
       '/vip',
@@ -1631,6 +1782,64 @@ async function runFrontendPolishSuite(browser, token) {
           `[Frontend ${vp.name}px] light & dark zero horizontal overflow`,
           overflowIssues.join(', '),
         )
+      }
+
+      // Mobile (375px): /articles compact left-text right-image rows + detail compact breadcrumb
+      if (vp.width < 768) {
+        await vpPage.goto(`${BASE_URL}/articles`, { waitUntil: 'networkidle' })
+        const mobileArticlesCheck = await vpPage.evaluate(() => {
+          const mobileList = document.querySelector('[data-testid="articles-mobile-list"]')
+          const desktopGrid = document.querySelector('[data-testid="articles-grid"]')
+          const rows = mobileList ? Array.from(mobileList.querySelectorAll('[data-testid="article-mobile-row"]')) : []
+          const firstRow = rows[0]
+          if (!mobileList || !firstRow) return { ok: false, reason: 'missing mobile list or rows' }
+          const gridHidden = !desktopGrid || getComputedStyle(desktopGrid).display === 'none'
+          const textCol = firstRow.firstElementChild
+          const thumbCol = firstRow.lastElementChild
+          const tRect = textCol ? textCol.getBoundingClientRect() : null
+          const iRect = thumbCol ? thumbCol.getBoundingClientRect() : null
+          const leftTextRightThumb = Boolean(
+            tRect &&
+              iRect &&
+              iRect.left > tRect.left &&
+              Math.abs(iRect.width - 108) <= 3 &&
+              Math.abs(iRect.height - 78) <= 3,
+          )
+          return {
+            ok: gridHidden && rows.length >= 3 && leftTextRightThumb,
+            rowCount: rows.length,
+            gridHidden,
+            thumbW: iRect ? Math.round(iRect.width) : 0,
+            thumbH: iRect ? Math.round(iRect.height) : 0,
+            leftTextRightThumb,
+          }
+        })
+        if (mobileArticlesCheck.ok) {
+          pass(`[Frontend ${vp.name}px] /articles compact left-text right-image rows`, JSON.stringify(mobileArticlesCheck))
+        } else {
+          fail(`[Frontend ${vp.name}px] /articles compact left-text right-image rows`, JSON.stringify(mobileArticlesCheck))
+        }
+
+        if (articleSlug) {
+          await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, { waitUntil: 'networkidle' })
+          const mobileBcCheck = await vpPage.evaluate(() => {
+            const mbc = document.querySelector('[data-testid="breadcrumb-mobile"]')
+            const txt = (mbc?.textContent || '').trim()
+            const hasBackLabel = Array.from(document.querySelectorAll('a')).some((a) =>
+              /^(←\s*)?专栏文章$/.test((a.textContent || '').trim()),
+            )
+            return {
+              ok: Boolean(mbc && mbc.getBoundingClientRect().width > 0 && txt.includes('首页') && txt.includes('文章') && !hasBackLabel),
+              txt,
+              hasBackLabel,
+            }
+          })
+          if (mobileBcCheck.ok) {
+            pass(`[Frontend ${vp.name}px] /articles/[slug] compact mobile breadcrumb & no back label`, JSON.stringify(mobileBcCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] /articles/[slug] compact mobile breadcrumb & no back label`, JSON.stringify(mobileBcCheck))
+          }
+        }
       }
 
       // Mobile (375px) & Tablet (768px) /account native App frameless underline tabs, stat click & settings view assertions
@@ -1699,6 +1908,12 @@ async function runFrontendPolishSuite(browser, token) {
     }
     for (const id of createdArticleIds) {
       await fetch(`${BASE_URL}/api/articles/${id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+    for (const id of createdVideoIds) {
+      await fetch(`${BASE_URL}/api/videos/${id}`, {
         method: 'DELETE',
         headers: { Cookie: cookieHeader, Origin: BASE_URL },
       }).catch(() => {})

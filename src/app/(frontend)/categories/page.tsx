@@ -2,8 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { preloadPublicImage } from '@/lib/lcpPreload'
 import { getServerUrl, getSiteSettings } from '@/lib/payload'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getCategoryChannelStats } from '@/lib/taxonomyStats'
@@ -26,13 +27,6 @@ export default async function CategoriesPage() {
   preloadPublicImage(categories[0]?.coverUrl)
 
   const baseUrl = getServerUrl()
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '全部栏目分类', path: '/categories' },
-    ],
-    baseUrl,
-  )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: '全部栏目分类',
     description: '按栏目分类浏览全站视频、图集、写真与专栏文章',
@@ -45,7 +39,15 @@ export default async function CategoriesPage() {
     <div className="space-y-8">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
+      />
+      <Breadcrumb
+        items={[
+          { label: '首页', href: '/' },
+          { label: '栏目分类' },
+        ]}
+        currentPath="/categories"
+        className="-mb-4"
       />
       <PageHeader
         title="全站栏目"

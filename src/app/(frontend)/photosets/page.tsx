@@ -2,6 +2,7 @@ import { Hash, Images, Sparkles, Users } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { Where } from 'payload'
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { EmptyState } from '@/components/EmptyState'
 import { FilterBar, resolveAccessFilter as resolveAccess, resolveSort } from '@/components/FilterBar'
 import { MasonryGallery } from '@/components/MasonryGallery'
@@ -17,7 +18,7 @@ import {
 import { preloadGalleryCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
 import { getCategoryChannelStats, getTagChannelStats } from '@/lib/taxonomyStats'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 import type { Gallery } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -128,13 +129,6 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
   const hasFilter = Boolean(matchedCategory || matchedTag || activeAccess !== 'all')
 
   const baseUrl = getServerUrl()
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '写真频道', path: '/photosets' },
-    ],
-    baseUrl,
-  )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: currentPage > 1 ? `写真频道 - 第 ${currentPage} 页` : '写真频道',
     description: '高清人像写真作品集与模特画册精选',
@@ -142,13 +136,20 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
     items: galleries.map((g) => ({ name: g.title, path: `/galleries/${encodeURIComponent(g.slug)}` })),
     baseUrl,
   })
+  const breadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: '写真', href: matchedCategory || matchedTag ? '/photosets' : undefined },
+    ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
+    ...(!matchedCategory && matchedTag ? [{ label: `# ${matchedTag.name}` }] : []),
+  ]
 
   return (
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
+      <Breadcrumb items={breadcrumbItems} currentPath="/photosets" className="mb-3" />
       {/* 极简画廊频道头：清晰标题 + 数量徽章 + 轻盈频道切换胶囊 */}
       <header className="mb-5 flex flex-col justify-between gap-3.5 border-b pb-4 sm:flex-row sm:items-end" style={{ borderColor: 'var(--border)' }}>
         <div className="space-y-1">

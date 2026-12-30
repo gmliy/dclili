@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { TagsExplorerClient } from '@/components/TagsExplorerClient'
 import { getServerUrl, getSiteSettings } from '@/lib/payload'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 import { getTagChannelStats } from '@/lib/taxonomyStats'
 
 export const dynamic = 'force-dynamic'
@@ -31,13 +32,6 @@ export default async function TagsPage({ searchParams }: TagsPageProps) {
     channel === 'videos' || channel === 'galleries' || channel === 'articles' ? channel : 'all'
 
   const baseUrl = getServerUrl()
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '标签', path: '/tags' },
-    ],
-    baseUrl,
-  )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: '标签',
     description: '通过标签快速发现感兴趣的高清视频、人像写真、图集与专栏文章',
@@ -47,10 +41,18 @@ export default async function TagsPage({ searchParams }: TagsPageProps) {
   })
 
   return (
-    <div className="mx-auto w-full max-w-[1200px]">
+    <div className="w-full">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
+      />
+      <Breadcrumb
+        items={[
+          { label: '首页', href: '/' },
+          { label: '标签' },
+        ]}
+        currentPath="/tags"
+        className="mb-4"
       />
       <TagsExplorerClient tags={tags} initialChannel={initialChannel} />
     </div>

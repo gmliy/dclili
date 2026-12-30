@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import type { Where } from 'payload'
+import { Breadcrumb } from '@/components/Breadcrumb'
 import { VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { resolveAccessFilter as resolveAccess, resolveSort } from '@/components/FilterBar'
@@ -9,7 +10,7 @@ import { buildAccessFilterWhere, fetchVideosForList, getCachedCategories, getCac
 import { preloadVideoCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
 import { getCategoryChannelStats, getTagChannelStats } from '@/lib/taxonomyStats'
-import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
+import { buildCollectionPageJsonLd, buildPageMetadata } from '@/lib/seo'
 import type { Video } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -118,13 +119,6 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
   preloadVideoCardLcp(videos[0]?.coverImage, 'grid')
 
   const baseUrl = getServerUrl()
-  const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-    [
-      { name: '首页', path: '/' },
-      { name: '视频频道', path: '/videos' },
-    ],
-    baseUrl,
-  )
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: currentPage > 1 ? `视频频道 - 第 ${currentPage} 页` : '视频频道',
     description: '视频频道',
@@ -132,13 +126,20 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
     items: videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
     baseUrl,
   })
+  const breadcrumbItems = [
+    { label: '首页', href: '/' },
+    { label: '视频', href: matchedCategory || matchedTag ? '/videos' : undefined },
+    ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
+    ...(!matchedCategory && matchedTag ? [{ label: `# ${matchedTag.name}` }] : []),
+  ]
 
   return (
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
+      <Breadcrumb items={breadcrumbItems} currentPath="/videos" className="mb-3" />
 
       <VideoFilterHeader
         totalDocs={videosRes.totalDocs}
