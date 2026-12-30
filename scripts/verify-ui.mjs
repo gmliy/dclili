@@ -1097,22 +1097,33 @@ async function runFrontendPolishSuite(browser, token) {
   const urlObj = new URL(BASE_URL)
   const cookieHeader = `payload-token=${token}`
   const createdGalleryIds = []
+  const createdArticleIds = []
   let createdMediaId = null
 
-  // Ensure at least 2 published galleries exist so we can verify /galleries/[slug] share & /account?tab=activity multi-column history grid
+  // Ensure at least 2 published galleries and 1 published article exist so we can verify /galleries/[slug], /articles/[slug] & /account grids
   let gallerySlugs = []
+  let articleSlug = null
   try {
-    const existingRes = await fetch(
-      `${BASE_URL}/api/galleries?limit=2&where[status][equals]=published`,
-      { headers: { Cookie: cookieHeader } },
-    )
+    const [existingRes, existingArtRes] = await Promise.all([
+      fetch(`${BASE_URL}/api/galleries?limit=2&where[status][equals]=published`, {
+        headers: { Cookie: cookieHeader },
+      }),
+      fetch(`${BASE_URL}/api/articles?limit=1&where[status][equals]=published`, {
+        headers: { Cookie: cookieHeader },
+      }),
+    ])
     if (existingRes.ok) {
       const existingJson = await existingRes.json()
       const docs = Array.isArray(existingJson.docs) ? existingJson.docs : []
       gallerySlugs = docs.map((d) => ({ id: d.id, slug: d.slug })).filter((d) => d.slug)
     }
-    if (gallerySlugs.length < 2) {
-      // Upload a 1x1 PNG to /api/media so Galleries.images (minRows: 1) passes validation
+    if (existingArtRes.ok) {
+      const artJson = await existingArtRes.json()
+      const artDoc = Array.isArray(artJson.docs) ? artJson.docs[0] : null
+      if (artDoc?.slug) articleSlug = artDoc.slug
+    }
+    if (gallerySlugs.length < 2 || !articleSlug) {
+      // Upload a 1x1 PNG to /api/media so Galleries.images & Article coverImage pass validation
       const pngBytes = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
         'base64',
@@ -1158,6 +1169,70 @@ async function runFrontendPolishSuite(browser, token) {
         gallerySlugs.push({ id: doc.id, slug: doc.slug })
       } else {
         break
+      }
+    }
+    if (!articleSlug) {
+      const slug = `ci-verify-article-${Date.now()}`
+      const createArtRes = await fetch(`${BASE_URL}/api/articles`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookieHeader,
+          'Content-Type': 'application/json',
+          Origin: BASE_URL,
+        },
+        body: JSON.stringify({
+          title: 'CI Verify Editorial Layout Article',
+          slug,
+          summary: 'Verifying symmetric 760px centered reading column alignment.',
+          status: 'published',
+          accessLevel: 'public',
+          ...(createdMediaId ? { coverImage: createdMediaId } : {}),
+          content: {
+            root: {
+              type: 'root',
+              version: 1,
+              direction: 'ltr',
+              format: '',
+              indent: 0,
+              children: [
+                {
+                  type: 'heading',
+                  tag: 'h2',
+                  version: 1,
+                  direction: 'ltr',
+                  format: '',
+                  indent: 0,
+                  children: [{ type: 'text', version: 1, text: 'Section One', detail: 0, format: 0, mode: 'normal', style: '' }],
+                },
+                {
+                  type: 'paragraph',
+                  version: 1,
+                  direction: 'ltr',
+                  format: '',
+                  indent: 0,
+                  children: [{ type: 'text', version: 1, text: 'Body paragraph for symmetric layout verification.', detail: 0, format: 0, mode: 'normal', style: '' }],
+                },
+                {
+                  type: 'heading',
+                  tag: 'h2',
+                  version: 1,
+                  direction: 'ltr',
+                  format: '',
+                  indent: 0,
+                  children: [{ type: 'text', version: 1, text: 'Section Two', detail: 0, format: 0, mode: 'normal', style: '' }],
+                },
+              ],
+            },
+          },
+        }),
+      })
+      if (createArtRes.ok) {
+        const createdArt = await createArtRes.json()
+        const doc = createdArt?.doc || createdArt
+        if (doc?.id && doc?.slug) {
+          createdArticleIds.push(doc.id)
+          articleSlug = doc.slug
+        }
       }
     }
 
@@ -1275,29 +1350,122 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] PC inline search input visible', 'input[type="search"] not visible in header')
     }
 
-    // Assert /account?tab=activity renders multi-column grid for history
+    // Assert PC header / main / footer share identical left & right baseline (max-w-[1280px])
+    const alignCheck = await page.evaluate(() => {
+      const hInner = document.querySelector('[data-testid="site-header-inner"]')
+      const mainEl = document.querySelector('main')
+      const fInner = document.querySelector('[data-testid="site-footer-inner"]')
+      if (!hInner || !mainEl || !fInner) return { ok: false, reason: 'missing header/main/footer' }
+      const hr = hInner.getBoundingClientRect()
+      const mr = mainEl.getBoundingClientRect()
+      const fr = fInner.getBoundingClientRect()
+      const leftSpread = Math.max(hr.left, mr.left, fr.left) - Math.min(hr.left, mr.left, fr.left)
+      const rightSpread = Math.max(hr.right, mr.right, fr.right) - Math.min(hr.right, mr.right, fr.right)
+      return {
+        ok: leftSpread <= 2 && rightSpread <= 2 && Math.round(mr.width) <= 1282,
+        headerLeft: Math.round(hr.left),
+        mainLeft: Math.round(mr.left),
+        footerLeft: Math.round(fr.left),
+        headerRight: Math.round(hr.right),
+        mainRight: Math.round(mr.right),
+        footerRight: Math.round(fr.right),
+        mainWidth: Math.round(mr.width),
+      }
+    })
+    if (alignCheck.ok) {
+      pass('[Desktop-1440] header/main/footer 1280px baseline aligned', JSON.stringify(alignCheck))
+    } else {
+      fail('[Desktop-1440] header/main/footer 1280px baseline aligned', JSON.stringify(alignCheck))
+    }
+
+    // Assert /articles/[slug] main reading column is strictly centered (760px) and header/cover/prose share exact edges
+    if (articleSlug) {
+      await page.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
+        waitUntil: 'networkidle',
+      })
+      const articleCheck = await page.evaluate(() => {
+        const vw = window.innerWidth
+        const mainCol = document.querySelector('[data-testid="article-main-col"]')
+        const header = document.querySelector('[data-testid="article-header"]')
+        const cover = document.querySelector('[data-testid="article-cover"]')
+        const prose = document.getElementById('article-prose')
+        if (!mainCol || !header) return { ok: false, reason: 'missing article-main-col/header' }
+        const mc = mainCol.getBoundingClientRect()
+        const hr = header.getBoundingClientRect()
+        const cr = cover ? cover.getBoundingClientRect() : null
+        const pr = prose ? prose.getBoundingClientRect() : null
+        const centerDiff = Math.abs((mc.left + mc.right) / 2 - vw / 2)
+        const coverAligned = !cr || (Math.abs(cr.left - hr.left) <= 2 && Math.abs(cr.right - hr.right) <= 2)
+        const proseAligned = !pr || (Math.abs(pr.left - hr.left) <= 2 && Math.abs(pr.right - hr.right) <= 2)
+        return {
+          ok: centerDiff <= 4 && Math.abs(mc.width - 760) <= 4 && coverAligned && proseAligned,
+          width: Math.round(mc.width),
+          centerDiff: Math.round(centerDiff),
+          coverAligned,
+          proseAligned,
+        }
+      })
+      if (articleCheck.ok) {
+        pass('[Desktop-1440] /articles/[slug] centered 760px column & aligned edges', JSON.stringify(articleCheck))
+      } else {
+        fail('[Desktop-1440] /articles/[slug] centered 760px column & aligned edges', JSON.stringify(articleCheck))
+      }
+    }
+
+    // Assert /account?tab=activity renders 2-column desktop layout & unified 3-column history grid
     await page.goto(`${BASE_URL}/account?tab=activity`, { waitUntil: 'networkidle' })
     const accountCheck = await page.evaluate(() => {
+      const layout = document.querySelector('[data-testid="account-layout"]')
       const grid = document.querySelector('[data-testid="account-history-grid"]')
       const openVipPrimary = Array.from(document.querySelectorAll('a.btn-primary')).some((a) =>
         (a.textContent || '').includes('开通会员'),
       )
+      const layoutCols = layout
+        ? getComputedStyle(layout).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+        : 0
       if (!grid) {
-        return { hasGrid: false, colCount: 0, openVipPrimary }
+        return { hasGrid: false, colCount: 0, layoutCols, openVipPrimary }
       }
       const cols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean)
-      return { hasGrid: true, colCount: cols.length, openVipPrimary }
+      return { hasGrid: true, colCount: cols.length, layoutCols, openVipPrimary }
     })
-    if (accountCheck.hasGrid && accountCheck.colCount >= 2 && !accountCheck.openVipPrimary) {
+    if (accountCheck.layoutCols === 2 && accountCheck.hasGrid && accountCheck.colCount >= 2 && !accountCheck.openVipPrimary) {
       pass(
-        '[Desktop-1440] /account?tab=activity multi-column grid & admin hides VIP CTA',
-        `gridColumns=${accountCheck.colCount}, adminVipCtaHidden=true`,
+        '[Desktop-1440] /account 2-column layout, unified history grid & admin hides VIP CTA',
+        `layoutCols=${accountCheck.layoutCols}, gridColumns=${accountCheck.colCount}, adminVipCtaHidden=true`,
       )
     } else {
       fail(
-        '[Desktop-1440] /account?tab=activity multi-column grid & admin hides VIP CTA',
+        '[Desktop-1440] /account 2-column layout, unified history grid & admin hides VIP CTA',
         JSON.stringify(accountCheck),
       )
+    }
+
+    // Assert /vip identity card, redeem card, 2x2 perks grid & honest copy
+    await page.goto(`${BASE_URL}/vip`, { waitUntil: 'networkidle' })
+    const vipCheck = await page.evaluate(() => {
+      const idCard = document.querySelector('[data-testid="vip-identity-card"]')
+      const redeemCard = document.querySelector('[data-testid="vip-redeem-card"]')
+      const perksGrid = document.querySelector('[data-testid="vip-perks-grid"]')
+      const perkCols = perksGrid
+        ? getComputedStyle(perksGrid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+        : 0
+      const perkCount = perksGrid ? perksGrid.children.length : 0
+      const text = document.body.innerText || ''
+      const hasFakeMultiLine = text.includes('多线路切换')
+      const hasPasteHint = text.includes('支持直接粘贴兑换码')
+      return {
+        ok: Boolean(idCard && redeemCard && perksGrid) && perkCols === 2 && perkCount === 4 && !hasFakeMultiLine && hasPasteHint,
+        perkCols,
+        perkCount,
+        hasFakeMultiLine,
+        hasPasteHint,
+      }
+    })
+    if (vipCheck.ok) {
+      pass('[Desktop-1440] /vip identity card, redeem card & 2x2 perks hierarchy', JSON.stringify(vipCheck))
+    } else {
+      fail('[Desktop-1440] /vip identity card, redeem card & 2x2 perks hierarchy', JSON.stringify(vipCheck))
     }
 
     // Assert gallery detail page Share button opens visible Share dialog with feedback
@@ -1339,7 +1507,17 @@ async function runFrontendPolishSuite(browser, token) {
       { name: '1024', width: 1024, height: 768, isMobile: false, hasTouch: false },
       { name: '1440', width: 1440, height: 900, isMobile: false, hasTouch: false },
     ]
-    const routes = ['/', '/photosets', '/videos', '/articles', '/account?tab=activity', '/notifications']
+    const routes = [
+      '/',
+      '/photosets',
+      '/videos',
+      '/articles',
+      ...(articleSlug ? [`/articles/${encodeURIComponent(articleSlug)}`] : []),
+      '/account',
+      '/account?tab=history',
+      '/vip',
+      '/notifications',
+    ]
 
     for (const vp of viewports) {
       const ctx = await browser.newContext({
@@ -1393,9 +1571,15 @@ async function runFrontendPolishSuite(browser, token) {
       await ctx.close()
     }
   } finally {
-    // Cleanup temporary CI-seeded galleries & media
+    // Cleanup temporary CI-seeded galleries, articles & media
     for (const id of createdGalleryIds) {
       await fetch(`${BASE_URL}/api/galleries/${id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+    for (const id of createdArticleIds) {
+      await fetch(`${BASE_URL}/api/articles/${id}`, {
         method: 'DELETE',
         headers: { Cookie: cookieHeader, Origin: BASE_URL },
       }).catch(() => {})
