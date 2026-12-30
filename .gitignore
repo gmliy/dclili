@@ -4,6 +4,10 @@ node_modules/
 
 # Next.js build output
 .next/
+.next.prev/
+.next.staging/
+.next.failed/
+.deploy-state/
 out/
 tsconfig.tsbuildinfo
 

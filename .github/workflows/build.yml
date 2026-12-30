@@ -1,4 +1,4 @@
-name: Build & Verify dclili
+name: Build, Verify & Release dclili
 
 on:
   push:
@@ -6,29 +6,53 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      skip_deploy:
+        description: '仅构建并发布 Release，跳过可选的 SSH 自动部署'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # 与目标服务器保持一致（Ubuntu 24.04 x86_64 + Node 22 + pnpm 12）
+  NODE_MAJOR: '22'
+  PNPM_VERSION: '12'
+  TARGET_ARCH: 'x86_64'
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify runner architecture matches server
+        run: |
+          ARCH="$(uname -m)"
+          echo "Runner arch: ${ARCH}"
+          if [[ "${ARCH}" != "${TARGET_ARCH}" ]]; then
+            echo "::error::Runner arch (${ARCH}) does not match TARGET_ARCH (${TARGET_ARCH})"
+            exit 1
+          fi
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
 
       - name: Install dependencies
@@ -47,19 +71,46 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
         run: pnpm build
 
-      - name: Package .next build output
-        run: tar --exclude='.next/cache' -czf next-build.tar.gz .next
+      - name: Generate build metadata & package release tarball
+        run: |
+          mkdir -p dist-release
+          NODE_FULL="$(node -v)"
+          PNPM_FULL="$(pnpm -v)"
+          ARCH="$(uname -m)"
+          LOCK_SHA="$(sha256sum pnpm-lock.yaml | awk '{print $1}')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILT_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
-      - name: Upload .next build artifact
+          cat > dist-release/build-meta.json <<EOF
+          {
+            "sha": "${GITHUB_SHA}",
+            "shortSha": "${SHORT_SHA}",
+            "ref": "${GITHUB_REF_NAME}",
+            "nodeVersion": "${NODE_FULL}",
+            "nodeMajor": "${NODE_MAJOR}",
+            "pnpmVersion": "${PNPM_FULL}",
+            "arch": "${ARCH}",
+            "pnpmLockSha256": "${LOCK_SHA}",
+            "builtAt": "${BUILT_AT}"
+          }
+          EOF
+
+          cp dist-release/build-meta.json .next/build-meta.json
+          tar --exclude='.next/cache' -czf dist-release/dclili-next-build.tar.gz .next
+          rm -f .next/build-meta.json
+          (cd dist-release && sha256sum dclili-next-build.tar.gz > dclili-next-build.tar.gz.sha256)
+          ls -lh dist-release/
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: next-build-${{ github.sha }}
-          path: next-build.tar.gz
+          path: dist-release/
           retention-days: 7
 
   ui-verify:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -83,25 +134,28 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_MAJOR }}
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Download .next build artifact
+      - name: Download build artifact
         uses: actions/download-artifact@v4
         with:
           name: next-build-${{ github.sha }}
-          path: .
+          path: dist-release
 
-      - name: Extract .next build
-        run: tar -xzf next-build.tar.gz && rm -f next-build.tar.gz
+      - name: Verify checksum & extract .next build
+        run: |
+          (cd dist-release && sha256sum -c dclili-next-build.tar.gz.sha256)
+          tar -xzf dist-release/dclili-next-build.tar.gz
+          rm -rf dist-release
 
       - name: Install Playwright & Chromium (isolated CI dir)
         run: |
@@ -144,3 +198,123 @@ jobs:
           name: ui-screenshots-${{ github.sha }}
           path: /tmp/ui-screenshots
           retention-days: 7
+
+  release:
+    needs: [build, ui-verify]
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release_tag: ${{ steps.publish.outputs.release_tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download verified build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: next-build-${{ github.sha }}
+          path: dist-release
+
+      - name: Publish GitHub Release
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="release-${SHORT_SHA}"
+          TITLE="Build ${SHORT_SHA} ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+
+          (cd dist-release && sha256sum -c dclili-next-build.tar.gz.sha256)
+
+          NOTES="$(cat <<EOF
+          Automated production build for commit \`${GITHUB_SHA}\`.
+
+          - Runner: Ubuntu 24.04 (\`${TARGET_ARCH}\`)
+          - Node.js: \`${NODE_MAJOR}.x\` / pnpm \`${PNPM_VERSION}.x\`
+          - Server pull command: \`bash scripts/deploy-from-release.sh ${TAG}\`
+          EOF
+          )"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              dist-release/dclili-next-build.tar.gz \
+              dist-release/dclili-next-build.tar.gz.sha256 \
+              dist-release/build-meta.json \
+              --clobber
+            gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest
+          else
+            gh release create "${TAG}" \
+              dist-release/dclili-next-build.tar.gz \
+              dist-release/dclili-next-build.tar.gz.sha256 \
+              dist-release/build-meta.json \
+              --target "${GITHUB_SHA}" \
+              --title "${TITLE}" \
+              --notes "${NOTES}" \
+              --latest
+          fi
+
+          echo "release_tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+  deploy:
+    needs: [release]
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.skip_deploy != true)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Optional SSH auto-deploy (skipped cleanly when secrets are unset)
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_APP_DIR: ${{ secrets.DEPLOY_APP_DIR }}
+          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+        run: |
+          if [[ -z "${DEPLOY_SSH_HOST}" || -z "${DEPLOY_SSH_USER}" || -z "${DEPLOY_SSH_KEY}" ]]; then
+            echo "SSH deploy secrets (DEPLOY_SSH_HOST / DEPLOY_SSH_USER / DEPLOY_SSH_KEY) are not configured."
+            echo "Release ${RELEASE_TAG} has been published. Skipping automatic SSH deployment."
+            exit 0
+          fi
+
+          SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+          APP_DIR="${DEPLOY_APP_DIR:-/root/dclili}"
+          SSH_TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${SSH_TMP_DIR}"' EXIT
+
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > "${SSH_TMP_DIR}/id_deploy"
+          chmod 600 "${SSH_TMP_DIR}/id_deploy"
+
+          SSH_OPTS=(
+            -i "${SSH_TMP_DIR}/id_deploy"
+            -p "${SSH_PORT}"
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+          )
+
+          if [[ -n "${DEPLOY_SSH_KNOWN_HOSTS}" ]]; then
+            printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > "${SSH_TMP_DIR}/known_hosts"
+            chmod 600 "${SSH_TMP_DIR}/known_hosts"
+            SSH_OPTS+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=${SSH_TMP_DIR}/known_hosts")
+          else
+            SSH_OPTS+=(-o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=${SSH_TMP_DIR}/known_hosts")
+          fi
+
+          ssh "${SSH_OPTS[@]}" "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" \
+            "bash -s -- $(printf '%q' "${APP_DIR}") $(printf '%q' "${RELEASE_TAG}")" <<'REMOTE_EOF'
+          set -euo pipefail
+          APP_DIR="$1"
+          TAG="$2"
+          cd "${APP_DIR}"
+          git fetch origin --tags
+          bash scripts/deploy-from-release.sh "${TAG}"
+          REMOTE_EOF
