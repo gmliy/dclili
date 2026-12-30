@@ -16,6 +16,7 @@ import {
   setSiteSettingsInFlight,
 } from '@/lib/runtimeCache'
 import { createPresignedS3GetUrl, isS3SignedUrlEnabled } from '@/lib/s3Presign'
+import { DEFAULT_HEADER_NAV_ITEMS, sanitizeNavItems, type NavItem } from '@/lib/navigation'
 import { sanitizeHref } from '@/lib/url'
 import type {
   AccessLevel,
@@ -485,57 +486,10 @@ export function safeDecodeSlug(rawSlug: string): string | null {
   }
 }
 
-type ResolvedHeaderNavChild = {
-  href: string
-  label: string
-  openInNewTab?: boolean
-}
-
-type ResolvedHeaderNavItem = {
-  href: string
-  label: string
-  openInNewTab?: boolean
-  children?: ResolvedHeaderNavChild[]
-}
-
-const DEFAULT_HEADER_NAV_ITEMS: ResolvedHeaderNavItem[] = [
-  { href: '/', label: '首页' },
-  { href: '/videos', label: '视频' },
-  { href: '/photosets', label: '写真' },
-  { href: '/galleries', label: '图集' },
-  { href: '/articles', label: '文章' },
-]
-
-export function resolveHeaderNavItems(settings: SiteSetting): ResolvedHeaderNavItem[] {
+export function resolveHeaderNavItems(settings: SiteSetting): NavItem[] {
   const raw = Array.isArray(settings.headerNavItems) ? settings.headerNavItems : []
-  const cleaned: ResolvedHeaderNavItem[] = []
-
-  for (const item of raw) {
-    const label = typeof item?.label === 'string' ? item.label.trim().slice(0, 24) : ''
-    const safeHref = typeof item?.href === 'string' ? sanitizeHref(item.href, '') : ''
-    if (!label || !safeHref) continue
-    const rawChildren = Array.isArray(item?.children) ? item.children : []
-    const children: ResolvedHeaderNavChild[] = []
-    for (const child of rawChildren) {
-      const cLabel = typeof child?.label === 'string' ? child.label.trim().slice(0, 24) : ''
-      const safeChildHref = typeof child?.href === 'string' ? sanitizeHref(child.href, '') : ''
-      if (!cLabel || !safeChildHref) continue
-      children.push({
-        label: cLabel,
-        href: safeChildHref,
-        openInNewTab: child?.openInNewTab === true,
-      })
-    }
-
-    cleaned.push({
-      label,
-      href: safeHref,
-      openInNewTab: item?.openInNewTab === true,
-      ...(children.length > 0 ? { children: children.slice(0, 16) } : {}),
-    })
-  }
-
-  return cleaned.length > 0 ? cleaned.slice(0, 12) : DEFAULT_HEADER_NAV_ITEMS
+  const cleaned = sanitizeNavItems(raw, 12, 16)
+  return cleaned.length > 0 ? cleaned : DEFAULT_HEADER_NAV_ITEMS
 }
 
 /**

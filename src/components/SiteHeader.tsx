@@ -3,12 +3,13 @@
 import {
   Bell,
   ChevronDown,
-  Compass,
+  ExternalLink,
   FolderOpen,
   Hash,
   Layers,
+  Link2,
   Menu,
-  Rss,
+  PenSquare,
   Search,
   Users,
   X,
@@ -20,6 +21,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { FOLLOWING_SEEN_EVENT, FOLLOWING_SEEN_STORAGE_KEY } from '@/components/FollowingFeedVisitedMarker'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import {
+  DEFAULT_HEADER_NAV_ITEMS,
+  isExternalNavHref,
+  sanitizeNavItems,
+  type NavItem,
+} from '@/lib/navigation'
 
 const FOLLOWING_PING_TS_KEY = 'dclili-following-ping-ts'
 const FOLLOWING_PING_LATEST_KEY = 'dclili-following-ping-latest'
@@ -62,33 +69,19 @@ type SiteHeaderProps = {
   unreadCount?: number
   allowRegistration?: boolean
   hotKeywords?: string[]
-  navItems?: Array<{
-    href: string
-    label: string
-    openInNewTab?: boolean
-    children?: Array<{ href: string; label: string; openInNewTab?: boolean }>
-  }>
+  navItems?: NavItem[]
 }
 
-type HeaderNavLinkItem = {
-  href: string
-  label: string
-  openInNewTab?: boolean
-  children?: Array<{ href: string; label: string; openInNewTab?: boolean }>
-}
-
-const DEFAULT_NAV_ITEMS: HeaderNavLinkItem[] = [
-  { href: '/', label: '首页' },
-  { href: '/videos', label: '视频' },
-  { href: '/photosets', label: '写真' },
-  { href: '/galleries', label: '图集' },
-  { href: '/articles', label: '文章' },
-]
+const DISCOVER_DROPDOWN_ITEMS = [
+  { href: '/series', label: '合集', icon: Layers },
+  { href: '/categories', label: '分类', icon: FolderOpen },
+  { href: '/tags', label: '标签', icon: Hash },
+  { href: '/creators', label: '创作者', icon: Users },
+] as const
 
 export function SiteHeader({
   user,
   siteName = 'DCLILI',
-  logoText = 'DC',
   announcement = '',
   announcementLink = '',
   announcementTone = 'default',
@@ -98,7 +91,8 @@ export function SiteHeader({
   hotKeywords,
   navItems: propNavItems,
 }: SiteHeaderProps) {
-  const navItems = propNavItems && propNavItems.length > 0 ? propNavItems : DEFAULT_NAV_ITEMS
+  const sanitizedPropNav = sanitizeNavItems(propNavItems)
+  const navItems = sanitizedPropNav.length > 0 ? sanitizedPropNav : DEFAULT_HEADER_NAV_ITEMS
   const pathname = usePathname()
   const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -204,11 +198,7 @@ export function SiteHeader({
   const hasExploreInNav = navItems.some(
     (item) =>
       item.href === '/explore' ||
-      item.href === '/categories' ||
-      item.href === '/tags' ||
-      item.children?.some(
-        (c) => c.href === '/explore' || c.href === '/categories' || c.href === '/tags',
-      ),
+      item.children?.some((c) => c.href === '/explore'),
   )
 
   useEffect(() => {
@@ -270,6 +260,14 @@ export function SiteHeader({
 
   const isActive = (href: string) => {
     if (href === '/') return pathname === '/'
+    if (href === '/photosets') {
+      return (
+        pathname === '/photosets' ||
+        pathname.startsWith('/photosets/') ||
+        pathname === '/galleries' ||
+        pathname.startsWith('/galleries/')
+      )
+    }
     return pathname === href || pathname.startsWith(`${href}/`)
   }
 
@@ -278,12 +276,10 @@ export function SiteHeader({
   const userInitial = userLabel ? userLabel.slice(0, 1).toUpperCase() : 'U'
   const exploreActive =
     isActive('/explore') ||
+    isActive('/series') ||
     isActive('/categories') ||
     isActive('/tags') ||
-    isActive('/series') ||
-    isActive('/creators') ||
-    isActive('/following')
-  const monogram = (logoText || siteName).trim().slice(0, 2).toUpperCase()
+    isActive('/creators')
   const showVipExpiryBanner =
     !hideVipBanner &&
     typeof user?.vipDaysLeft === 'number' &&
@@ -323,19 +319,19 @@ export function SiteHeader({
             </span>
           </Link>
 
-          {/* 极简文字主导航（无多余外框托盘，简洁舒展） */}
+          {/* 极简文字主导航：首页 / 视频 / 写真 / 文章 / 发现（下拉含合集/分类/标签/创作者） */}
           <nav
             className="hidden items-center gap-1 md:flex"
             aria-label="主导航"
           >
             {navItems.map((item, idx) => {
-              const isExternal = /^https?:\/\//i.test(item.href)
+              const isExternal = isExternalNavHref(item.href)
               const children = item.children && item.children.length > 0 ? item.children : null
               const childActive = Boolean(
-                children?.some((c) => !/^https?:\/\//i.test(c.href) && isActive(c.href)),
+                children?.some((c) => !isExternalNavHref(c.href) && isActive(c.href)),
               )
               const active = (!isExternal && isActive(item.href)) || childActive
-              const commonClass = `relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors ${
+              const commonClass = `relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors duration-200 ${
                 active
                   ? 'font-semibold text-[var(--text)]'
                   : 'font-normal text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
@@ -351,7 +347,7 @@ export function SiteHeader({
                   >
                     <span>{item.label}</span>
                     {children ? (
-                      <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-150 group-hover:rotate-180 group-focus-within:rotate-180" />
+                      <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" />
                     ) : null}
                   </a>
                 ) : (
@@ -363,7 +359,7 @@ export function SiteHeader({
                   >
                     <span>{item.label}</span>
                     {children ? (
-                      <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-150 group-hover:rotate-180 group-focus-within:rotate-180" />
+                      <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" />
                     ) : null}
                   </Link>
                 )
@@ -375,17 +371,29 @@ export function SiteHeader({
               return (
                 <div key={`${item.href}-${idx}`} className="group relative">
                   {triggerNode}
-                  <div className="pointer-events-none invisible absolute left-0 top-full z-50 pt-2.5 opacity-0 transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100">
-                    <div className="glass-panel min-w-[168px] rounded-[10px] p-1">
+                  <div className="pointer-events-none invisible absolute left-0 top-full z-50 pt-2.5 opacity-0 transition-opacity duration-200 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100">
+                    <div className="glass-panel min-w-[156px] rounded-[10px] p-1">
                       {children.map((child, cIdx) => {
-                        const cExt = /^https?:\/\//i.test(child.href)
+                        const cExt = isExternalNavHref(child.href)
+                        const cOpenNew = cExt || child.openInNewTab === true
                         const cActive = !cExt && isActive(child.href)
-                        const cCls = `flex h-9 items-center rounded-[6px] px-2.5 text-[13px] transition-colors ${
+                        const ChildIcon = cOpenNew ? ExternalLink : Link2
+                        const cCls = `flex h-9 items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] transition-colors duration-200 ${
                           cActive
                             ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
                             : 'text-[var(--text-body)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
                         }`
-                        if (cExt || child.openInNewTab) {
+                        const cContent = (
+                          <>
+                            <ChildIcon
+                              className="h-4 w-4 shrink-0"
+                              strokeWidth={1.5}
+                              style={{ color: cActive ? 'var(--text)' : 'var(--text-muted)' }}
+                            />
+                            <span className="truncate">{child.label}</span>
+                          </>
+                        )
+                        if (cOpenNew) {
                           return (
                             <a
                               key={`${child.href}-${cIdx}`}
@@ -394,7 +402,7 @@ export function SiteHeader({
                               rel="noopener noreferrer"
                               className={cCls}
                             >
-                              {child.label}
+                              {cContent}
                             </a>
                           )
                         }
@@ -405,7 +413,7 @@ export function SiteHeader({
                             href={child.href}
                             className={cCls}
                           >
-                            {child.label}
+                            {cContent}
                           </Link>
                         )
                       })}
@@ -421,116 +429,64 @@ export function SiteHeader({
                   prefetch={false}
                   href="/explore"
                   aria-current={exploreActive ? 'page' : undefined}
-                  className={`relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors ${
+                  className={`relative flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] transition-colors duration-200 ${
                     exploreActive
                       ? 'font-semibold text-[var(--text)]'
                       : 'font-normal text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
                   }`}
                 >
                   <span>发现</span>
-                  <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-150 group-hover:rotate-180 group-focus-within:rotate-180" />
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" />
                 </Link>
-                <div className="pointer-events-none invisible absolute left-0 top-full z-50 pt-2.5 opacity-0 transition-opacity duration-150 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100">
-                  <div className="glass-panel min-w-[172px] rounded-[10px] p-1">
-                    <Link
-                      prefetch={false}
-                      href="/explore"
-                      className={`flex h-9 items-center gap-2 rounded-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--surface-subtle)] ${
-                        isActive('/explore')
-                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                          : 'text-[var(--text-body)]'
-                      }`}
-                    >
-                      <Compass className="h-4 w-4 opacity-70" strokeWidth={1.75} />
-                      <span>探索广场</span>
-                    </Link>
-                    <Link
-                      prefetch={false}
-                      href="/categories"
-                      className={`flex h-9 items-center gap-2 rounded-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--surface-subtle)] ${
-                        isActive('/categories')
-                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                          : 'text-[var(--text-body)]'
-                      }`}
-                    >
-                      <FolderOpen className="h-4 w-4 opacity-70" strokeWidth={1.75} />
-                      <span>全部分类</span>
-                    </Link>
-                    <Link
-                      prefetch={false}
-                      href="/series"
-                      className={`flex h-9 items-center gap-2 rounded-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--surface-subtle)] ${
-                        isActive('/series')
-                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                          : 'text-[var(--text-body)]'
-                      }`}
-                    >
-                      <Layers className="h-4 w-4 opacity-70" strokeWidth={1.75} />
-                      <span>专题合集</span>
-                    </Link>
-                    <Link
-                      prefetch={false}
-                      href="/creators"
-                      className={`flex h-9 items-center gap-2 rounded-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--surface-subtle)] ${
-                        isActive('/creators')
-                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                          : 'text-[var(--text-body)]'
-                      }`}
-                    >
-                      <Users className="h-4 w-4 opacity-70" strokeWidth={1.75} />
-                      <span>创作者广场</span>
-                    </Link>
-                    <Link
-                      prefetch={false}
-                      href="/following"
-                      className={`flex h-9 items-center justify-between gap-2 rounded-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--surface-subtle)] ${
-                        isActive('/following')
-                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                          : 'text-[var(--text-body)]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Rss className="h-4 w-4 opacity-70" strokeWidth={1.75} />
-                        <span>关注动态</span>
-                      </span>
-                      {hasFollowingUpdate && (
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: 'var(--danger)' }}
-                          aria-label="有新更新"
-                        />
-                      )}
-                    </Link>
-                    <Link
-                      prefetch={false}
-                      href="/tags"
-                      className={`flex h-9 items-center gap-2 rounded-[6px] px-2.5 text-[13px] transition-colors hover:bg-[var(--surface-subtle)] ${
-                        isActive('/tags')
-                          ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
-                          : 'text-[var(--text-body)]'
-                      }`}
-                    >
-                      <Hash className="h-4 w-4 opacity-70" strokeWidth={1.75} />
-                      <span>热门标签</span>
-                    </Link>
+                <div className="pointer-events-none invisible absolute left-0 top-full z-50 pt-2.5 opacity-0 transition-opacity duration-200 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100">
+                  <div className="glass-panel min-w-[152px] rounded-[10px] p-1">
+                    {DISCOVER_DROPDOWN_ITEMS.map((item) => {
+                      const Icon = item.icon
+                      const active = isActive(item.href)
+                      return (
+                        <Link
+                          prefetch={false}
+                          key={item.href}
+                          href={item.href}
+                          aria-current={active ? 'page' : undefined}
+                          className={`flex h-9 items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] ${
+                            active
+                              ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
+                              : 'text-[var(--text-body)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          <Icon
+                            className="h-4 w-4 shrink-0"
+                            strokeWidth={1.5}
+                            style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}
+                          />
+                          <span>{item.label}</span>
+                        </Link>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
             )}
           </nav>
 
-          {/* 右侧极简功能区：搜索 + 主题切换 + 账号入口（去除顶部冗余 VIP 按钮） */}
+          {/* 右侧功能区：移动端仅「搜索、通知、菜单」；PC 端「搜索、发布、通知、浅/深色、个人头像」 */}
           <div className="flex shrink-0 items-center gap-1">
+            {/* 搜索 */}
             <button
               type="button"
               onClick={openSearchOverlay}
               aria-label="打开全局搜索"
               title="搜索 (⌘K)"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] text-[13px] transition-colors hover:bg-[var(--surface-subtle)] lg:w-[190px] lg:justify-between lg:bg-[var(--surface-subtle)] lg:px-3 lg:hover:bg-[var(--surface-muted)]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] text-[13px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:h-8 lg:w-[176px] lg:justify-between lg:bg-[var(--surface-subtle)] lg:px-3 lg:hover:bg-[var(--surface-muted)] xl:w-[196px]"
               style={{ color: 'var(--text-muted)' }}
             >
               <span className="inline-flex min-w-0 items-center gap-2">
-                <Search className="h-[16px] w-[16px] shrink-0" style={{ color: 'var(--text-secondary)' }} strokeWidth={1.75} />
+                <Search
+                  className="h-[18px] w-[18px] shrink-0 lg:h-4 lg:w-4"
+                  style={{ color: 'var(--text)' }}
+                  strokeWidth={1.65}
+                />
                 <span className="hidden truncate text-[12px] lg:inline">搜索...</span>
               </span>
               <kbd
@@ -541,93 +497,111 @@ export function SiteHeader({
               </kbd>
             </button>
 
-            <ThemeToggle />
+            {/* 发布（仅 PC 桌面端顶栏显示） */}
+            <Link
+              prefetch={false}
+              href="/submit"
+              aria-current={isActive('/submit') ? 'page' : undefined}
+              className={`hidden h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] transition-colors duration-200 md:inline-flex ${
+                isActive('/submit')
+                  ? 'bg-[var(--surface-subtle)] font-medium text-[var(--text)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+              }`}
+            >
+              <PenSquare className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <span>发布</span>
+            </Link>
 
-            {user ? (
-              <div className="flex items-center gap-1">
-                <Link
-                  prefetch={false}
-                  href="/notifications"
-                  aria-label={unreadCount > 0 ? `消息通知，${unreadCount} 条未读` : '消息通知'}
-                  className="relative flex h-9 w-9 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--surface-subtle)]"
-                  style={{ color: 'var(--text)' }}
+            {/* 通知（移动端与 PC 端均保留） */}
+            <Link
+              prefetch={false}
+              href="/notifications"
+              aria-label={user && unreadCount > 0 ? `消息通知，${unreadCount} 条未读` : '消息通知'}
+              title="消息通知"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 hover:bg-[var(--surface-subtle)]"
+              style={{ color: 'var(--text)' }}
+            >
+              <Bell className="h-[18px] w-[18px]" strokeWidth={1.65} />
+              {user && unreadCount > 0 ? (
+                <span
+                  className="absolute right-1 top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-ink)',
+                  }}
                 >
-                  <Bell className="h-[18px] w-[18px]" strokeWidth={1.75} />
-                  {unreadCount > 0 ? (
+                  {badgeText}
+                </span>
+              ) : null}
+            </Link>
+
+            {/* 浅/深色切换（PC 桌面端顶栏显示，移动端移至抽屉底部栏） */}
+            <ThemeToggle className="hidden md:flex" />
+
+            {/* PC 桌面端个人头像 / 登录 */}
+            {user ? (
+              <div ref={userMenuRef} className="relative hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setUserMenuOpen((prev) => !prev)}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="打开用户菜单"
+                  className="flex h-9 items-center gap-2 rounded-[7px] px-1.5 transition-colors duration-200 hover:bg-[var(--surface-subtle)]"
+                >
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={userLabel}
+                      width={26}
+                      height={26}
+                      loading="eager"
+                      decoding="async"
+                      className="h-[26px] w-[26px] rounded-full border object-cover"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  ) : (
                     <span
-                      className="absolute right-1 top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none"
+                      className="flex h-[26px] w-[26px] items-center justify-center rounded-full text-[11px] font-semibold"
                       style={{
                         backgroundColor: 'var(--accent)',
                         color: 'var(--accent-ink)',
                       }}
                     >
-                      {badgeText}
+                      {userInitial}
                     </span>
-                  ) : null}
-                </Link>
-
-                {/* 用户头像与下拉菜单 */}
-                <div ref={userMenuRef} className="relative hidden sm:block">
-                  <button
-                    type="button"
-                    onClick={() => setUserMenuOpen((prev) => !prev)}
-                    aria-expanded={userMenuOpen}
-                    aria-haspopup="menu"
-                    aria-label="打开用户菜单"
-                    className="flex h-9 items-center gap-2 rounded-[6px] px-1.5 transition-colors hover:bg-[var(--surface-subtle)]"
-                  >
-                    {user.avatarUrl ? (
-                      <img
-                        src={user.avatarUrl}
-                        alt={userLabel}
-                        width={26}
-                        height={26}
-                        loading="eager"
-                        decoding="async"
-                        className="h-[26px] w-[26px] rounded-full border object-cover"
-                        style={{ borderColor: 'var(--border)' }}
-                      />
-                    ) : (
-                      <span
-                        className="flex h-[26px] w-[26px] items-center justify-center rounded-full text-[11px] font-semibold"
-                        style={{
-                          backgroundColor: 'var(--accent)',
-                          color: 'var(--accent-ink)',
-                        }}
-                      >
-                        {userInitial}
-                      </span>
-                    )}
-                    <span
-                      className="hidden max-w-24 truncate text-[13px] font-medium xl:inline"
-                      style={{ color: 'var(--text)' }}
-                    >
-                      {userLabel}
-                    </span>
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 transition-transform duration-150 ${userMenuOpen ? 'rotate-180' : ''}`}
-                      style={{ color: 'var(--text-muted)' }}
-                    />
-                  </button>
-
-                  {userMenuOpen && (
-                    <SiteHeaderUserMenu
-                      userLabel={userLabel}
-                      user={user}
-                      hasFollowingUpdate={hasFollowingUpdate}
-                      loggingOut={loggingOut}
-                      onClose={handleCloseUserMenu}
-                      onLogout={handleQuickLogout}
-                    />
                   )}
-                </div>
+                  <span
+                    className="hidden max-w-24 truncate text-[13px] font-medium xl:inline"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    {userLabel}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${userMenuOpen ? 'rotate-180' : ''}`}
+                    style={{ color: 'var(--text-muted)' }}
+                  />
+                </button>
+
+                {userMenuOpen && (
+                  <SiteHeaderUserMenu
+                    userLabel={userLabel}
+                    user={user}
+                    hasFollowingUpdate={hasFollowingUpdate}
+                    loggingOut={loggingOut}
+                    onClose={handleCloseUserMenu}
+                    onLogout={handleQuickLogout}
+                  />
+                )}
               </div>
             ) : (
-              <div className="hidden items-center gap-1 sm:flex">
-                <Link prefetch={false} href="/login" className="btn-primary h-8 px-3.5 text-[13px]">
-                  登录
-                </Link>
-              </div>
+              <Link
+                prefetch={false}
+                href="/login"
+                className="btn-primary hidden h-8 px-3.5 text-[13px] md:inline-flex"
+              >
+                登录
+              </Link>
             )}
 
             {/* 移动端抽屉触发按钮 */}
@@ -640,10 +614,14 @@ export function SiteHeader({
               }}
               aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}
               aria-expanded={mobileOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--surface-subtle)] md:hidden"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] md:hidden"
               style={{ color: 'var(--text)' }}
             >
-              {mobileOpen ? <X className="h-[19px] w-[19px]" /> : <Menu className="h-[19px] w-[19px]" />}
+              {mobileOpen ? (
+                <X className="h-[19px] w-[19px]" strokeWidth={1.65} />
+              ) : (
+                <Menu className="h-[19px] w-[19px]" strokeWidth={1.65} />
+              )}
             </button>
           </div>
         </div>

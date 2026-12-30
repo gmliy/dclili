@@ -98,7 +98,7 @@
 
   /* 动画时长与缓动 */
   --dur-btn: 140ms;
-  --dur-menu: 180ms;
+  --dur-menu: 200ms;
   --dur-modal: 220ms;
   --dur-page: 220ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
@@ -277,7 +277,7 @@ html[data-theme="dark"] {
   }
 
   .animate-drawer-right {
-    animation: dclili-drawer-right-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: dclili-drawer-right-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .animate-stagger-item {
@@ -664,18 +664,18 @@ html[data-theme="dark"] {
 
   html[data-theme-pref="light"] .theme-pref-icon-light {
     display: block;
-    animation: dclili-theme-icon-in 180ms var(--ease-standard) both;
+    animation: dclili-theme-icon-in 200ms var(--ease-standard) both;
   }
 
   html[data-theme-pref="dark"] .theme-pref-icon-dark {
     display: block;
-    animation: dclili-theme-icon-in 180ms var(--ease-standard) both;
+    animation: dclili-theme-icon-in 200ms var(--ease-standard) both;
   }
 
   html[data-theme-pref="system"] .theme-pref-icon-system,
   html:not([data-theme-pref]) .theme-pref-icon-system {
     display: block;
-    animation: dclili-theme-icon-in 180ms var(--ease-standard) both;
+    animation: dclili-theme-icon-in 200ms var(--ease-standard) both;
   }
 
   /* Lexical 富文本文章阅读排版（精致数字杂志排版，最佳阅读宽度） */

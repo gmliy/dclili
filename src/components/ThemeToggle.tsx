@@ -93,11 +93,21 @@ function useThemeSync() {
   return { preference, selectTheme, cycleTheme }
 }
 
+type ThemeToggleProps = {
+  className?: string
+  iconClassName?: string
+  strokeWidth?: number
+}
+
 /**
  * 顶部单图标一键三态循环切换按钮：浅色 → 深色 → 跟随系统
  * 无下拉菜单，点击即切，图标与 localStorage / payload-theme Cookie 同步持久化。
  */
-export function ThemeToggle() {
+export function ThemeToggle({
+  className = '',
+  iconClassName = 'h-[18px] w-[18px]',
+  strokeWidth = 1.65,
+}: ThemeToggleProps = {}) {
   const { preference, cycleTheme } = useThemeSync()
   const meta = THEME_META[preference]
 
@@ -109,12 +119,12 @@ export function ThemeToggle() {
       data-theme-current={preference}
       aria-label={`当前外观：${meta.label}，点击切换至${meta.nextLabel}`}
       title={`${meta.label}（点击切换至${meta.nextLabel}）`}
-      className="theme-cycle-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] transition-[background-color,transform] duration-150 ease-out hover:bg-[var(--surface-subtle)] active:scale-95"
+      className={`theme-cycle-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-[7px] transition-[background-color,transform] duration-200 ease-out hover:bg-[var(--surface-subtle)] active:scale-95 ${className}`.trim()}
       style={{ color: 'var(--text)' }}
     >
-      <Sun className="theme-pref-icon-light h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-      <Moon className="theme-pref-icon-dark h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-      <Monitor className="theme-pref-icon-system h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+      <Sun className={`theme-pref-icon-light ${iconClassName}`} strokeWidth={strokeWidth} aria-hidden="true" />
+      <Moon className={`theme-pref-icon-dark ${iconClassName}`} strokeWidth={strokeWidth} aria-hidden="true" />
+      <Monitor className={`theme-pref-icon-system ${iconClassName}`} strokeWidth={strokeWidth} aria-hidden="true" />
     </button>
   )
 }
