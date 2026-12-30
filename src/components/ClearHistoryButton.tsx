@@ -4,7 +4,7 @@ import { Loader2, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-export function ClearHistoryButton() {
+export function ClearHistoryButton({ variant = 'button' }: { variant?: 'button' | 'text' }) {
   const router = useRouter()
   const [confirming, setConfirming] = useState(false)
   const [clearing, setClearing] = useState(false)
@@ -83,14 +83,22 @@ export function ClearHistoryButton() {
             setError(null)
             setConfirming(true)
           }}
-          className="inline-flex min-h-8 items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
-          style={{
-            backgroundColor: 'var(--surface-subtle)',
-            borderColor: 'var(--border)',
-            color: 'var(--text-secondary)',
-          }}
+          className={
+            variant === 'text'
+              ? 'inline-flex min-h-[44px] items-center gap-1 px-1 text-[12.5px] font-medium transition-opacity hover:opacity-75 disabled:opacity-50'
+              : 'inline-flex min-h-8 items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-80 disabled:opacity-50'
+          }
+          style={
+            variant === 'text'
+              ? { color: 'var(--text-secondary)' }
+              : {
+                  backgroundColor: 'var(--surface-subtle)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-secondary)',
+                }
+          }
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          {variant !== 'text' && <Trash2 className="h-3.5 w-3.5" />}
           <span>清空足迹</span>
         </button>
       )}

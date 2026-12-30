@@ -322,7 +322,7 @@ export function AccountBookmarksManager({
         </FormAlert>
       )}
 
-      {/* 统一标准封面卡片网格（与浏览记录、我的点赞严格共用 grid-cols-2 sm:grid-cols-3 gap-4） */}
+      {/* 统一标准封面卡片网格（手机 2 列 / 平板 3 列 / PC 3-4 列，移动端去卡片套卡片） */}
       {filteredItems.length === 0 ? (
         <p className="py-10 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
           当前筛选条件下暂无匹配内容
@@ -330,7 +330,7 @@ export function AccountBookmarksManager({
       ) : (
         <div
           data-testid="account-bookmarks-grid"
-          className="grid grid-cols-2 gap-4 sm:grid-cols-3"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
         >
           {filteredItems.map((item) => {
             const Icon =
@@ -342,16 +342,15 @@ export function AccountBookmarksManager({
             return (
               <div
                 key={item.bookmarkId}
-                className="group flex min-w-0 flex-col overflow-hidden rounded-[10px] border transition-colors"
+                className="group flex min-w-0 flex-col overflow-hidden rounded-[8px] transition-colors lg:rounded-[10px] lg:border lg:bg-[var(--surface)]"
                 style={{
-                  backgroundColor: 'var(--surface)',
                   borderColor: 'var(--border)',
                 }}
               >
                 <Link
                   prefetch={false}
                   href={item.href}
-                  className="relative block aspect-[4/3] w-full overflow-hidden"
+                  className="relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] lg:rounded-none"
                   style={{ backgroundColor: 'var(--surface-muted)' }}
                 >
                   {item.coverUrl ? (
@@ -375,7 +374,7 @@ export function AccountBookmarksManager({
                   </span>
                 </Link>
 
-                <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5 p-2.5 sm:p-3">
+                <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 pt-2 lg:p-3">
                   <div className="min-w-0">
                     <Link
                       prefetch={false}
@@ -417,7 +416,7 @@ export function AccountBookmarksManager({
                       type="button"
                       disabled={busyId === item.bookmarkId}
                       onClick={() => handleUnbookmark(item)}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--surface-subtle)] disabled:opacity-40"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--surface-subtle)] disabled:opacity-40 lg:h-8 lg:w-8"
                       style={{ color: 'var(--text-muted)' }}
                       title="取消收藏"
                       aria-label={`取消收藏 ${item.title}`}

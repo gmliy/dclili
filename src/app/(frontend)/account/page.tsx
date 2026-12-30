@@ -210,7 +210,10 @@ function AccountUnifiedMediaGrid({
   testId: string
 }) {
   return (
-    <div data-testid={testId} className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+    <div
+      data-testid={testId}
+      className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
+    >
       {items.map((item) => {
         const FallbackIcon =
           item.targetType === 'videos'
@@ -223,14 +226,13 @@ function AccountUnifiedMediaGrid({
             key={item.key}
             prefetch={false}
             href={item.href}
-            className="group block min-w-0 overflow-hidden rounded-[10px] border transition-colors hover:border-[var(--border-strong)]"
+            className="group block min-w-0 overflow-hidden rounded-[8px] transition-colors lg:rounded-[10px] lg:border lg:bg-[var(--surface)] lg:hover:border-[var(--border-strong)]"
             style={{
-              backgroundColor: 'var(--surface)',
               borderColor: 'var(--border)',
             }}
           >
             <div
-              className="relative aspect-[4/3] w-full overflow-hidden"
+              className="relative aspect-[4/3] w-full overflow-hidden rounded-[8px] lg:rounded-none"
               style={{ backgroundColor: 'var(--surface-muted)' }}
             >
               {item.coverUrl ? (
@@ -253,7 +255,7 @@ function AccountUnifiedMediaGrid({
                 {item.badge}
               </span>
             </div>
-            <div className="space-y-1 p-2.5 sm:p-3">
+            <div className="space-y-1 pt-2 lg:p-3">
               <h3
                 className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-75"
                 style={{ color: 'var(--text)' }}
@@ -460,6 +462,16 @@ export default async function AccountPage({
   const vipDaysLeft = getVipRemainingDays(user)
   const displayName = getDisplayName(user)
   const vipExpiresAtText = user.vipExpiresAt ? formatDateTime(user.vipExpiresAt) : null
+  const vipExpiresDateText = user.vipExpiresAt
+    ? (() => {
+        const d = new Date(user.vipExpiresAt)
+        if (!Number.isFinite(d.getTime())) return null
+        const yyyy = d.getFullYear()
+        const mm = String(d.getMonth() + 1).padStart(2, '0')
+        const dd = String(d.getDate()).padStart(2, '0')
+        return `${yyyy}/${mm}/${dd}`
+      })()
+    : null
 
   const bookmarkedVideoMap = new Map(bookmarkedContent.videos.map((v) => [v.id, v]))
   const bookmarkedGalleryMap = new Map(bookmarkedContent.galleries.map((g) => [g.id, g]))
@@ -594,7 +606,7 @@ export default async function AccountPage({
                 : 'profile'
 
   return (
-    <div className="w-full space-y-5 pb-8">
+    <div className="w-full space-y-5 pb-10 lg:pb-8">
       {/* 会员即将到期提醒 */}
       {vipDaysLeft !== null && vipDaysLeft <= 7 && (
         <div
@@ -654,7 +666,7 @@ export default async function AccountPage({
           )
         })()}
 
-      {/* 桌面端左 240px 名片菜单 + 右 1fr 卡片区；移动端/iPad 顶部紧凑名片 + 横向分段 Tab */}
+      {/* 桌面端左 260px 等高名片菜单 + 右 1fr 卡片区；手机/平板端原生 App 通栏布局 */}
       <AccountTabs
         defaultTab={defaultTab}
         user={{
@@ -664,6 +676,7 @@ export default async function AccountPage({
           role: user.role,
           vipActive,
           vipExpiresAtText,
+          vipExpiresDateText,
           emailVerified: user.emailVerified !== false,
         }}
         counts={{
@@ -690,14 +703,13 @@ export default async function AccountPage({
         bookmarksSlot={
           <section
             id="bookmarks"
-            className="scroll-mt-24 rounded-[12px] border p-5 sm:p-6"
+            className="scroll-mt-24 lg:min-h-full lg:flex-1 lg:rounded-[12px] lg:border lg:bg-[var(--surface)] lg:p-6"
             style={{
-              backgroundColor: 'var(--surface)',
               borderColor: 'var(--border)',
             }}
           >
             <div
-              className="mb-5 flex items-center justify-between gap-2 border-b pb-4"
+              className="mb-5 hidden items-center justify-between gap-2 border-b pb-4 lg:flex"
               style={{ borderColor: 'var(--border)' }}
             >
               <div className="flex items-center gap-2">
@@ -720,14 +732,14 @@ export default async function AccountPage({
         historySlot={
           <section
             id="history"
-            className="scroll-mt-24 rounded-[12px] border p-5 sm:p-6"
+            className="scroll-mt-24 lg:min-h-full lg:flex-1 lg:rounded-[12px] lg:border lg:bg-[var(--surface)] lg:p-6"
             style={{
-              backgroundColor: 'var(--surface)',
               borderColor: 'var(--border)',
             }}
           >
+            {/* PC 端卡片头部 */}
             <div
-              className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b pb-4"
+              className="mb-5 hidden flex-wrap items-center justify-between gap-2 border-b pb-4 lg:flex"
               style={{ borderColor: 'var(--border)' }}
             >
               <div className="flex items-center gap-2">
@@ -746,6 +758,16 @@ export default async function AccountPage({
               {totalHistory > 0 && <ClearHistoryButton />}
             </div>
 
+            {/* 手机/平板端轻量单行工具条（去卡片套卡片与图标大标题） */}
+            {totalHistory > 0 && (
+              <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
+                <span className="tabular-nums text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                  共 {totalHistory} 条记录
+                </span>
+                <ClearHistoryButton variant="text" />
+              </div>
+            )}
+
             {totalHistory === 0 ? (
               <AccountCardEmptyState
                 icon={History}
@@ -761,14 +783,13 @@ export default async function AccountPage({
         }
         likesSlot={
           <section
-            className="rounded-[12px] border p-5 sm:p-6"
+            className="lg:min-h-full lg:flex-1 lg:rounded-[12px] lg:border lg:bg-[var(--surface)] lg:p-6"
             style={{
-              backgroundColor: 'var(--surface)',
               borderColor: 'var(--border)',
             }}
           >
             <div
-              className="mb-5 flex items-center gap-2 border-b pb-4"
+              className="mb-5 hidden items-center gap-2 border-b pb-4 lg:flex"
               style={{ borderColor: 'var(--border)' }}
             >
               <Heart
@@ -783,6 +804,14 @@ export default async function AccountPage({
                 </span>
               </h2>
             </div>
+
+            {totalLiked > 0 && (
+              <div className="mb-2.5 flex items-center justify-between lg:hidden">
+                <span className="tabular-nums text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                  共 {totalLiked} 条记录
+                </span>
+              </div>
+            )}
 
             {totalLiked === 0 ? (
               <AccountCardEmptyState
@@ -799,14 +828,13 @@ export default async function AccountPage({
         }
         followingSlot={
           <section
-            className="rounded-[12px] border p-5 sm:p-6"
+            className="lg:min-h-full lg:flex-1 lg:rounded-[12px] lg:border lg:bg-[var(--surface)] lg:p-6"
             style={{
-              backgroundColor: 'var(--surface)',
               borderColor: 'var(--border)',
             }}
           >
             <div
-              className="mb-5 flex items-center gap-2 border-b pb-4"
+              className="mb-5 hidden items-center gap-2 border-b pb-4 lg:flex"
               style={{ borderColor: 'var(--border)' }}
             >
               <Users
@@ -822,6 +850,14 @@ export default async function AccountPage({
               </h2>
             </div>
 
+            {followedAuthors.length > 0 && (
+              <div className="mb-2.5 flex items-center justify-between lg:hidden">
+                <span className="tabular-nums text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                  共 {followedAuthors.length} 位作者
+                </span>
+              </div>
+            )}
+
             {followedAuthors.length === 0 ? (
               <AccountCardEmptyState
                 icon={Users}
@@ -831,7 +867,7 @@ export default async function AccountPage({
                 actionLabel="浏览创作者"
               />
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {followedAuthors.map((author) => (
                   <CreatorCard key={author.id} creator={author} variant="row" />
                 ))}
@@ -840,10 +876,10 @@ export default async function AccountPage({
           </section>
         }
         recordsSlot={
-          <div className="space-y-5">
+          <div className="flex min-h-full flex-1 flex-col space-y-5">
             {/* 投稿记录卡片 */}
             <section
-              className="rounded-[12px] border p-5 sm:p-6"
+              className="flex-1 rounded-[12px] border p-4 sm:p-5 lg:p-6"
               style={{
                 backgroundColor: 'var(--surface)',
                 borderColor: 'var(--border)',

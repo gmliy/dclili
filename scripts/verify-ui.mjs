@@ -1100,15 +1100,16 @@ async function runFrontendPolishSuite(browser, token) {
   const createdArticleIds = []
   let createdMediaId = null
 
-  // Ensure at least 2 published galleries and 1 published article exist so we can verify /galleries/[slug], /articles/[slug] & /account grids
+  // Ensure at least 2 published galleries and 2 published articles exist so we can verify /galleries/[slug], /articles, /articles/[slug] & /account grids
   let gallerySlugs = []
+  let articleSlugs = []
   let articleSlug = null
   try {
     const [existingRes, existingArtRes] = await Promise.all([
       fetch(`${BASE_URL}/api/galleries?limit=2&where[status][equals]=published`, {
         headers: { Cookie: cookieHeader },
       }),
-      fetch(`${BASE_URL}/api/articles?limit=1&where[status][equals]=published`, {
+      fetch(`${BASE_URL}/api/articles?limit=2&where[status][equals]=published`, {
         headers: { Cookie: cookieHeader },
       }),
     ])
@@ -1119,10 +1120,11 @@ async function runFrontendPolishSuite(browser, token) {
     }
     if (existingArtRes.ok) {
       const artJson = await existingArtRes.json()
-      const artDoc = Array.isArray(artJson.docs) ? artJson.docs[0] : null
-      if (artDoc?.slug) articleSlug = artDoc.slug
+      const artDocs = Array.isArray(artJson.docs) ? artJson.docs : []
+      articleSlugs = artDocs.map((d) => d.slug).filter(Boolean)
+      if (articleSlugs[0]) articleSlug = articleSlugs[0]
     }
-    if (gallerySlugs.length < 2 || !articleSlug) {
+    if (gallerySlugs.length < 2 || articleSlugs.length < 2) {
       // Upload a 1x1 PNG to /api/media so Galleries.images & Article coverImage pass validation
       const pngBytes = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -1171,8 +1173,9 @@ async function runFrontendPolishSuite(browser, token) {
         break
       }
     }
-    if (!articleSlug) {
-      const slug = `ci-verify-article-${Date.now()}`
+    while (articleSlugs.length < 2) {
+      const idx = articleSlugs.length + 1
+      const slug = `ci-verify-article-${Date.now()}-${idx}`
       const createArtRes = await fetch(`${BASE_URL}/api/articles`, {
         method: 'POST',
         headers: {
@@ -1181,9 +1184,9 @@ async function runFrontendPolishSuite(browser, token) {
           Origin: BASE_URL,
         },
         body: JSON.stringify({
-          title: 'CI Verify Editorial Layout Article',
+          title: `CI Verify Editorial Layout Article ${idx}`,
           slug,
-          summary: 'Verifying symmetric 760px centered reading column alignment.',
+          summary: 'Verifying symmetric 840px centered reading column and 4-col articles grid.',
           status: 'published',
           accessLevel: 'public',
           ...(createdMediaId ? { coverImage: createdMediaId } : {}),
@@ -1226,13 +1229,15 @@ async function runFrontendPolishSuite(browser, token) {
           },
         }),
       })
-      if (createArtRes.ok) {
-        const createdArt = await createArtRes.json()
-        const doc = createdArt?.doc || createdArt
-        if (doc?.id && doc?.slug) {
-          createdArticleIds.push(doc.id)
-          articleSlug = doc.slug
-        }
+      if (!createArtRes.ok) break
+      const createdArt = await createArtRes.json()
+      const doc = createdArt?.doc || createdArt
+      if (doc?.id && doc?.slug) {
+        createdArticleIds.push(doc.id)
+        articleSlugs.push(doc.slug)
+        if (!articleSlug) articleSlug = doc.slug
+      } else {
+        break
       }
     }
 
@@ -1350,7 +1355,7 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] PC inline search input visible', 'input[type="search"] not visible in header')
     }
 
-    // Assert PC header / main / footer share identical left & right baseline (max-w-[1280px])
+    // Assert PC header / main / footer share identical left & right baseline (max-w-[1440px])
     const alignCheck = await page.evaluate(() => {
       const hInner = document.querySelector('[data-testid="site-header-inner"]')
       const mainEl = document.querySelector('main')
@@ -1362,7 +1367,7 @@ async function runFrontendPolishSuite(browser, token) {
       const leftSpread = Math.max(hr.left, mr.left, fr.left) - Math.min(hr.left, mr.left, fr.left)
       const rightSpread = Math.max(hr.right, mr.right, fr.right) - Math.min(hr.right, mr.right, fr.right)
       return {
-        ok: leftSpread <= 2 && rightSpread <= 2 && Math.round(mr.width) <= 1282,
+        ok: leftSpread <= 2 && rightSpread <= 2 && Math.round(mr.width) >= 1430 && Math.round(mr.width) <= 1442,
         headerLeft: Math.round(hr.left),
         mainLeft: Math.round(mr.left),
         footerLeft: Math.round(fr.left),
@@ -1373,12 +1378,45 @@ async function runFrontendPolishSuite(browser, token) {
       }
     })
     if (alignCheck.ok) {
-      pass('[Desktop-1440] header/main/footer 1280px baseline aligned', JSON.stringify(alignCheck))
+      pass('[Desktop-1440] header/main/footer 1440px baseline aligned', JSON.stringify(alignCheck))
     } else {
-      fail('[Desktop-1440] header/main/footer 1280px baseline aligned', JSON.stringify(alignCheck))
+      fail('[Desktop-1440] header/main/footer 1440px baseline aligned', JSON.stringify(alignCheck))
     }
 
-    // Assert /articles/[slug] main reading column is strictly centered (760px) and header/cover/prose share exact edges
+    // Assert /articles full-width banner + 4-column card grid (no left-side void)
+    await page.goto(`${BASE_URL}/articles`, { waitUntil: 'networkidle' })
+    const articlesListCheck = await page.evaluate(() => {
+      const mainEl = document.querySelector('main')
+      const banner = document.querySelector('[data-testid="articles-lead-banner"]')
+      const grid = document.querySelector('[data-testid="articles-grid"]')
+      if (!mainEl || !grid) return { ok: false, reason: 'missing main or articles-grid' }
+      const mainCs = getComputedStyle(mainEl)
+      const mainRect = mainEl.getBoundingClientRect()
+      const padL = parseFloat(mainCs.paddingLeft) || 0
+      const padR = parseFloat(mainCs.paddingRight) || 0
+      const contentWidth = mainRect.width - padL - padR
+      const contentLeft = mainRect.left + padL
+      const gridRect = grid.getBoundingClientRect()
+      const gridCols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+      const bannerRect = banner ? banner.getBoundingClientRect() : null
+      const bannerFullWidth = !bannerRect || Math.abs(bannerRect.width - contentWidth) <= 4
+      const gridLeftAligned = Math.abs(gridRect.left - contentLeft) <= 4
+      return {
+        ok: gridCols === 4 && gridLeftAligned && bannerFullWidth,
+        gridCols,
+        hasBanner: Boolean(bannerRect),
+        bannerWidth: bannerRect ? Math.round(bannerRect.width) : null,
+        contentWidth: Math.round(contentWidth),
+        gridLeftAligned,
+      }
+    })
+    if (articlesListCheck.ok) {
+      pass('[Desktop-1440] /articles full-width banner & 4-col card grid (no left void)', JSON.stringify(articlesListCheck))
+    } else {
+      fail('[Desktop-1440] /articles full-width banner & 4-col card grid (no left void)', JSON.stringify(articlesListCheck))
+    }
+
+    // Assert /articles/[slug] main reading column is strictly centered (840px), aligned edges, and TOC hidden when headings < 3
     if (articleSlug) {
       await page.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
         waitUntil: 'networkidle',
@@ -1389,6 +1427,8 @@ async function runFrontendPolishSuite(browser, token) {
         const header = document.querySelector('[data-testid="article-header"]')
         const cover = document.querySelector('[data-testid="article-cover"]')
         const prose = document.getElementById('article-prose')
+        const toc = document.querySelector('[data-testid="article-toc"]')
+        const headingCount = prose ? prose.querySelectorAll('h2, h3').length : 0
         if (!mainCol || !header) return { ok: false, reason: 'missing article-main-col/header' }
         const mc = mainCol.getBoundingClientRect()
         const hr = header.getBoundingClientRect()
@@ -1397,25 +1437,30 @@ async function runFrontendPolishSuite(browser, token) {
         const centerDiff = Math.abs((mc.left + mc.right) / 2 - vw / 2)
         const coverAligned = !cr || (Math.abs(cr.left - hr.left) <= 2 && Math.abs(cr.right - hr.right) <= 2)
         const proseAligned = !pr || (Math.abs(pr.left - hr.left) <= 2 && Math.abs(pr.right - hr.right) <= 2)
+        const tocRuleOk = headingCount < 3 ? !toc : Boolean(toc)
         return {
-          ok: centerDiff <= 4 && Math.abs(mc.width - 760) <= 4 && coverAligned && proseAligned,
+          ok: centerDiff <= 4 && Math.abs(mc.width - 840) <= 4 && coverAligned && proseAligned && tocRuleOk,
           width: Math.round(mc.width),
           centerDiff: Math.round(centerDiff),
           coverAligned,
           proseAligned,
+          headingCount,
+          tocRendered: Boolean(toc),
         }
       })
       if (articleCheck.ok) {
-        pass('[Desktop-1440] /articles/[slug] centered 760px column & aligned edges', JSON.stringify(articleCheck))
+        pass('[Desktop-1440] /articles/[slug] centered 840px column, aligned edges & TOC >= 3 rule', JSON.stringify(articleCheck))
       } else {
-        fail('[Desktop-1440] /articles/[slug] centered 760px column & aligned edges', JSON.stringify(articleCheck))
+        fail('[Desktop-1440] /articles/[slug] centered 840px column, aligned edges & TOC >= 3 rule', JSON.stringify(articleCheck))
       }
     }
 
-    // Assert /account?tab=activity renders 2-column desktop layout & unified 3-column history grid
+    // Assert /account?tab=activity renders equal-height 2-column desktop layout (260px sidebar) & unified history grid
     await page.goto(`${BASE_URL}/account?tab=activity`, { waitUntil: 'networkidle' })
     const accountCheck = await page.evaluate(() => {
       const layout = document.querySelector('[data-testid="account-layout"]')
+      const profileCard = document.querySelector('[data-testid="account-profile-card"]')
+      const mainPanel = document.querySelector('[data-testid="account-main-panel"]')
       const grid = document.querySelector('[data-testid="account-history-grid"]')
       const openVipPrimary = Array.from(document.querySelectorAll('a.btn-primary')).some((a) =>
         (a.textContent || '').includes('开通会员'),
@@ -1423,20 +1468,39 @@ async function runFrontendPolishSuite(browser, token) {
       const layoutCols = layout
         ? getComputedStyle(layout).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
         : 0
-      if (!grid) {
-        return { hasGrid: false, colCount: 0, layoutCols, openVipPrimary }
+      const leftRect = profileCard ? profileCard.getBoundingClientRect() : null
+      const rightRect = mainPanel ? mainPanel.getBoundingClientRect() : null
+      const heightDiff = leftRect && rightRect ? Math.abs(leftRect.height - rightRect.height) : 999
+      const sidebarWidth = leftRect ? Math.round(leftRect.width) : 0
+      const cols = grid
+        ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean)
+        : []
+      return {
+        hasGrid: Boolean(grid),
+        colCount: cols.length,
+        layoutCols,
+        sidebarWidth,
+        leftHeight: leftRect ? Math.round(leftRect.height) : 0,
+        rightHeight: rightRect ? Math.round(rightRect.height) : 0,
+        heightDiff: Math.round(heightDiff),
+        openVipPrimary,
       }
-      const cols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean)
-      return { hasGrid: true, colCount: cols.length, layoutCols, openVipPrimary }
     })
-    if (accountCheck.layoutCols === 2 && accountCheck.hasGrid && accountCheck.colCount >= 2 && !accountCheck.openVipPrimary) {
+    if (
+      accountCheck.layoutCols === 2 &&
+      Math.abs(accountCheck.sidebarWidth - 260) <= 4 &&
+      accountCheck.heightDiff <= 4 &&
+      accountCheck.hasGrid &&
+      accountCheck.colCount >= 3 &&
+      !accountCheck.openVipPrimary
+    ) {
       pass(
-        '[Desktop-1440] /account 2-column layout, unified history grid & admin hides VIP CTA',
-        `layoutCols=${accountCheck.layoutCols}, gridColumns=${accountCheck.colCount}, adminVipCtaHidden=true`,
+        '[Desktop-1440] /account equal-height 2-col layout (260px), history grid & admin hides VIP CTA',
+        JSON.stringify(accountCheck),
       )
     } else {
       fail(
-        '[Desktop-1440] /account 2-column layout, unified history grid & admin hides VIP CTA',
+        '[Desktop-1440] /account equal-height 2-col layout (260px), history grid & admin hides VIP CTA',
         JSON.stringify(accountCheck),
       )
     }
@@ -1568,6 +1632,61 @@ async function runFrontendPolishSuite(browser, token) {
           overflowIssues.join(', '),
         )
       }
+
+      // Mobile (375px) & Tablet (768px) /account native App frameless underline tabs, stat click & settings view assertions
+      if (vp.width < 1024) {
+        await vpPage.goto(`${BASE_URL}/account`, { waitUntil: 'networkidle' })
+        const mobileInit = await vpPage.evaluate(() => {
+          const tabs = document.querySelector('[data-testid="mobile-underline-tabs"]')
+          const vipStrip = document.querySelector('[data-testid="mobile-vip-strip"]')
+          const statRow = document.querySelector('[data-testid="mobile-stat-row"]')
+          const tabBtns = tabs ? Array.from(tabs.querySelectorAll('button[role="tab"]')) : []
+          const framelessTabs = tabBtns.length === 5 && tabBtns.every((b) => {
+            const cs = getComputedStyle(b)
+            return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px'
+          })
+          return {
+            ok: Boolean(tabs && vipStrip && statRow && framelessTabs),
+            tabCount: tabBtns.length,
+            framelessTabs,
+            hasVipStrip: Boolean(vipStrip),
+            hasStatRow: Boolean(statRow),
+          }
+        })
+        if (mobileInit.ok) {
+          pass(`[Frontend ${vp.name}px] /account frameless underline tabs, VIP strip & 4-stat row`, JSON.stringify(mobileInit))
+        } else {
+          fail(`[Frontend ${vp.name}px] /account frameless underline tabs, VIP strip & 4-stat row`, JSON.stringify(mobileInit))
+        }
+
+        // Click stat '点赞' and verify underline tab switches to 'likes'
+        const likesStatBtn = vpPage.locator('[data-testid="mobile-stat-likes"]')
+        await likesStatBtn.click()
+        await vpPage.waitForTimeout(150)
+        const likesSelected = await vpPage
+          .locator('[data-testid="mobile-underline-tabs"] button[data-tab-key="likes"]')
+          .getAttribute('aria-selected')
+        if (likesSelected === 'true') {
+          pass(`[Frontend ${vp.name}px] /account stat click switches underline tab`, 'clicked 点赞 -> tab likes active')
+        } else {
+          fail(`[Frontend ${vp.name}px] /account stat click switches underline tab`, `aria-selected=${likesSelected}`)
+        }
+
+        // Click settings gear icon -> verify settings view opens & main header hides -> click back
+        await vpPage.locator('[data-testid="mobile-account-settings-btn"]').click()
+        await vpPage.waitForTimeout(150)
+        const settingsVisible = await vpPage.locator('[data-testid="mobile-settings-view"]').isVisible()
+        const headerHidden = (await vpPage.locator('[data-testid="mobile-profile-header"]').count()) === 0
+        await vpPage.locator('[data-testid="mobile-settings-back-btn"]').click()
+        await vpPage.waitForTimeout(150)
+        const tabsBackVisible = await vpPage.locator('[data-testid="mobile-underline-tabs"]').isVisible()
+        if (settingsVisible && headerHidden && tabsBackVisible) {
+          pass(`[Frontend ${vp.name}px] /account settings gear view & back navigation`, 'settings open -> no duplicate header -> back to tabs')
+        } else {
+          fail(`[Frontend ${vp.name}px] /account settings gear view & back navigation`, JSON.stringify({ settingsVisible, headerHidden, tabsBackVisible }))
+        }
+      }
+
       await ctx.close()
     }
   } finally {

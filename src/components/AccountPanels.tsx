@@ -269,7 +269,7 @@ export function AccountProfilePanel({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="flex min-h-full flex-1 flex-col space-y-5">
       {/* 未验证邮箱提示卡 */}
       {!emailVerified && (
         <div
@@ -314,7 +314,7 @@ export function AccountProfilePanel({
 
       {/* 个人资料独立细边框卡片 */}
       <section
-        className="rounded-[12px] border p-5 sm:p-6"
+        className="flex-1 rounded-[12px] border p-5 sm:p-6"
         style={{
           backgroundColor: 'var(--surface)',
           borderColor: 'var(--border)',
@@ -332,7 +332,8 @@ export function AccountProfilePanel({
           </div>
         </div>
 
-        <form onSubmit={handleSaveProfile} className="max-w-[560px] space-y-5">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_280px] xl:gap-8">
+        <form onSubmit={handleSaveProfile} className="w-full space-y-5">
           {/* 头像 */}
           <div className="flex items-center gap-4">
             {avatarUrl ? (
@@ -435,6 +436,29 @@ export function AccountProfilePanel({
             </Button>
           </div>
         </form>
+
+        <aside
+          className="hidden flex-col justify-between rounded-[10px] border p-4 xl:flex"
+          style={{
+            backgroundColor: 'var(--surface-subtle)',
+            borderColor: 'var(--border)',
+          }}
+        >
+          <div className="space-y-3 text-[12.5px] leading-relaxed">
+            <p className="font-semibold" style={{ color: 'var(--text)' }}>
+              资料展示说明
+            </p>
+            <ul className="space-y-2" style={{ color: 'var(--text-secondary)' }}>
+              <li>· 昵称与头像将显示在你的评论、创作者主页与投稿作品中。</li>
+              <li>· 个人简介最多支持 300 字，便于其他用户了解你的创作方向。</li>
+              <li>· 绑定邮箱：{email || '未设置'}（{emailVerified ? '已验证' : '未验证'}）。</li>
+            </ul>
+          </div>
+          <p className="mt-4 border-t pt-3 text-[11.5px]" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+            修改保存后会即时同步至全站页面
+          </p>
+        </aside>
+        </div>
       </section>
 
       {/* 会员卡密兑换独立细边框卡片 */}
@@ -469,7 +493,7 @@ export function AccountProfilePanel({
           </span>
         </div>
 
-        <form onSubmit={handleRedeem} className="max-w-[560px] space-y-3">
+        <form onSubmit={handleRedeem} className="max-w-2xl space-y-3">
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <div className="min-w-0 flex-1">
               <Input
@@ -520,7 +544,7 @@ export function AccountProfilePanel({
             </p>
           </div>
 
-          <form onSubmit={handleGenerateBatch} className="max-w-[560px] space-y-4">
+          <form onSubmit={handleGenerateBatch} className="max-w-2xl space-y-4">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="batch-count">数量（1–50）</FieldLabel>
@@ -656,7 +680,7 @@ export function AccountSecurityPanel() {
 
   return (
     <section
-      className="rounded-[12px] border p-5 sm:p-6"
+      className="flex min-h-full flex-1 flex-col rounded-[12px] border p-5 sm:p-6"
       style={{
         backgroundColor: 'var(--surface)',
         borderColor: 'var(--border)',
@@ -674,7 +698,8 @@ export function AccountSecurityPanel() {
         </div>
       </div>
 
-      <form onSubmit={handleChangePassword} className="max-w-[560px] space-y-4">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_280px] xl:gap-8">
+      <form onSubmit={handleChangePassword} className="w-full space-y-4">
         <div className="space-y-1.5">
           <FieldLabel htmlFor="pwd-current">当前密码</FieldLabel>
           <PasswordInput
@@ -738,6 +763,26 @@ export function AccountSecurityPanel() {
           </Button>
         </div>
       </form>
+
+      <aside
+        className="hidden flex-col justify-between rounded-[10px] border p-4 xl:flex"
+        style={{
+          backgroundColor: 'var(--surface-subtle)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div className="space-y-3 text-[12.5px] leading-relaxed">
+          <p className="font-semibold" style={{ color: 'var(--text)' }}>
+            账号安全建议
+          </p>
+          <ul className="space-y-2" style={{ color: 'var(--text-secondary)' }}>
+            <li>· 请使用 8–32 位字母与数字组合，避免与其他平台共用同一密码。</li>
+            <li>· 定期更换密码可有效降低账号被盗风险。</li>
+            <li>· 若忘记原密码，可在退出后通过「忘记密码」使用验证邮箱重置。</li>
+          </ul>
+        </div>
+      </aside>
+      </div>
     </section>
   )
 }
