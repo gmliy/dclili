@@ -110,7 +110,9 @@ export const SiteSettings: GlobalConfig = {
                   defaultValue: true,
                   admin: {
                     width: '34%',
-                    description: '取消勾选后，前台 /register 将暂停新用户注册（不影响已有用户登录）',
+                    components: {
+                      Description: '/components/payload/RichFieldDescription#RichFieldDescription',
+                    },
                   },
                 },
                 {
@@ -120,7 +122,9 @@ export const SiteSettings: GlobalConfig = {
                   defaultValue: false,
                   admin: {
                     width: '33%',
-                    description: '开启前请先在「服务与密钥设置 → 邮件发信」配置并测通发信通道；不影响老用户与管理员',
+                    components: {
+                      Description: '/components/payload/RichFieldDescription#RichFieldDescription',
+                    },
                   },
                 },
                 {
@@ -130,7 +134,9 @@ export const SiteSettings: GlobalConfig = {
                   defaultValue: false,
                   admin: {
                     width: '33%',
-                    description: '勾选后，普通用户发表的评论需在「评论管理」审核通过才会公开显示',
+                    components: {
+                      Description: '/components/payload/RichFieldDescription#RichFieldDescription',
+                    },
                   },
                 },
               ],
@@ -145,7 +151,9 @@ export const SiteSettings: GlobalConfig = {
                   defaultValue: true,
                   admin: {
                     width: '50%',
-                    description: '取消勾选后，普通用户访问 /submit 显示「暂未开放投稿」，且 /site-api/submit 拒绝非管理员提交（管理员不受影响）',
+                    components: {
+                      Description: '/components/payload/RichFieldDescription#RichFieldDescription',
+                    },
                   },
                 },
                 {
@@ -223,6 +231,7 @@ export const SiteSettings: GlobalConfig = {
                   type: 'date',
                   admin: {
                     width: '50%',
+                    placeholder: '选择自动下线时间（留空长期展示）',
                     date: {
                       pickerAppearance: 'dayAndTime',
                       displayFormat: 'yyyy-MM-dd HH:mm',
@@ -1029,6 +1038,7 @@ export const SiteSettings: GlobalConfig = {
                 { label: '覆盖更新（overwrite）', value: 'overwrite' },
               ],
               admin: {
+                isClearable: false,
                 description: '批量导入图集或视频时遇到同名/同 Slug（或同视频链接）记录的处理方式：默认跳过防止产生重复内容，选「覆盖更新」则更新原记录',
               },
             },

@@ -50,6 +50,11 @@ export const Galleries: CollectionConfig = {
     useAsTitle: 'title',
     group: '内容管理',
     defaultColumns: ['title', 'galleryType', 'isPinned', 'accessLevel', 'likeCount', 'status', 'publishedAt'],
+    components: {
+      edit: {
+        beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
+      },
+    },
   },
   access: {
     read: publishedOrAdmin,
@@ -245,6 +250,9 @@ export const Galleries: CollectionConfig = {
       admin: {
         position: 'sidebar',
         description: '留空将根据图集标题自动生成',
+        components: {
+          afterInput: ['/components/payload/FieldCopyAction#FieldCopyAction'],
+        },
       },
     },
     {

@@ -222,8 +222,8 @@
 
   .app-header__step-nav-wrapper {
     position: relative;
-    z-index: 2;
-    background-color: var(--dc-surface);
+    z-index: 5 !important;
+    background-color: var(--dc-surface) !important;
     overflow: hidden;
     padding-right: 10px;
   }
@@ -487,6 +487,9 @@
     height: 18px !important;
     display: block !important;
     flex-shrink: 0 !important;
+    stroke: currentColor !important;
+    fill: none !important;
+    opacity: 1 !important;
   }
 
   @media (max-width: 1023px) {
@@ -596,7 +599,7 @@
 
   .dc-sidebar__group-toggle {
     cursor: pointer;
-    padding: 4px 6px 4px 10px;
+    padding: 4px 2px 4px 10px;
     border-radius: 6px;
     transition: color 150ms var(--dc-ease), background-color 150ms var(--dc-ease);
 
@@ -1464,7 +1467,7 @@
     display: none !important;
   }
 
-  /* 修复 Checkbox 复选框垂直居中对齐（消除 .field-label margin-bottom 顶偏） */
+  /* 修复 Checkbox 复选框垂直居中对齐与边框对比度（含列表左侧复选框） */
   .checkbox-input {
     display: inline-flex !important;
     align-items: center !important;
@@ -1473,6 +1476,13 @@
     &__input {
       flex-shrink: 0;
       margin: 0 !important;
+      border: 1.5px solid var(--dc-border-strong) !important;
+      background-color: var(--dc-surface) !important;
+    }
+
+    &--checked .checkbox-input__input {
+      border-color: var(--dc-accent) !important;
+      background-color: var(--dc-accent) !important;
     }
 
     label.field-label {
@@ -1483,28 +1493,47 @@
     }
   }
 
+  html[data-theme='dark'] {
+    .checkbox-input__input {
+      border-color: #52525b !important;
+      background-color: #18181b !important;
+    }
+
+    .checkbox-input--checked .checkbox-input__input {
+      border-color: var(--dc-accent) !important;
+      background-color: var(--dc-accent) !important;
+    }
+  }
+
   @media (min-width: 769px) {
     .render-fields .field-type.row > .render-fields {
       align-items: flex-start;
     }
 
     .render-fields .field-type.row > .render-fields:has(.field-type:not(.checkbox)) > .field-type.checkbox {
-      padding-top: 26px;
+      padding-top: 32px;
+      min-height: 72px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
   }
 
   /* 修复关系字段左侧轻微裁切与 ReactSelect 多选/单选排版错位 */
   .relationship__wrap {
     overflow: visible;
-    padding-left: 1px;
-  }
-
-  .relationship--single-value__label-text {
     padding-left: 2px;
   }
 
+  .relationship--single-value {
+    padding-left: 4px !important;
+    margin-left: 0 !important;
+  }
+
+  .relationship--single-value__label-text,
   .relationship--single-value__text {
-    padding-left: 1px;
+    padding-left: 2px !important;
+    overflow: visible;
   }
 
   .react-select {
@@ -1522,7 +1551,7 @@
       flex: 1 1 0% !important;
       flex-wrap: wrap;
       gap: 4px;
-      padding: 2px 6px !important;
+      padding: 2px 8px !important;
     }
 
     .rs__single-value {
@@ -1530,7 +1559,21 @@
       overflow: hidden !important;
       text-overflow: ellipsis !important;
       max-width: 100%;
+      margin-left: 0 !important;
+      padding-left: 2px !important;
       line-height: 1.4;
+    }
+
+    .rs__placeholder {
+      color: var(--theme-elevation-500) !important;
+    }
+
+    input.rs__input {
+      background-color: transparent !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      outline: none !important;
     }
 
     .rs__indicators {
@@ -1698,7 +1741,7 @@
     line-height: 1.5;
   }
 
-  input[type='text'],
+  input[type='text']:not(.rs__input),
   input[type='email'],
   input[type='password'],
   input[type='number'],
@@ -1724,8 +1767,183 @@
     }
   }
 
+  /* 显式排除 react-select 输入框，根治「选择一个值」首字被白线遮挡 */
+  input.rs__input {
+    background-color: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    outline: none !important;
+  }
+
+  .rs__placeholder {
+    color: var(--theme-elevation-500) !important;
+  }
+
+  /* 日期时间选择器清晰边框与日历图标 */
+  .date-time-picker {
+    .date-time-picker__input-wrapper {
+      position: relative;
+      border-radius: 8px;
+
+      input {
+        border: 1px solid var(--dc-border-strong) !important;
+        border-radius: 8px !important;
+        background-color: var(--theme-input-bg) !important;
+        padding-right: 36px !important;
+      }
+    }
+
+    .date-time-picker__icon-wrap {
+      color: var(--dc-text-muted) !important;
+      opacity: 1 !important;
+    }
+  }
+
+  /* 新增自定义便捷组件样式（卡密一键复制、前台预览、富文本链接描述） */
+  .dc-redeem-code-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+  }
+
+  .dc-redeem-code-cell__link {
+    color: var(--dc-text);
+    text-decoration: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .dc-redeem-code-cell__code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--dc-text);
+  }
+
+  .dc-inline-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--dc-border);
+    background-color: var(--dc-surface);
+    color: var(--dc-text-secondary);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 140ms var(--dc-ease), border-color 140ms var(--dc-ease), color 140ms var(--dc-ease);
+
+    &:hover {
+      background-color: var(--dc-surface-subtle);
+      border-color: var(--dc-border-strong);
+      color: var(--dc-text);
+    }
+
+    &.is-copied {
+      border-color: var(--dc-ok);
+      background-color: rgba(22, 163, 74, 0.12);
+      color: var(--dc-ok);
+    }
+  }
+
+  .dc-redeem-list-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+  }
+
+  .dc-redeem-list-bar__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--dc-border-strong);
+    background-color: var(--dc-surface);
+    color: var(--dc-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms var(--dc-ease), border-color 140ms var(--dc-ease), color 140ms var(--dc-ease);
+
+    &:hover:not(:disabled) {
+      background-color: var(--dc-surface-subtle);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    &.is-copied {
+      border-color: var(--dc-ok);
+      background-color: rgba(22, 163, 74, 0.12);
+      color: var(--dc-ok);
+    }
+  }
+
+  .dc-doc-preview-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--dc-border-strong);
+    background-color: var(--dc-surface);
+    color: var(--dc-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 140ms var(--dc-ease), border-color 140ms var(--dc-ease);
+
+    &:hover {
+      background-color: var(--dc-surface-subtle);
+      border-color: var(--dc-text);
+    }
+  }
+
+  .dc-field-copy-wrap {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+  }
+
+  .dc-collection-desc {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--dc-text-muted);
+  }
+
+  .dc-inline-link {
+    color: var(--dc-text);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    transition: opacity 140ms var(--dc-ease);
+
+    &:hover {
+      opacity: 0.75;
+    }
+  }
+
   html[data-theme='dark'] {
-    input[type='text'],
+    input[type='text']:not(.rs__input),
     input[type='email'],
     input[type='password'],
     input[type='number'],

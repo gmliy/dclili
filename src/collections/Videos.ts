@@ -22,6 +22,11 @@ export const Videos: CollectionConfig = {
     useAsTitle: 'title',
     group: '内容管理',
     defaultColumns: ['title', 'isPinned', 'accessLevel', 'quality', 'likeCount', 'status', 'publishedAt'],
+    components: {
+      edit: {
+        beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
+      },
+    },
   },
   access: {
     read: publishedOrAdmin,
@@ -173,6 +178,9 @@ export const Videos: CollectionConfig = {
       admin: {
         position: 'sidebar',
         description: '留空将根据视频标题自动生成',
+        components: {
+          afterInput: ['/components/payload/FieldCopyAction#FieldCopyAction'],
+        },
       },
     },
     {
@@ -201,6 +209,9 @@ export const Videos: CollectionConfig = {
       },
       admin: {
         description: '支持 HLS (.m3u8) 与直链 (.mp4) 视频地址',
+        components: {
+          afterInput: ['/components/payload/FieldCopyAction#FieldCopyAction'],
+        },
       },
     },
     {

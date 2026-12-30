@@ -18,9 +18,11 @@ export const RedeemCodes: CollectionConfig = {
   admin: {
     useAsTitle: 'code',
     group: '高级与底层数据',
-    description:
-      '底层兑换码数据表。日常批量制卡、导出 CSV、按批次作废与核销统计，推荐优先在「运营工具箱 → 卡密与 VIP」（/admin-tools?tab=vip）操作。',
     defaultColumns: ['code', 'durationDays', 'status', 'usedBy', 'usedAt'],
+    components: {
+      Description: '/components/payload/RedeemListDescription#RedeemListDescription',
+      beforeListTable: ['/components/payload/RedeemListActions#RedeemListActions'],
+    },
   },
   access: {
     read: isAdmin,
@@ -63,6 +65,10 @@ export const RedeemCodes: CollectionConfig = {
       },
       admin: {
         description: '留空将自动生成随机 16 位大写兑换码（如 DCLI-XXXX-XXXX-XXXX）',
+        components: {
+          Cell: '/components/payload/RedeemCodeCell#RedeemCodeCell',
+          afterInput: ['/components/payload/FieldCopyAction#FieldCopyAction'],
+        },
       },
     },
     {

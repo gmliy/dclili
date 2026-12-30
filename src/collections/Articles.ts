@@ -41,6 +41,11 @@ export const Articles: CollectionConfig = {
     useAsTitle: 'title',
     group: '内容管理',
     defaultColumns: ['title', 'isPinned', 'accessLevel', 'likeCount', 'status', 'publishedAt'],
+    components: {
+      edit: {
+        beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
+      },
+    },
   },
   access: {
     read: publishedOrAdmin,
@@ -225,6 +230,9 @@ export const Articles: CollectionConfig = {
       admin: {
         position: 'sidebar',
         description: '留空将根据文章标题自动生成',
+        components: {
+          afterInput: ['/components/payload/FieldCopyAction#FieldCopyAction'],
+        },
       },
     },
     {

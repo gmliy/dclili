@@ -399,6 +399,37 @@ async function checkEditPageStickyNoOverlap(page, label) {
   } else {
     fail(`${label} auto-generated slug hides red asterisk`, `display=${metrics.slugReqDisplay}`)
   }
+
+  // Verify react-select input.rs__input has transparent background (rgba(0, 0, 0, 0)) so it never occludes placeholder
+  const rsMetrics = await page.evaluate(() => {
+    const inputs = Array.from(document.querySelectorAll('input.rs__input'))
+    const nonTransparent = inputs
+      .map((el) => {
+        const cs = window.getComputedStyle(el)
+        return {
+          bg: cs.backgroundColor,
+          borderTop: cs.borderTopWidth,
+        }
+      })
+      .filter((item) => item.bg !== 'rgba(0, 0, 0, 0)' && item.bg !== 'transparent')
+    const placeholder = document.querySelector('.rs__placeholder')
+    const placeholderColor = placeholder ? window.getComputedStyle(placeholder).color : null
+    return {
+      totalRsInputs: inputs.length,
+      nonTransparent,
+      sampleBg: inputs[0] ? window.getComputedStyle(inputs[0]).backgroundColor : null,
+      placeholderColor,
+    }
+  })
+
+  if (rsMetrics.totalRsInputs > 0 && rsMetrics.nonTransparent.length === 0) {
+    pass(
+      `${label} react-select .rs__input transparent background`,
+      `count=${rsMetrics.totalRsInputs}, bg=${rsMetrics.sampleBg}, placeholderColor=${rsMetrics.placeholderColor}`,
+    )
+  } else {
+    fail(`${label} react-select .rs__input transparent background`, JSON.stringify(rsMetrics))
+  }
 }
 
 async function checkAdminToolsDrawerClearOfHeader(page, label, checkNavDrawer) {
@@ -420,7 +451,7 @@ async function checkAdminToolsDrawerClearOfHeader(page, label, checkNavDrawer) {
       const drawerCheck = await page.evaluate(() => {
         const dialog = document.querySelector('[role="dialog"][aria-label="用户详情与账号管控"]')
         const close = document.querySelector('button[aria-label="关闭用户详情抽屉"]')
-        const header = document.querySelector('header.glass-bar')
+        const header = document.querySelector('header.sticky')
         if (!dialog || !close) return { ok: false, reason: 'missing dialog/close' }
         const cRect = close.getBoundingClientRect()
         const cx = Math.round(cRect.left + cRect.width / 2)
@@ -461,7 +492,7 @@ async function checkAdminToolsDrawerClearOfHeader(page, label, checkNavDrawer) {
         await closeNav.waitFor({ state: 'visible', timeout: 5000 })
         const navCheck = await page.evaluate(() => {
           const close = document.querySelector('button[aria-label="关闭导航抽屉"]')
-          const header = document.querySelector('header.glass-bar')
+          const header = document.querySelector('header.sticky')
           if (!close) return { ok: false, reason: 'missing close' }
           const r = close.getBoundingClientRect()
           const hit = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2))
@@ -794,6 +825,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     '/admin/collections/media',
     '/admin/collections/orders',
     '/admin/collections/plans',
+    '/admin/collections/redeem-codes',
     '/admin/collections/comments',
     '/admin/collections/reports',
     '/admin/globals/site-settings',
