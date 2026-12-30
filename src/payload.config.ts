@@ -58,6 +58,7 @@ export default buildConfig({
   admin: {
     user: Users.slug,
     avatar: 'default',
+    dateFormat: 'yyyy-MM-dd HH:mm',
     importMap: {
       baseDir: path.resolve(dirname),
     },
@@ -78,6 +79,23 @@ export default buildConfig({
   i18n: {
     supportedLanguages: { zh },
     fallbackLanguage: 'zh',
+    translations: {
+      zh: {
+        general: {
+          dashboard: '工作台',
+          backToDashboard: '返回工作台',
+          createNew: '新建',
+          createNewLabel: '新建{{label}}',
+          creatingNewLabel: '正在新建{{label}}',
+          noResultsFound: '暂无数据',
+          noResults: '暂无数据',
+          noResultsDescription: '当前没有可展示的数据，或暂无符合筛选条件的记录。',
+          noLabel: '未设置',
+          perPage: '每页 {{limit}} 条',
+          of: '共',
+        },
+      },
+    },
   },
   collections: [
     Users,

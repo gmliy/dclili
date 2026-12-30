@@ -27,6 +27,10 @@ import { AdminDashboardOverview as AdminDashboardOverview_a1f9c8d20e3b4a7c9f5e1d
 import { AdminHeaderActions as AdminHeaderActions_d5a310bf2c2a9880d8b057c7f3f5c69b } from '../../../components/payload/AdminHeaderActions'
 import { AdminSidebarNav as AdminSidebarNav_4b7e2f8c1a9d3e5f6b0c8d2a7e1f9c3b } from '../../../components/payload/AdminSidebarNav'
 import { AdminThemeSyncProvider as AdminThemeSyncProvider_0794d01977589a1d73c5e2fb519bf290 } from '../../../components/payload/AdminThemeSyncProvider'
+import { CommentUserCell as CommentUserCell_c1a2b3d4e5f60718293a4b5c6d7e8f90 } from '../../../components/payload/CommentUserCell'
+import { EncryptedSecretField as EncryptedSecretField_e1f2a3b4c5d6e7f8091a2b3c4d5e6f70 } from '../../../components/payload/EncryptedSecretField'
+import { RedeemUsedByCell as RedeemUsedByCell_a9b8c7d6e5f43210fedcba9876543210 } from '../../../components/payload/RedeemUsedByCell'
+import { ReportTargetLink as ReportTargetLink_1234567890abcdef1234567890abcdef } from '../../../components/payload/ReportTargetLink'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -61,6 +65,10 @@ export const importMap = {
   "/components/payload/AdminHeaderActions#AdminHeaderActions": AdminHeaderActions_d5a310bf2c2a9880d8b057c7f3f5c69b,
   "/components/payload/AdminSidebarNav#AdminSidebarNav": AdminSidebarNav_4b7e2f8c1a9d3e5f6b0c8d2a7e1f9c3b,
   "/components/payload/AdminThemeSyncProvider#AdminThemeSyncProvider": AdminThemeSyncProvider_0794d01977589a1d73c5e2fb519bf290,
+  "/components/payload/CommentUserCell#CommentUserCell": CommentUserCell_c1a2b3d4e5f60718293a4b5c6d7e8f90,
+  "/components/payload/EncryptedSecretField#EncryptedSecretField": EncryptedSecretField_e1f2a3b4c5d6e7f8091a2b3c4d5e6f70,
+  "/components/payload/RedeemUsedByCell#RedeemUsedByCell": RedeemUsedByCell_a9b8c7d6e5f43210fedcba9876543210,
+  "/components/payload/ReportTargetLink#ReportTargetLink": ReportTargetLink_1234567890abcdef1234567890abcdef,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

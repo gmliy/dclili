@@ -25,8 +25,25 @@ const AUTH_ROUTE_PATTERNS = [
 
 const THEME_LABELS: Record<ThemePreference, { label: string; next: string }> = {
   light: { label: '浅色模式', next: '深色模式' },
-  dark: { label: '深色模式', next: '跟随系统' },
-  system: { label: '跟随系统', next: '浅色模式' },
+  dark: { label: '深色模式', next: '自动跟随系统' },
+  system: { label: '自动跟随系统', next: '浅色模式' },
+}
+
+const COLLECTION_CREATE_LABELS: Record<string, string> = {
+  videos: '新建视频',
+  galleries: '新建图集',
+  articles: '新建文章',
+  series: '新建专题',
+  media: '上传媒体',
+  categories: '新建分类',
+  tags: '新建标签',
+  users: '新建用户',
+  plans: '新建套餐',
+  orders: '新建订单',
+  'redeem-codes': '新建兑换码',
+  comments: '新建评论',
+  reports: '新建举报',
+  notifications: '新建通知',
 }
 
 export function AdminThemeSyncProvider({ children }: { children: React.ReactNode }) {
@@ -82,6 +99,52 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     }
   }, [setTheme, syncFromStorage])
 
+  // 精细化集合列表页的新建动词与分页计数文案（如「上传媒体」「新建视频」「共 3 条」）
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const match = pathname.match(/^\/admin\/collections\/([^/]+)\/?$/)
+    const slug = match?.[1] || ''
+    const createVerb = slug ? COLLECTION_CREATE_LABELS[slug] : ''
+
+    const applyEnhancements = () => {
+      if (createVerb) {
+        const headerBtns = document.querySelectorAll<HTMLElement>(
+          '.list-header__create-new-button, .collection-list__no-results .btn, .collection-list__no-results a.btn',
+        )
+        headerBtns.forEach((btn) => {
+          const labelEl = btn.querySelector<HTMLElement>('.btn__label') || btn
+          const current = (labelEl.textContent || '').trim()
+          if (
+            current &&
+            current !== createVerb &&
+            (current === '新建' || current === '创建新条目' || current.startsWith('新建') || current.startsWith('创建新'))
+          ) {
+            labelEl.textContent = createVerb
+          }
+        })
+      }
+
+      document.querySelectorAll<HTMLElement>('.page-controls__page-info').forEach((el) => {
+        const raw = (el.textContent || '').trim()
+        const m = raw.match(/^(\d+)\s*-\s*(\d+)\s*共\s*(\d+)$/)
+        if (!m) return
+        const start = Number(m[1])
+        const end = Number(m[2])
+        const total = Number(m[3])
+        if (start === 1 && end === total) {
+          el.textContent = `共 ${total} 条`
+        } else {
+          el.textContent = `第 ${start}-${end} 条 · 共 ${total} 条`
+        }
+      })
+    }
+
+    applyEnhancements()
+    const observer = new MutationObserver(applyEnhancements)
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [pathname])
+
   const isAuthPage = AUTH_ROUTE_PATTERNS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
   const handleCycle = () => {
@@ -110,9 +173,8 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
           >
             {!mounted || preference === 'system' ? (
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="dc-admin-theme-icon">
-                <rect width="20" height="14" x="2" y="3" rx="2" />
-                <line x1="8" x2="16" y1="21" y2="21" />
-                <line x1="12" x2="12" y1="17" y2="21" />
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none" />
               </svg>
             ) : preference === 'dark' ? (
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="dc-admin-theme-icon">

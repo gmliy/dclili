@@ -19,9 +19,9 @@ export const SystemIntegrations: GlobalConfig = {
   slug: 'system-integrations',
   label: '服务与密钥设置',
   admin: {
-    group: '系统管理',
+    group: '高级与底层数据',
     description:
-      '仅管理员可读写。所有密钥字段在服务端自动 AES-256-GCM 加密后入库；留空字段自动回退读取服务器 .env 环境变量。也可前往「运营工具箱 → 服务集成」使用一键预设与连通性测试。',
+      '底层密钥配置表（推荐优先前往「运营工具箱 → 服务集成」进行一键预设与连通性测试）。所有密钥字段在服务端自动 AES-256-GCM 加密入库，页面已隐藏密文；留空保持原值不变。',
   },
   access: {
     read: isAdmin,
@@ -82,6 +82,9 @@ export const SystemIntegrations: GlobalConfig = {
                   admin: {
                     width: '50%',
                     placeholder: 're_xxxxxxxx',
+                    components: {
+                      Field: '/components/payload/EncryptedSecretField#EncryptedSecretField',
+                    },
                   },
                 },
               ],
@@ -94,7 +97,7 @@ export const SystemIntegrations: GlobalConfig = {
                   label: 'SMTP 服务器地址',
                   type: 'text',
                   admin: {
-                    width: '45%',
+                    width: '42%',
                     placeholder: '例如：smtp.qq.com / smtp.gmail.com',
                   },
                 },
@@ -104,7 +107,7 @@ export const SystemIntegrations: GlobalConfig = {
                   type: 'number',
                   defaultValue: 465,
                   admin: {
-                    width: '25%',
+                    width: '22%',
                   },
                 },
                 {
@@ -113,12 +116,12 @@ export const SystemIntegrations: GlobalConfig = {
                   type: 'select',
                   defaultValue: 'auto',
                   options: [
-                    { label: '自动（465 端口自动启用 SSL）', value: 'auto' },
-                    { label: '强制 SSL/TLS（适合 465 端口）', value: 'true' },
-                    { label: 'STARTTLS / 非 SSL（适合 587 端口）', value: 'false' },
+                    { label: '自动（465 开 SSL）', value: 'auto' },
+                    { label: '强制 SSL/TLS (465)', value: 'true' },
+                    { label: 'STARTTLS / 非 SSL (587)', value: 'false' },
                   ],
                   admin: {
-                    width: '30%',
+                    width: '36%',
                   },
                 },
               ],
@@ -139,6 +142,9 @@ export const SystemIntegrations: GlobalConfig = {
                   admin: {
                     width: '50%',
                     description: 'QQ / 163 邮箱请填写客户端授权码，Gmail 请填写应用专用密码',
+                    components: {
+                      Field: '/components/payload/EncryptedSecretField#EncryptedSecretField',
+                    },
                   },
                 },
               ],
@@ -162,13 +168,25 @@ export const SystemIntegrations: GlobalConfig = {
                   name: 'stripeSecretKey',
                   label: 'Stripe 服务端私钥（Secret Key，加密存储）',
                   type: 'text',
-                  admin: { width: '50%', placeholder: 'sk_live_... 或 sk_test_...' },
+                  admin: {
+                    width: '50%',
+                    placeholder: 'sk_live_... 或 sk_test_...',
+                    components: {
+                      Field: '/components/payload/EncryptedSecretField#EncryptedSecretField',
+                    },
+                  },
                 },
                 {
                   name: 'stripeWebhookSecret',
                   label: 'Stripe 回调签名密钥（Webhook Secret，加密存储）',
                   type: 'text',
-                  admin: { width: '50%', placeholder: 'whsec_...' },
+                  admin: {
+                    width: '50%',
+                    placeholder: 'whsec_...',
+                    components: {
+                      Field: '/components/payload/EncryptedSecretField#EncryptedSecretField',
+                    },
+                  },
                 },
               ],
             },
@@ -197,7 +215,12 @@ export const SystemIntegrations: GlobalConfig = {
                   name: 'epayKey',
                   label: '商户密钥（KEY，加密存储）',
                   type: 'text',
-                  admin: { width: '35%' },
+                  admin: {
+                    width: '35%',
+                    components: {
+                      Field: '/components/payload/EncryptedSecretField#EncryptedSecretField',
+                    },
+                  },
                 },
               ],
             },
@@ -226,7 +249,13 @@ export const SystemIntegrations: GlobalConfig = {
                   name: 'turnstileSecretKey',
                   label: '服务端私钥（Secret Key，加密存储）',
                   type: 'text',
-                  admin: { width: '50%', placeholder: '0x4AAAAAAA...' },
+                  admin: {
+                    width: '50%',
+                    placeholder: '0x4AAAAAAA...',
+                    components: {
+                      Field: '/components/payload/EncryptedSecretField#EncryptedSecretField',
+                    },
+                  },
                 },
               ],
             },
@@ -283,7 +312,12 @@ export const SystemIntegrations: GlobalConfig = {
                   name: 's3SecretAccessKey',
                   label: '私有访问密钥（Secret Key，加密存储）',
                   type: 'text',
-                  admin: { width: '50%' },
+                  admin: {
+                    width: '50%',
+                    components: {
+                      Field: '/components/payload/EncryptedSecretField#EncryptedSecretField',
+                    },
+                  },
                 },
               ],
             },

@@ -17,7 +17,9 @@ export const RedeemCodes: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'code',
-    group: '互动与会员',
+    group: '高级与底层数据',
+    description:
+      '底层兑换码数据表。日常批量制卡、导出 CSV、按批次作废与核销统计，推荐优先在「运营工具箱 → 卡密与 VIP」（/admin-tools?tab=vip）操作。',
     defaultColumns: ['code', 'durationDays', 'status', 'usedBy', 'usedAt'],
   },
   access: {
@@ -95,6 +97,9 @@ export const RedeemCodes: CollectionConfig = {
       relationTo: 'users',
       admin: {
         readOnly: true,
+        components: {
+          Cell: '/components/payload/RedeemUsedByCell#RedeemUsedByCell',
+        },
       },
     },
     {
@@ -105,6 +110,7 @@ export const RedeemCodes: CollectionConfig = {
         readOnly: true,
         date: {
           pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
         },
       },
     },

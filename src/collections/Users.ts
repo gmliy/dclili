@@ -238,6 +238,7 @@ export const Users: CollectionConfig = {
         description: '留空且角色为 VIP 时视为永久 VIP；使用兑换码开通时将自动顺延到期时间',
         date: {
           pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
         },
       },
     },
@@ -279,6 +280,7 @@ export const Users: CollectionConfig = {
         position: 'sidebar',
         date: {
           pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
         },
       },
     },

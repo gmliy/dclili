@@ -10,9 +10,11 @@ type CustomNavProps = ServerProps & {
 }
 
 const CONTENT_SLUGS = ['videos', 'galleries', 'articles', 'series', 'media', 'categories', 'tags']
-const MEMBER_SLUGS = ['users', 'plans', 'orders', 'redeem-codes', 'comments', 'reports']
-const SYSTEM_GLOBALS = ['site-settings', 'system-integrations']
+const MEMBER_SLUGS = ['users', 'plans', 'orders', 'comments', 'reports']
+const SYSTEM_GLOBALS = ['site-settings']
+const ADVANCED_GLOBALS = ['system-integrations']
 const MORE_SLUGS = [
+  'redeem-codes',
   'likes',
   'bookmarks',
   'follows',
@@ -73,17 +75,25 @@ export async function AdminSidebarNav(props: CustomNavProps) {
     .filter(([slug]) => !usedCols.has(slug))
     .map(([, item]) => item)
 
-  const usedGlobals = new Set(SYSTEM_GLOBALS)
+  const usedGlobals = new Set([...SYSTEM_GLOBALS, ...ADVANCED_GLOBALS])
   const extraGlobals = Array.from(globalMap.entries())
     .filter(([slug]) => !usedGlobals.has(slug))
     .map(([, item]) => item)
+
+  const advancedItems: NavItemDef[] = [
+    ...pickGlobals(ADVANCED_GLOBALS).map((item) => ({ ...item, badge: '工具箱优先' })),
+    ...pickCols(MORE_SLUGS).map((item) =>
+      item.iconKey === 'redeem-codes' ? { ...item, badge: '工具箱优先' } : item,
+    ),
+    ...extraCols,
+  ]
 
   const groups: NavGroupDef[] = [
     {
       id: 'workspace',
       label: '工作区',
       items: [
-        { key: 'ws-home', label: '工作台总览', href: '/admin', iconKey: 'dashboard', exact: true },
+        { key: 'ws-home', label: '工作台', href: '/admin', iconKey: 'dashboard', exact: true },
         { key: 'ws-tools', label: '运营工具箱', href: '/admin-tools', iconKey: 'tools' },
       ],
     },
@@ -104,9 +114,10 @@ export async function AdminSidebarNav(props: CustomNavProps) {
     },
     {
       id: 'more',
-      label: '更多记录',
+      label: '高级与底层数据',
+      hint: '服务集成与 VIP 卡密推荐在「运营工具箱」操作',
       defaultCollapsed: true,
-      items: [...pickCols(MORE_SLUGS), ...extraCols],
+      items: advancedItems,
     },
   ].filter((g) => g.items.length > 0)
 

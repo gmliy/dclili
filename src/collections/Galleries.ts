@@ -41,6 +41,7 @@ function extractGalleryMediaIds(doc: {
 
 export const Galleries: CollectionConfig = {
   slug: 'galleries',
+  defaultSort: '-publishedAt',
   labels: {
     singular: '图集',
     plural: '图集管理',
@@ -327,11 +328,11 @@ export const Galleries: CollectionConfig = {
       index: true,
       options: [
         { label: '精选图集（4:3 横图）', value: 'photo' },
-        { label: '人像写真（3:4 竖图）', value: 'portrait' },
+        { label: '人像图集（3:4 竖图）', value: 'portrait' },
       ],
       admin: {
         position: 'sidebar',
-        description: '选择「人像写真」将自动收录至「写真频道」并以 3:4 竖图比例展示',
+        description: '选择「人像图集」将以 3:4 竖图比例展示并收录至竖版图集频道',
       },
     },
     {
@@ -420,6 +421,7 @@ export const Galleries: CollectionConfig = {
         position: 'sidebar',
         date: {
           pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
         },
       },
     },

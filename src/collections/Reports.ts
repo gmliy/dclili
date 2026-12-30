@@ -59,6 +59,11 @@ export const Reports: CollectionConfig = {
       type: 'number',
       required: true,
       index: true,
+      admin: {
+        components: {
+          afterInput: ['/components/payload/ReportTargetLink#ReportTargetLink'],
+        },
+      },
     },
     {
       name: 'reason',
@@ -67,7 +72,7 @@ export const Reports: CollectionConfig = {
       required: true,
       defaultValue: 'broken_link',
       options: [
-        { label: '视频/图片无法播放或失效', value: 'broken_link' },
+        { label: '资源失效 / 无法播放或加载异常', value: 'broken_link' },
         { label: '违规或不当内容', value: 'inappropriate' },
         { label: '侵权/版权问题', value: 'copyright' },
         { label: '垃圾广告', value: 'spam' },

@@ -14,6 +14,7 @@ export const Comments: CollectionConfig = {
   },
   admin: {
     group: '互动与会员',
+    listSearchableFields: ['content'],
     defaultColumns: ['user', 'targetType', 'content', 'approved', 'createdAt'],
   },
   access: {
@@ -203,6 +204,11 @@ export const Comments: CollectionConfig = {
       relationTo: 'users',
       required: true,
       index: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/CommentUserCell#CommentUserCell',
+        },
+      },
     },
     {
       name: 'parent',

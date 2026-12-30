@@ -272,10 +272,13 @@ export async function AdminDashboardOverview(props: ServerProps) {
 
         <div className="dc-dash__actions">
           <Link href="/admin/collections/videos/create" prefetch={false} className="dc-dash__btn dc-dash__btn--primary">
-            + 发布视频
+            新建视频
           </Link>
           <Link href="/admin/collections/galleries/create" prefetch={false} className="dc-dash__btn">
             新建图集
+          </Link>
+          <Link href="/admin/collections/media/create" prefetch={false} className="dc-dash__btn">
+            上传媒体
           </Link>
           <Link href="/admin-tools?tab=bulk" prefetch={false} className="dc-dash__btn">
             批量导入
@@ -283,7 +286,7 @@ export async function AdminDashboardOverview(props: ServerProps) {
         </div>
       </header>
 
-      {/* 4 列宽松指标卡 */}
+      {/* 5 列独立指标卡（拆分已付订单与媒体库） */}
       <div className="dc-dash__kpis">
         <Link href="/admin/collections/users" prefetch={false} className="dc-dash__kpi">
           <span className="dc-dash__kpi-label">注册用户</span>
@@ -315,11 +318,15 @@ export async function AdminDashboardOverview(props: ServerProps) {
         </Link>
 
         <Link href="/admin/collections/orders" prefetch={false} className="dc-dash__kpi">
-          <span className="dc-dash__kpi-label">已付订单 / 媒体库</span>
+          <span className="dc-dash__kpi-label">已付订单</span>
           <strong className="dc-dash__kpi-value">{paidOrdersCount}</strong>
-          <span className="dc-dash__kpi-sub">
-            {formatCents(revenueCnyCents, revenueUsdCents)} · 媒体 {mediaCount}
-          </span>
+          <span className="dc-dash__kpi-sub">{formatCents(revenueCnyCents, revenueUsdCents)}</span>
+        </Link>
+
+        <Link href="/admin/collections/media" prefetch={false} className="dc-dash__kpi">
+          <span className="dc-dash__kpi-label">媒体库</span>
+          <strong className="dc-dash__kpi-value">{mediaCount}</strong>
+          <span className="dc-dash__kpi-sub">图片与封面资源总数</span>
         </Link>
       </div>
 
@@ -407,13 +414,13 @@ export async function AdminDashboardOverview(props: ServerProps) {
               <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
             </Link>
 
-            <Link href="/admin-tools?tab=links" prefetch={false} className="dc-dash__quick-row">
+            <Link href="/admin-tools?tab=inspect" prefetch={false} className="dc-dash__quick-row">
               <span className="dc-dash__quick-icon">
                 <Link2 size={15} strokeWidth={1.75} />
               </span>
               <div className="dc-dash__quick-copy">
-                <strong>资源巡检与媒体维护</strong>
-                <span>全站缺图与死链批量测活、历史大图瘦身与孤儿清理</span>
+                <strong>巡检与例行维护</strong>
+                <span>媒体压缩与孤儿清理、资源死链测活、过期订单与 VIP 清理</span>
               </div>
               <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
             </Link>

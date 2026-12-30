@@ -225,6 +225,7 @@ export const SiteSettings: GlobalConfig = {
                     width: '50%',
                     date: {
                       pickerAppearance: 'dayAndTime',
+                      displayFormat: 'yyyy-MM-dd HH:mm',
                     },
                     description: '留空则长期展示；到点后前台自动隐藏',
                   },

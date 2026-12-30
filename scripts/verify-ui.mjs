@@ -165,6 +165,8 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
         desktopTogglerStyle.display !== 'none' &&
         desktopTogglerStyle.visibility !== 'hidden',
     )
+    const actionBtn = document.querySelector('.app-header .dc-admin-action-link')
+    const actionRect = actionBtn ? actionBtn.getBoundingClientRect() : null
     const themeBtn = document.querySelector('.app-header [data-theme-toggle="cycle"]')
     const themeRect = themeBtn ? themeBtn.getBoundingClientRect() : null
     const accountBtn = document.querySelector('.app-header__account')
@@ -206,16 +208,28 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       sidebarBrandLeft: sidebarBrandRect ? Math.round(sidebarBrandRect.left) : 0,
       sidebarNavTop: sidebarNavRect ? Math.round(sidebarNavRect.top) : 0,
       stepNavText,
+      actionHeight: actionRect ? Math.round(actionRect.height) : 0,
+      themeHeight: themeRect ? Math.round(themeRect.height) : 0,
+      accountHeight: accountRect ? Math.round(accountRect.height) : 0,
       themeRight: themeRect ? Math.round(themeRect.right) : 0,
       accountRight: accountRect ? Math.round(accountRect.right) : 0,
       clippedCards,
     }
   })
 
-  if (layout.hasHero && layout.kpiCount >= 4) {
+  if (layout.hasHero && layout.kpiCount >= 5) {
     pass(`${label} executive dashboard overview`, `kpiCount=${layout.kpiCount}`)
   } else {
     fail(`${label} executive dashboard overview`, JSON.stringify(layout))
+  }
+
+  const heights = [layout.actionHeight, layout.themeHeight, layout.accountHeight].filter((h) => h > 0)
+  const maxH = heights.length > 0 ? Math.max(...heights) : 0
+  const minH = heights.length > 0 ? Math.min(...heights) : 0
+  if (heights.length === 3 && maxH - minH <= 2) {
+    pass(`${label} header right controls height aligned`, `action=${layout.actionHeight}px, theme=${layout.themeHeight}px, account=${layout.accountHeight}px`)
+  } else {
+    fail(`${label} header right controls height aligned`, `action=${layout.actionHeight}px, theme=${layout.themeHeight}px, account=${layout.accountHeight}px`)
   }
 
   if (layout.brandWidth >= 22 && layout.stepHomeWidth >= 22) {
@@ -246,7 +260,7 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     )
   }
 
-  if (layout.stepNavText.includes('仪表板') && !/\bDashboard\b/.test(layout.stepNavText)) {
+  if (layout.stepNavText.includes('工作台') && !/\bDashboard\b/.test(layout.stepNavText)) {
     pass(`${label} admin UI localized to Chinese`, `breadcrumb="${layout.stepNavText}"`)
   } else {
     fail(`${label} admin UI localized to Chinese`, `breadcrumb="${layout.stepNavText}"`)
@@ -263,6 +277,147 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
   } else {
     fail(`${label} all dashboard cards inside viewport`, JSON.stringify(layout.clippedCards.slice(0, 5)))
   }
+}
+
+async function checkEditPageStickyNoOverlap(page, label) {
+  await page.goto(`${BASE_URL}/admin/collections/videos/create`, { waitUntil: 'networkidle' })
+  await page.evaluate(() => window.scrollTo(0, 520))
+  await page.waitForTimeout(200)
+  const metrics = await page.evaluate(() => {
+    const header = document.querySelector('.app-header')
+    const controls = document.querySelector('.doc-controls')
+    const slugReq = document.querySelector("label[for='field-slug'] .required")
+    const hRect = header ? header.getBoundingClientRect() : null
+    const cRect = controls ? controls.getBoundingClientRect() : null
+    const slugReqDisplay = slugReq ? window.getComputedStyle(slugReq).display : 'absent'
+    return {
+      headerBottom: hRect ? Math.round(hRect.bottom) : 0,
+      controlsTop: cRect ? Math.round(cRect.top) : 0,
+      controlsHeight: cRect ? Math.round(cRect.height) : 0,
+      slugReqDisplay,
+    }
+  })
+
+  if (metrics.headerBottom > 0 && metrics.controlsHeight > 0 && metrics.controlsTop >= metrics.headerBottom - 1) {
+    pass(`${label} edit sticky bar clears app header`, `headerBottom=${metrics.headerBottom}px, controlsTop=${metrics.controlsTop}px`)
+  } else {
+    fail(`${label} edit sticky bar clears app header`, JSON.stringify(metrics))
+  }
+
+  if (metrics.slugReqDisplay === 'none' || metrics.slugReqDisplay === 'absent') {
+    pass(`${label} auto-generated slug hides red asterisk`, `display=${metrics.slugReqDisplay}`)
+  } else {
+    fail(`${label} auto-generated slug hides red asterisk`, `display=${metrics.slugReqDisplay}`)
+  }
+}
+
+async function checkAdminToolsDrawerClearOfHeader(page, label, checkNavDrawer) {
+  // 1. User detail drawer clear of sticky site header
+  await page.goto(`${BASE_URL}/admin-tools?tab=users`, { waitUntil: 'networkidle' })
+  const detailBtn = page
+    .locator('button:visible')
+    .filter({ hasText: /管理详情|查看 VIP/ })
+    .first()
+  if ((await detailBtn.count()) > 0) {
+    await detailBtn.click()
+    const closeBtn = page.locator('button[aria-label="关闭用户详情抽屉"]').first()
+    try {
+      await closeBtn.waitFor({ state: 'visible', timeout: 5000 })
+      const drawerCheck = await page.evaluate(() => {
+        const dialog = document.querySelector('[role="dialog"][aria-label="用户详情与账号管控"]')
+        const close = document.querySelector('button[aria-label="关闭用户详情抽屉"]')
+        const header = document.querySelector('header.glass-bar')
+        if (!dialog || !close) return { ok: false, reason: 'missing dialog/close' }
+        const cRect = close.getBoundingClientRect()
+        const cx = Math.round(cRect.left + cRect.width / 2)
+        const cy = Math.round(cRect.top + cRect.height / 2)
+        const hit = document.elementFromPoint(cx, cy)
+        const hitInHeader = Boolean(header && hit && header.contains(hit))
+        const hitInClose = Boolean(hit && (hit === close || close.contains(hit)))
+        const hasPresets = (dialog.textContent || '').includes('365 天') && (dialog.textContent || '').includes('永久')
+        return {
+          ok: cRect.top >= 0 && !hitInHeader && hitInClose,
+          closeTop: Math.round(cRect.top),
+          hitInHeader,
+          hitInClose,
+          hasPresets,
+        }
+      })
+      if (drawerCheck.ok && drawerCheck.hasPresets) {
+        pass(`${label} user drawer clear of header & VIP presets visible`, JSON.stringify(drawerCheck))
+      } else {
+        fail(`${label} user drawer clear of header & VIP presets visible`, JSON.stringify(drawerCheck))
+      }
+      await closeBtn.click()
+      await page.waitForTimeout(150)
+    } catch (err) {
+      fail(`${label} user drawer clear of header`, err instanceof Error ? err.message : String(err))
+    }
+  } else {
+    fail(`${label} user drawer trigger presence`, 'no visible user detail button found')
+  }
+
+  // 2. Nav drawer clear of sticky site header (<1280px)
+  if (checkNavDrawer) {
+    const navTrigger = page.locator('button[aria-label="打开工具箱功能导航抽屉"]:visible').first()
+    if ((await navTrigger.count()) > 0) {
+      await navTrigger.click()
+      const closeNav = page.locator('button[aria-label="关闭导航抽屉"]').first()
+      try {
+        await closeNav.waitFor({ state: 'visible', timeout: 5000 })
+        const navCheck = await page.evaluate(() => {
+          const close = document.querySelector('button[aria-label="关闭导航抽屉"]')
+          const header = document.querySelector('header.glass-bar')
+          if (!close) return { ok: false, reason: 'missing close' }
+          const r = close.getBoundingClientRect()
+          const hit = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2))
+          const hitInHeader = Boolean(header && hit && header.contains(hit))
+          const hitInClose = Boolean(hit && (hit === close || close.contains(hit)))
+          return { ok: r.top >= 0 && !hitInHeader && hitInClose, top: Math.round(r.top), hitInHeader, hitInClose }
+        })
+        if (navCheck.ok) {
+          pass(`${label} nav drawer clear of header`, JSON.stringify(navCheck))
+        } else {
+          fail(`${label} nav drawer clear of header`, JSON.stringify(navCheck))
+        }
+        await closeNav.click()
+        await page.waitForTimeout(150)
+      } catch (err) {
+        fail(`${label} nav drawer clear of header`, err instanceof Error ? err.message : String(err))
+      }
+    }
+  }
+}
+
+async function checkLightDarkSpotCheck(page, label, routePath, isMobile) {
+  for (const mode of ['light', 'dark']) {
+    await page.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
+    await page.evaluate((m) => {
+      localStorage.setItem('dclili:theme', m)
+      document.cookie = `payload-theme=${m}; path=/; max-age=31536000; SameSite=Lax`
+    }, mode)
+    await page.reload({ waitUntil: 'networkidle' })
+    const themeCheck = await page.evaluate((m) => {
+      const attr = document.documentElement.getAttribute('data-theme')
+      const bg = window.getComputedStyle(document.body).backgroundColor
+      const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+      const rgb = bg.match(/\d+/g)?.map(Number) || [128, 128, 128]
+      const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
+      const okLum = m === 'light' ? lum > 0.7 : lum < 0.25
+      return { attr, bg, lum: Number(lum.toFixed(2)), okLum, overflowPx }
+    }, mode)
+    if (themeCheck.attr === mode && themeCheck.okLum && themeCheck.overflowPx === 0) {
+      pass(`${label} ${routePath} (${mode} mode)`, JSON.stringify(themeCheck))
+    } else {
+      fail(`${label} ${routePath} (${mode} mode)`, JSON.stringify(themeCheck))
+    }
+  }
+  // Restore light mode
+  await page.evaluate(() => {
+    localStorage.setItem('dclili:theme', 'light')
+    document.cookie = 'payload-theme=light; path=/; max-age=31536000; SameSite=Lax'
+  })
+  void isMobile
 }
 
 async function checkOverflowAndControls(page, label, isMobile) {
@@ -586,16 +741,24 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     }
 
     if (routePath === '/admin/globals/system-integrations') {
-      const tabCount = await authPage.locator('.tabs-field__tab-button').count()
-      if (tabCount === 4) {
-        pass(`[${vpName}] /admin/globals/system-integrations categorized tabs`, `tabCount=${tabCount}`)
+      const integCheck = await authPage.evaluate(() => {
+        const tabCount = document.querySelectorAll('.tabs-field__tab-button').length
+        const pwdInputs = document.querySelectorAll('input[type="password"].dc-secret-field__input').length
+        const bodyHasEnc = (document.body.innerText || '').includes('enc:v1:')
+        return { tabCount, pwdInputs, bodyHasEnc }
+      })
+      if (integCheck.tabCount === 4 && integCheck.pwdInputs >= 1 && !integCheck.bodyHasEnc) {
+        pass(`[${vpName}] /admin/globals/system-integrations tabs & secret masking`, JSON.stringify(integCheck))
       } else {
-        fail(`[${vpName}] /admin/globals/system-integrations categorized tabs`, `tabCount=${tabCount}`)
+        fail(`[${vpName}] /admin/globals/system-integrations tabs & secret masking`, JSON.stringify(integCheck))
       }
     }
   }
 
-  // All Admin Tools tabs (including new users, orders, maintenance)
+  // Edit page sticky bar non-overlap & slug required asterisk hidden
+  await checkEditPageStickyNoOverlap(authPage, `[${vpName}] /admin/collections/videos/create`)
+
+  // All Admin Tools tabs (merged inspect module + legacy sub-tab compatibility)
   const toolTabs = [
     'review',
     'manage',
@@ -604,9 +767,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     'users',
     'orders',
     'vip',
-    'links',
-    'media',
-    'maintenance',
+    'inspect',
     'notify',
     'integrations',
     'audit',
@@ -626,12 +787,26 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       })
     }
 
-    if (tab === 'notify') {
-      const subCount = await authPage.locator('[aria-label="站点设置分类"] [role="tab"]').count()
-      if (subCount === 4) {
-        pass(`[${vpName}] /admin-tools?tab=notify sub-tabs`, `subCount=${subCount}`)
+    if (tab === 'inspect') {
+      const subCount = await authPage.locator('[aria-label="巡检与维护子模块"] [role="tab"]').count()
+      if (subCount === 3) {
+        pass(`[${vpName}] /admin-tools?tab=inspect merged 3 sub-tabs`, `subCount=${subCount}`)
       } else {
-        fail(`[${vpName}] /admin-tools?tab=notify sub-tabs`, `subCount=${subCount}`)
+        fail(`[${vpName}] /admin-tools?tab=inspect merged 3 sub-tabs`, `subCount=${subCount}`)
+      }
+    }
+
+    if (tab === 'notify') {
+      const notifyCheck = await authPage.evaluate(() => {
+        const subCount = document.querySelectorAll('[aria-label="站点设置分类"] [role="tab"]').length
+        const lockedSwitches = Array.from(document.querySelectorAll('button[role="switch"][disabled]'))
+        const lockedOff = lockedSwitches.every((btn) => btn.getAttribute('aria-checked') === 'false')
+        return { subCount, lockedCount: lockedSwitches.length, lockedOff }
+      })
+      if (notifyCheck.subCount === 4 && notifyCheck.lockedCount >= 1 && notifyCheck.lockedOff) {
+        pass(`[${vpName}] /admin-tools?tab=notify sub-tabs & locked switch off`, JSON.stringify(notifyCheck))
+      } else {
+        fail(`[${vpName}] /admin-tools?tab=notify sub-tabs & locked switch off`, JSON.stringify(notifyCheck))
       }
       await authPage.screenshot({
         path: path.join(SCREENSHOT_DIR, `admin-tools-settings-${vpName.toLowerCase()}.png`),
@@ -663,6 +838,12 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       }
     }
   }
+
+  // Drawer clear of sticky site header + light/dark mode spot checks
+  await checkAdminToolsDrawerClearOfHeader(authPage, `[${vpName}]`, isMobile)
+  await checkLightDarkSpotCheck(authPage, `[${vpName}]`, '/admin-tools?tab=notify', isMobile)
+  await checkLightDarkSpotCheck(authPage, `[${vpName}]`, '/admin', isMobile)
+
   await authPage.goto(`${BASE_URL}/admin-tools?tab=notify`, { waitUntil: 'networkidle' })
   await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin-tools`, {
     openMobileDrawer: isMobile,
@@ -700,6 +881,12 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
 
+  // Admin dashboard + edit sticky bar check at tablet viewport
+  await page.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' })
+  await checkOverflowAndControls(page, `[${vpName}] /admin`, false)
+  await checkAdminDashboardLayoutIntegrity(page, `[${vpName}] /admin`)
+  await checkEditPageStickyNoOverlap(page, `[${vpName}] /admin/collections/videos/create`)
+
   const tabs = [
     'review',
     'manage',
@@ -708,9 +895,7 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
     'users',
     'orders',
     'vip',
-    'links',
-    'media',
-    'maintenance',
+    'inspect',
     'notify',
     'integrations',
     'audit',
@@ -744,6 +929,9 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
       })
     }
   }
+
+  await checkAdminToolsDrawerClearOfHeader(page, `[${vpName}]`, true)
+  await checkLightDarkSpotCheck(page, `[${vpName}]`, '/admin-tools?tab=notify', false)
 
   if (errors.length === 0) {
     pass(`[${vpName}] admin-tools JS errors`, '0 pageerrors')

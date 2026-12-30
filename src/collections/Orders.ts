@@ -306,6 +306,7 @@ export const Orders: CollectionConfig = {
       admin: {
         date: {
           pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
         },
       },
     },

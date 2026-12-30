@@ -40,11 +40,13 @@ export type NavItemDef = {
   href: string
   iconKey: string
   exact?: boolean
+  badge?: string
 }
 
 export type NavGroupDef = {
   id: string
   label: string
+  hint?: string
   defaultCollapsed?: boolean
   items: NavItemDef[]
 }
@@ -174,6 +176,11 @@ export function AdminSidebarNavClient({
 
                 {!isCollapsed && (
                   <div className="dc-sidebar__list">
+                    {group.hint ? (
+                      <Link href="/admin-tools" prefetch={false} className="dc-sidebar__group-hint">
+                        {group.hint} →
+                      </Link>
+                    ) : null}
                     {group.items.map((item) => {
                       const active = isItemActive(item)
                       const Icon = ICON_MAP[item.iconKey] || ICON_MAP.default
@@ -187,6 +194,9 @@ export function AdminSidebarNavClient({
                         >
                           <Icon className="dc-sidebar__item-icon" strokeWidth={1.75} />
                           <span className="dc-sidebar__item-label">{item.label}</span>
+                          {item.badge ? (
+                            <span className="dc-sidebar__item-badge">{item.badge}</span>
+                          ) : null}
                         </Link>
                       )
                     })}
