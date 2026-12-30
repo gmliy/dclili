@@ -334,24 +334,28 @@ export function SiteHeader({
           />
         ) : null}
 
-        <div className="mx-auto flex h-[52px] max-w-[1600px] items-center justify-between gap-3 px-2.5 sm:px-4 md:h-14 lg:px-6">
-          {/* 左侧极简品牌字标（无厚重方块底框） */}
-          <Link
-            prefetch={false}
-            href="/"
-            className="flex h-9 min-w-0 shrink-0 items-center transition-opacity hover:opacity-75"
-            style={{ color: 'var(--text)' }}
-          >
-            <span className="truncate text-[16px] font-semibold tracking-[0.18em] uppercase">
-              {siteName}
-            </span>
-          </Link>
+        <div
+          data-testid="site-header-inner"
+          className="mx-auto flex h-[52px] max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 md:h-14"
+        >
+          {/* 左侧：品牌字标 + 紧跟主导航（间距 28–32px），消除导航居中飘浮留白 */}
+          <div className="flex min-w-0 items-center gap-7 xl:gap-8">
+            <Link
+              prefetch={false}
+              href="/"
+              className="flex h-9 min-w-0 shrink-0 items-center transition-opacity hover:opacity-75"
+              style={{ color: 'var(--text)' }}
+            >
+              <span className="truncate text-[16px] font-semibold tracking-[0.18em] uppercase">
+                {siteName}
+              </span>
+            </Link>
 
-          {/* 极简文字主导航（>= 1024px 桌面端内联展示，< 1024px 收纳至抽屉，彻底避免 iPad 768px 拥挤折行） */}
-          <nav
-            className="hidden min-w-0 items-center gap-0.5 lg:flex xl:gap-1"
-            aria-label="主导航"
-          >
+            {/* 极简文字主导航（>= 1024px 桌面端内联展示，< 1024px 收纳至抽屉，彻底避免 iPad 768px 拥挤折行） */}
+            <nav
+              className="hidden min-w-0 items-center gap-0.5 lg:flex xl:gap-1"
+              aria-label="主导航"
+            >
             {navItems.map((item, idx) => {
               const isExternal = isExternalNavHref(item.href)
               const children = item.children && item.children.length > 0 ? item.children : null
@@ -496,10 +500,11 @@ export function SiteHeader({
                 </div>
               </div>
             )}
-          </nav>
+            </nav>
+          </div>
 
           {/* 右侧功能区：< 1024px 仅「搜索(40px)、通知(40px)、菜单(40px)」；>= 1024px「内联搜索框、通知、浅/深色、个人头像」 */}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             {/* PC 桌面端内联真实搜索输入框 + 正下方联想下拉 */}
             <HeaderInlineSearch inputRef={inlineSearchInputRef} hotKeywords={hotKeywords} />
 
@@ -556,7 +561,7 @@ export function SiteHeader({
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                   aria-label="打开用户菜单"
-                  className="flex h-9 items-center gap-2 rounded-[7px] px-1.5 transition-colors duration-200 hover:bg-[var(--surface-subtle)]"
+                  className="flex h-9 items-center gap-2 rounded-[7px] pl-1.5 pr-0.5 transition-colors duration-200 hover:bg-[var(--surface-subtle)]"
                 >
                   {user.avatarUrl ? (
                     <img

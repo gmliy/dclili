@@ -104,7 +104,7 @@
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* 布局尺寸 */
-  --container-max: 1600px;
+  --container-max: 1280px;
   --header-height-mobile: 52px;
   --header-height-desktop: 56px;
   --site-header-height: 56px;

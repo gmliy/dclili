@@ -191,7 +191,7 @@ export function HeaderInlineSearch({ inputRef, hotKeywords }: HeaderInlineSearch
           e.preventDefault()
           executeSearch(keyword)
         }}
-        className="flex h-8 w-[196px] items-center gap-1.5 rounded-[8px] border px-2.5 transition-colors duration-200 focus-within:border-[var(--border-focus)] focus-within:bg-[var(--surface)] xl:w-[236px]"
+        className="flex h-8 w-[220px] items-center gap-1.5 rounded-[8px] border px-2.5 transition-colors duration-200 focus-within:border-[var(--border-focus)] focus-within:bg-[var(--surface)] xl:w-[240px]"
         style={{
           backgroundColor: open ? 'var(--surface)' : 'var(--surface-subtle)',
           borderColor: open ? 'var(--border-strong)' : 'var(--border)',

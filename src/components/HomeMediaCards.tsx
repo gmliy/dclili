@@ -166,6 +166,7 @@ export function HomeHeroSection({
 
   return (
     <section
+      data-testid="home-hero"
       aria-label="精选内容"
       className="grid grid-cols-1 gap-2.5 sm:gap-3.5 lg:grid-cols-12 lg:gap-4"
     >
@@ -513,13 +514,16 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
   const leadCategories = extractCategories(lead.categories)
 
   return (
-    <div className="grid grid-cols-1 gap-3.5 md:grid-cols-12 md:gap-4">
-      {/* 左侧主推人像大幅画报（平板/桌面左 5 列，自然贴合右侧 2×2 高度） */}
+    <div
+      data-testid="home-photo-feature"
+      className="grid grid-cols-1 gap-3 md:grid-cols-12 md:gap-3.5"
+    >
+      {/* 左侧主推人像画报（严格压低至不超过首屏 Hero 高度，稳住首屏主视觉重心） */}
       <div className="md:col-span-5">
         <Link
           prefetch={false}
           href={`/galleries/${encodeURIComponent(lead.slug)}`}
-          className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-full md:min-h-[420px]"
+          className="group relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[456px] xl:h-[484px]"
           style={{ backgroundColor: 'var(--surface-muted)' }}
         >
           {leadSrc ? (
@@ -562,11 +566,62 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
         </Link>
       </div>
 
-      {/* 右侧 2×2 精选写真矩阵（平板/桌面右 7 列，手机双列满行） */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-4 md:col-span-7">
-        {rest.slice(0, 4).map((gallery) => (
-          <HomePortraitTile key={`hot-tile-${gallery.id}`} gallery={gallery} aspectClass="aspect-[3/4]" />
-        ))}
+      {/* 右侧 2×2 紧凑写真矩阵：总高度与左侧严格齐平且不超过首屏 Hero */}
+      <div className="grid grid-cols-2 gap-3 md:col-span-7">
+        {rest.slice(0, 4).map((gallery) => {
+          const info = resolveGalleryCover(gallery)
+          const coverUrl = info.cardUrl || info.thumbUrl
+          const srcSet =
+            info.thumbUrl && info.cardUrl && info.thumbUrl !== info.cardUrl
+              ? `${info.thumbUrl} 480w, ${info.cardUrl} 720w`
+              : undefined
+          return (
+            <div key={`hot-tile-${gallery.id}`} className="group relative">
+              <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+                <WatchLaterButton targetType="galleries" targetId={gallery.id} />
+              </div>
+              <Link
+                prefetch={false}
+                href={`/galleries/${encodeURIComponent(gallery.slug)}`}
+                className="relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[222px] xl:h-[236px]"
+                style={{ backgroundColor: 'var(--surface-muted)' }}
+              >
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    srcSet={srcSet}
+                    sizes={srcSet ? '(max-width: 768px) 50vw, 28vw' : undefined}
+                    alt={getMediaAlt(info.coverMedia, gallery.title)}
+                    loading="lazy"
+                    decoding="async"
+                    className="media-zoom h-full w-full object-cover object-top"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
+                    <Images className="h-7 w-7 opacity-30" />
+                  </div>
+                )}
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+
+                <div className="absolute left-2 top-2 flex items-center gap-1.5">
+                  <AccessBadge doc={gallery} compact />
+                </div>
+
+                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 sm:p-3">
+                  <h3 className="line-clamp-2 text-[12.5px] font-medium leading-snug text-white sm:text-[13px]">
+                    {gallery.title}
+                  </h3>
+                  {info.count > 0 && (
+                    <span className="tabular-nums shrink-0 rounded-[4px] bg-black/75 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
+                      {info.count}P
+                    </span>
+                  )}
+                </div>
+              </Link>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

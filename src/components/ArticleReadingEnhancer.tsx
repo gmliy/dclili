@@ -177,18 +177,18 @@ export function ArticleReadingEnhancer({
     }
   }
 
-  if (!showToc || headings.length === 0) {
+  if (!showToc || headings.length < 2) {
     return null
   }
 
   return (
     <>
-      {/* 桌面端右侧悬浮目录 */}
+      {/* 桌面端右侧悬浮目录（位于三列对称网格右侧 1fr 列，>= 1280px 展示） */}
       <aside
         aria-label="文章目录"
-        className="hidden lg:block"
+        className="hidden xl:block"
       >
-        <div className="sticky top-24 space-y-3">
+        <div className="sticky top-24 max-w-[200px] space-y-3">
           <div className="flex items-baseline justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border)' }}>
             <span className="text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
               文章目录
@@ -223,8 +223,8 @@ export function ArticleReadingEnhancer({
         </div>
       </aside>
 
-      {/* 移动端目录浮动按钮 */}
-      <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 md:bottom-6 lg:hidden">
+      {/* 移动端与平板目录浮动按钮 */}
+      <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 md:bottom-6 xl:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -241,10 +241,10 @@ export function ArticleReadingEnhancer({
         </button>
       </div>
 
-      {/* 移动端目录底部抽屉 */}
+      {/* 移动端与平板目录底部抽屉 */}
       {drawerOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-end bg-black/45 lg:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-black/45 xl:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="文章目录"

@@ -79,7 +79,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     searchParams,
     getSiteSettings(),
   ])
-  const heroBanners = settings.heroBanners || []
+  const heroBanners = (settings.heroBanners || []).filter((b) => Boolean(b?.title?.trim()))
   const needsCategoryStats = heroBanners.length === 0
 
   const manualHeroVideoId = extractRelationId(settings.homeHeroVideo)
@@ -456,7 +456,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     : ''
 
   return (
-    <div className="mx-auto w-full max-w-[1360px] space-y-10 sm:space-y-12 lg:space-y-14">
+    <div data-testid="home-content" className="w-full space-y-10 sm:space-y-12 lg:space-y-14">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -719,17 +719,23 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </section>
           )}
 
-          {/* 热门标签与创作者：发丝线克制索引区 */}
+          {/* 热门标签与创作者：发丝线克制索引区（创作者 <= 2 时收窄右栏，避免右侧大片空白） */}
           {(hotTags.length > 0 || recommendedCreators.length > 0) && (
             <section
               aria-label="标签与创作者"
-              className="grid grid-cols-1 gap-10 border-t pt-7 sm:pt-9 lg:grid-cols-12 lg:gap-12"
+              className={`grid grid-cols-1 gap-8 border-t pt-7 sm:pt-9 lg:gap-10 ${
+                hotTags.length > 0 && recommendedCreators.length > 0
+                  ? recommendedCreators.length <= 2
+                    ? 'lg:grid-cols-[minmax(0,1fr)_320px]'
+                    : 'lg:grid-cols-12'
+                  : ''
+              }`}
               style={{ borderColor: 'var(--border)' }}
             >
               {hotTags.length > 0 && (
                 <div
                   className={`space-y-4 ${
-                    recommendedCreators.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
+                    recommendedCreators.length > 2 ? 'lg:col-span-7' : ''
                   }`}
                 >
                   <HomeSectionHeader title="热门标签" href="/tags" actionLabel="全部标签" bordered={false} />
@@ -759,7 +765,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               {recommendedCreators.length > 0 && (
                 <div
                   className={`space-y-4 ${
-                    hotTags.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'
+                    hotTags.length > 0 && recommendedCreators.length > 2
+                      ? 'lg:col-span-5'
+                      : hotTags.length === 0 && recommendedCreators.length <= 2
+                        ? 'max-w-lg'
+                        : ''
                   }`}
                 >
                   <HomeSectionHeader title="创作者" href="/creators" actionLabel="全部创作者" bordered={false} />
@@ -782,6 +792,82 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
   const recentHistory = await getRecentViewHistoryItems(userId, 4)
   if (recentHistory.length === 0) return null
 
+  // 仅 1–2 条时收敛为紧凑单行横条，避免 4 列网格右侧大面积留白
+  if (recentHistory.length <= 2) {
+    return (
+      <section
+        aria-label="继续浏览"
+        className="flex flex-col gap-2.5 rounded-[10px] border px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-start">
+          <div
+            className="flex items-center gap-1.5 text-[12.5px] font-medium"
+            style={{ color: 'var(--text)' }}
+          >
+            <History className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+            <span>继续浏览</span>
+          </div>
+          <Link
+            prefetch={false}
+            href="/account?tab=history"
+            className="inline-flex min-h-[32px] items-center text-[12px] transition-colors hover:text-[var(--text)] sm:hidden"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            全部足迹 →
+          </Link>
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+          {recentHistory.map((item) => (
+            <Link
+              prefetch={false}
+              key={item.key}
+              href={item.href}
+              className="group flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[7px] border px-2 py-1.5 transition-colors hover:border-[var(--border-strong)] sm:max-w-[340px]"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+            >
+              <div
+                className="h-8 w-12 shrink-0 overflow-hidden rounded-[4px]"
+                style={{ backgroundColor: 'var(--surface-muted)' }}
+              >
+                {item.coverUrl ? (
+                  <img
+                    src={item.coverUrl}
+                    alt={item.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="media-zoom h-full w-full object-cover object-top"
+                  />
+                ) : null}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p
+                  className="truncate text-[12.5px] font-medium leading-snug group-hover:opacity-75"
+                  style={{ color: 'var(--text)' }}
+                >
+                  {item.title}
+                </p>
+                <span className="block truncate text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                  {item.badge}
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+
+        <Link
+          prefetch={false}
+          href="/account?tab=history"
+          className="hidden min-h-[32px] shrink-0 items-center text-[12px] transition-colors hover:text-[var(--text)] sm:inline-flex"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          全部足迹 →
+        </Link>
+      </section>
+    )
+  }
+
   return (
     <section
       aria-label="继续浏览"
@@ -798,14 +884,18 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
         </div>
         <Link
           prefetch={false}
-          href="/account?tab=activity#history"
+          href="/account?tab=history"
           className="inline-flex min-h-[32px] items-center text-[12px] transition-colors hover:text-[var(--text)]"
           style={{ color: 'var(--text-muted)' }}
         >
           全部足迹 →
         </Link>
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
+      <div
+        className={`grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 ${
+          recentHistory.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+        }`}
+      >
         {recentHistory.map((item) => (
           <Link
             prefetch={false}

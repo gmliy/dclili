@@ -45,7 +45,10 @@ export function SiteFooter({
         borderColor: 'var(--border)',
       }}
     >
-      <div className="mx-auto max-w-[1600px] px-3 py-7 sm:px-4 sm:py-8 lg:px-6">
+      <div
+        data-testid="site-footer-inner"
+        className="mx-auto max-w-[1280px] px-4 py-7 sm:px-6 sm:py-8"
+      >
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           {/* 极简品牌字标与一句话简介 */}
           <div className="space-y-1">
