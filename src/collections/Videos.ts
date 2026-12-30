@@ -57,6 +57,10 @@ export const Videos: CollectionConfig = {
           const parsedPinOrder = Number(nextData.pinOrder)
           nextData.pinOrder = Number.isFinite(parsedPinOrder) ? Math.trunc(parsedPinOrder) : 0
         }
+        if ('modelName' in nextData) {
+          const trimmedModel = typeof nextData.modelName === 'string' ? nextData.modelName.trim().slice(0, 60) : ''
+          nextData.modelName = trimmedModel || null
+        }
         return nextData
       },
     ],
@@ -164,6 +168,17 @@ export const Videos: CollectionConfig = {
       label: '视频标题',
       type: 'text',
       required: true,
+    },
+    {
+      name: 'modelName',
+      label: '出镜模特',
+      type: 'text',
+      index: true,
+      admin: {
+        position: 'sidebar',
+        placeholder: '例如：林小柔（留空则按标签归类）',
+        description: '填写出镜模特姓名，前台「模特专栏」将优先按此字段聚合展示',
+      },
     },
     {
       name: 'slug',

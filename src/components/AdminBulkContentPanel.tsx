@@ -26,6 +26,7 @@ type BulkItem = {
   id: number
   title: string
   slug: string
+  modelName?: string
   status: 'published' | 'draft'
   isScheduled?: boolean
   isPinned?: boolean
@@ -101,6 +102,7 @@ export function AdminBulkContentPanel({
   const [targetCategoryId, setTargetCategoryId] = useState('')
   const [targetTagId, setTargetTagId] = useState('')
   const [targetSeriesId, setTargetSeriesId] = useState('')
+  const [targetModelName, setTargetModelName] = useState('')
 
   const activeMobileFilterCount = [
     statusFilter !== 'all',
@@ -251,7 +253,9 @@ export function AdminBulkContentPanel({
       | 'pin'
       | 'unpin'
       | 'delete'
-      | 'addToSeries',
+      | 'addToSeries'
+      | 'setModelName',
+    overrideModelName?: string,
   ) => {
     if (selectedIds.length === 0) {
       onMessage('err', '请先勾选要操作的内容')
@@ -288,6 +292,9 @@ export function AdminBulkContentPanel({
           ...(action === 'setCategory' ? { categoryId: Number(targetCategoryId) } : {}),
           ...(action === 'addTag' || action === 'removeTag' ? { tagId: Number(targetTagId) } : {}),
           ...(action === 'addToSeries' ? { seriesId: Number(targetSeriesId) } : {}),
+          ...(action === 'setModelName'
+            ? { modelName: overrideModelName !== undefined ? overrideModelName : targetModelName.trim() }
+            : {}),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as {
@@ -802,6 +809,9 @@ export function AdminBulkContentPanel({
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
                     <span className="tabular-nums">#{item.id}</span>
                     <span className="tabular-nums">{item.viewCount} 浏览</span>
+                    {item.modelName && (
+                      <span style={{ color: 'var(--text-secondary)' }}>模特：{item.modelName}</span>
+                    )}
                     {item.categories.length > 0 && (
                       <span>分类：{item.categories.join(' / ')}</span>
                     )}
@@ -1040,6 +1050,39 @@ export function AdminBulkContentPanel({
                       style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                     >
                       移标签
+                    </button>
+                  </div>
+                )}
+
+                {(collection === 'galleries' || collection === 'videos') && (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      aria-label="出镜模特姓名"
+                      value={targetModelName}
+                      onChange={(e) => setTargetModelName(e.target.value)}
+                      placeholder="出镜模特姓名..."
+                      maxLength={60}
+                      className="h-[36px] w-[140px] rounded-[6px] border px-2.5 text-base sm:text-xs"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                    />
+                    <button
+                      type="button"
+                      disabled={submitting || !targetModelName.trim()}
+                      onClick={() => void runBatchAction('setModelName')}
+                      className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                    >
+                      设模特
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void runBatchAction('setModelName', '')}
+                      className="touch-manipulation min-h-[36px] rounded-[6px] border px-2 text-xs font-medium disabled:opacity-45"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                    >
+                      清空
                     </button>
                   </div>
                 )}

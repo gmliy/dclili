@@ -20,6 +20,7 @@ type ChannelFilterHeaderProps = {
   tags: Tag[]
   activeCategory?: string
   activeTag?: string
+  activeModel?: string
   activeSort: SortMode
   activeAccess: AccessFilterMode
   actionLink?: {
@@ -49,6 +50,7 @@ export function ChannelFilterHeader({
   tags,
   activeCategory,
   activeTag,
+  activeModel,
   activeSort,
   activeAccess,
   actionLink,
@@ -100,10 +102,12 @@ export function ChannelFilterHeader({
     sort?: SortMode,
     access?: AccessFilterMode,
     explicitLatest = false,
+    model: string | undefined = activeModel,
   ) => {
     const params = new URLSearchParams()
     if (cat) params.set('category', cat)
     if (tag) params.set('tag', tag)
+    if (model) params.set('model', model)
     if (sort && (sort !== 'latest' || explicitLatest)) params.set('sort', sort)
     if (access && access !== 'all') params.set('access', access)
     const query = params.toString()
@@ -144,7 +148,7 @@ export function ChannelFilterHeader({
     (activeAccess !== 'all' ? 1 : 0) +
     (matchedTag ? 1 : 0)
 
-  const hasAnyActiveFilter = Boolean(activeCategory || matchedTag || activeSort !== 'latest' || activeAccess !== 'all')
+  const hasAnyActiveFilter = Boolean(activeCategory || matchedTag || activeModel || activeSort !== 'latest' || activeAccess !== 'all')
 
   return (
     <div className="mb-5 space-y-2.5 sm:mb-6 sm:space-y-3" data-testid="channel-filter-header">
@@ -532,12 +536,26 @@ export function ChannelFilterHeader({
         </div>
       )}
 
-      {/* 已选标签 / 手机端已选筛选小芯片 + 清除 */}
-      {(matchedTag || mobileActiveCount > 0) && (
+      {/* 已选标签 / 模特 / 手机端已选筛选小芯片 + 清除 */}
+      {(matchedTag || activeModel || mobileActiveCount > 0) && (
         <div
           data-testid="channel-active-filters"
-          className={`flex flex-wrap items-center gap-1.5 ${matchedTag ? '' : 'md:hidden'}`}
+          className={`flex flex-wrap items-center gap-1.5 ${matchedTag || activeModel ? '' : 'md:hidden'}`}
         >
+          {activeModel && (
+            <Link
+              prefetch={false}
+              href={buildHref(activeCategory, activeTag, activeSort, activeAccess, false, undefined)}
+              className="inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition-opacity hover:opacity-80"
+              style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              title="清除模特筛选"
+            >
+              <Users className="h-3 w-3 opacity-60" />
+              <span>模特：{activeModel}</span>
+              <X className="h-3 w-3 opacity-70" />
+            </Link>
+          )}
+
           {matchedTag && (
             <Link
               prefetch={false}

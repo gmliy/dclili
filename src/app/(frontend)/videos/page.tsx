@@ -16,9 +16,9 @@ import type { Video } from '@/payload-types'
 export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ searchParams }: VideosPageProps): Promise<Metadata> {
-  const [{ category, tag, sort, access, page }, settings] = await Promise.all([searchParams, getSiteSettings()])
+  const [{ category, tag, model, sort, access, page }, settings] = await Promise.all([searchParams, getSiteSettings()])
   const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1)
-  const hasFilterParams = Boolean(category || tag || (sort && sort !== 'latest') || (access && access !== 'all'))
+  const hasFilterParams = Boolean(category || tag || model || (sort && sort !== 'latest') || (access && access !== 'all'))
   return buildPageMetadata({
     title: currentPage > 1 ? `视频频道 - 第 ${currentPage} 页` : '视频频道',
     description: '浏览最新高清视频与精选影像，支持按分类、标签、权限与热度筛选播放。',
@@ -33,6 +33,7 @@ type VideosPageProps = {
   searchParams: Promise<{
     category?: string
     tag?: string
+    model?: string
     sort?: string
     access?: string
     page?: string
@@ -43,19 +44,30 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
   const {
     category: categorySlug,
     tag: tagSlug,
+    model: modelRaw,
     sort: sortRaw,
     access: accessRaw,
     page: pageStr,
   } = await searchParams
+  const activeModel = modelRaw?.trim().slice(0, 60) || undefined
   const currentPage = Math.max(1, Number.parseInt(pageStr || '1', 10) || 1)
   const { mode: activeSort, field: sortField } = resolveSort(sortRaw)
   const activeAccess = resolveAccess(accessRaw)
-  const isDefaultCacheable = currentPage <= 3
-  const fetchVideosData = (catId?: number, tagId?: number) => {
+  const isDefaultCacheable = currentPage <= 3 && !activeModel
+  const fetchVideosData = (catId?: number, tagId?: number, modelTagId?: number) => {
     const loadVideos = async () => {
       const conditions: Where[] = [getPublishedWhere()]
       if (catId) conditions.push({ categories: { in: [catId] } })
       if (tagId) conditions.push({ tags: { in: [tagId] } })
+      if (activeModel) {
+        if (modelTagId) {
+          conditions.push({
+            or: [{ modelName: { equals: activeModel } }, { tags: { in: [modelTagId] } }],
+          })
+        } else {
+          conditions.push({ modelName: { equals: activeModel } })
+        }
+      }
       const accessWhere = buildAccessFilterWhere(activeAccess)
       if (accessWhere) conditions.push(accessWhere)
       return fetchVideosForList({
@@ -80,7 +92,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
   let categoryStats: Awaited<ReturnType<typeof getCategoryChannelStats>>
   let tagStats: Awaited<ReturnType<typeof getTagChannelStats>>
   let videosRes: Awaited<ReturnType<typeof fetchVideosData>>
-  if (!categorySlug && !tagSlug) {
+  if (!categorySlug && !tagSlug && !activeModel) {
     ;[categories, tags, categoryStats, tagStats, videosRes] = await Promise.all([
       getCachedCategories(),
       getCachedTags(),
@@ -97,7 +109,8 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
     ])
     const catId = categorySlug ? categories.find((c) => c.slug === categorySlug)?.id : undefined
     const tagId = tagSlug ? tags.find((t) => t.slug === tagSlug)?.id : undefined
-    videosRes = await fetchVideosData(catId, tagId)
+    const modelTagId = activeModel ? tags.find((t) => t.name === activeModel)?.id : undefined
+    videosRes = await fetchVideosData(catId, tagId, modelTagId)
   }
 
   const matchedCategory = categorySlug ? categories.find((c) => c.slug === categorySlug) : undefined
@@ -114,7 +127,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
       : tags
 
   const videos = videosRes.docs as Video[]
-  const hasFilter = Boolean(matchedCategory || matchedTag || activeAccess !== 'all')
+  const hasFilter = Boolean(matchedCategory || matchedTag || activeModel || activeAccess !== 'all')
 
   preloadVideoCardLcp(videos[0]?.coverImage, 'grid')
 
@@ -149,6 +162,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         tags={visibleTags}
         activeCategory={matchedCategory?.slug}
         activeTag={matchedTag?.slug}
+        activeModel={activeModel}
         activeSort={activeSort}
         activeAccess={activeAccess}
         actionLink={{ href: '/videos/models', label: '模特专栏' }}
@@ -174,6 +188,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
             searchParams={{
               category: matchedCategory?.slug,
               tag: matchedTag?.slug,
+              model: activeModel,
               sort: activeSort !== 'latest' ? activeSort : undefined,
               access: activeAccess !== 'all' ? activeAccess : undefined,
             }}

@@ -176,6 +176,7 @@ type GalleryImportJobPublic = {
 type GalleryImportTaskInput = {
   userId: number
   title: string
+  modelName?: string
   description: string
   galleryType: 'photo' | 'portrait'
   accessLevel: 'public' | 'login' | 'vip'
@@ -555,6 +556,7 @@ async function processSingleJob(job: InternalJob): Promise<void> {
           id: existingGallery!.id,
           data: {
             title: task.title,
+            ...(task.modelName ? { modelName: task.modelName } : {}),
             author: task.userId,
             coverImage: createdMediaIds[0],
             description: task.description,
@@ -576,6 +578,7 @@ async function processSingleJob(job: InternalJob): Promise<void> {
           data: {
             title: task.title,
             slug: '',
+            ...(task.modelName ? { modelName: task.modelName } : {}),
             author: task.userId,
             coverImage: createdMediaIds[0],
             description: task.description,

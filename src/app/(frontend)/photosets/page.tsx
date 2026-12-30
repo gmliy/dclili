@@ -24,9 +24,9 @@ import type { Gallery } from '@/payload-types'
 export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ searchParams }: PhotosetsPageProps): Promise<Metadata> {
-  const [{ category, tag, sort, access, page }, settings] = await Promise.all([searchParams, getSiteSettings()])
+  const [{ category, tag, model, sort, access, page }, settings] = await Promise.all([searchParams, getSiteSettings()])
   const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1)
-  const hasFilterParams = Boolean(category || tag || (sort && sort !== 'latest') || (access && access !== 'all'))
+  const hasFilterParams = Boolean(category || tag || model || (sort && sort !== 'latest') || (access && access !== 'all'))
   return buildPageMetadata({
     title: currentPage > 1 ? `写真 - 第 ${currentPage} 页` : '写真',
     description: '浏览全站高清人像写真与摄影图集，保留原始比例瀑布流展示，支持无损灯箱浏览。',
@@ -41,6 +41,7 @@ type PhotosetsPageProps = {
   searchParams: Promise<{
     category?: string
     tag?: string
+    model?: string
     sort?: string
     access?: string
     page?: string
@@ -51,19 +52,30 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
   const {
     category: categorySlug,
     tag: tagSlug,
+    model: modelRaw,
     sort: sortRaw,
     access: accessRaw,
     page: pageStr,
   } = await searchParams
+  const activeModel = modelRaw?.trim().slice(0, 60) || undefined
   const currentPage = Math.max(1, Number.parseInt(pageStr || '1', 10) || 1)
   const { mode: activeSort, field: sortField } = resolveSort(sortRaw)
   const activeAccess = resolveAccess(accessRaw)
-  const isDefaultCacheable = currentPage <= 3
-  const fetchPhotosetsData = (catId?: number, tagId?: number) => {
+  const isDefaultCacheable = currentPage <= 3 && !activeModel
+  const fetchPhotosetsData = (catId?: number, tagId?: number, modelTagId?: number) => {
     const loadPhotosets = async () => {
       const conditions: Where[] = [getPublishedWhere()]
       if (catId) conditions.push({ categories: { in: [catId] } })
       if (tagId) conditions.push({ tags: { in: [tagId] } })
+      if (activeModel) {
+        if (modelTagId) {
+          conditions.push({
+            or: [{ modelName: { equals: activeModel } }, { tags: { in: [modelTagId] } }],
+          })
+        } else {
+          conditions.push({ modelName: { equals: activeModel } })
+        }
+      }
       const accessWhere = buildAccessFilterWhere(activeAccess)
       if (accessWhere) conditions.push(accessWhere)
       return fetchGalleriesForList({
@@ -88,7 +100,7 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
   let categoryStats: Awaited<ReturnType<typeof getCategoryChannelStats>>
   let tagStats: Awaited<ReturnType<typeof getTagChannelStats>>
   let galleriesRes: Awaited<ReturnType<typeof fetchPhotosetsData>>
-  if (!categorySlug && !tagSlug) {
+  if (!categorySlug && !tagSlug && !activeModel) {
     ;[categories, tags, categoryStats, tagStats, galleriesRes] = await Promise.all([
       getCachedCategories(),
       getCachedTags(),
@@ -105,7 +117,8 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
     ])
     const catId = categorySlug ? categories.find((c) => c.slug === categorySlug)?.id : undefined
     const tagId = tagSlug ? tags.find((t) => t.slug === tagSlug)?.id : undefined
-    galleriesRes = await fetchPhotosetsData(catId, tagId)
+    const modelTagId = activeModel ? tags.find((t) => t.name === activeModel)?.id : undefined
+    galleriesRes = await fetchPhotosetsData(catId, tagId, modelTagId)
   }
 
   const matchedCategory = categorySlug ? categories.find((c) => c.slug === categorySlug) : undefined
@@ -123,7 +136,7 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
 
   const galleries = galleriesRes.docs as Gallery[]
   preloadGalleryCardLcp(galleries[0])
-  const hasFilter = Boolean(matchedCategory || matchedTag || activeAccess !== 'all')
+  const hasFilter = Boolean(matchedCategory || matchedTag || activeModel || activeAccess !== 'all')
 
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
@@ -156,6 +169,7 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
         tags={visibleTags}
         activeCategory={matchedCategory?.slug}
         activeTag={matchedTag?.slug}
+        activeModel={activeModel}
         activeSort={activeSort}
         activeAccess={activeAccess}
         actionLink={{ href: '/galleries/models', label: '模特专栏' }}
@@ -171,6 +185,7 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
             searchParams={{
               category: matchedCategory?.slug,
               tag: matchedTag?.slug,
+              model: activeModel,
               sort: activeSort !== 'latest' ? activeSort : undefined,
               access: activeAccess !== 'all' ? activeAccess : undefined,
             }}

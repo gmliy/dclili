@@ -118,6 +118,7 @@ export async function GET(request: Request) {
         select: {
           title: true,
           slug: true,
+          ...(collection === 'galleries' || collection === 'videos' ? { modelName: true } : {}),
           status: true,
           accessLevel: true,
           isVip: true,
@@ -167,6 +168,7 @@ export async function GET(request: Request) {
           id: Number(doc.id),
           title: String(doc.title || ''),
           slug: String(doc.slug || ''),
+          modelName: typeof doc.modelName === 'string' ? doc.modelName.trim() : '',
           status: doc.status === 'published' ? 'published' : 'draft',
           isScheduled,
           isPinned: doc.isPinned === true,
@@ -246,10 +248,12 @@ export async function POST(request: Request) {
         | 'unpin'
         | 'delete'
         | 'addToSeries'
+        | 'setModelName'
       accessLevel?: AccessLevel
       categoryId?: number
       tagId?: number
       seriesId?: number
+      modelName?: string
     }
 
     const collection = body.collection
@@ -648,6 +652,44 @@ export async function POST(request: Request) {
           updated: addedCount,
           message: `已将 ${addedCount} 条内容加入专题「${seriesTitle}」（已自动跳过重复项）`,
         })
+      })
+    }
+
+    if (body.action === 'setModelName') {
+      if (collection !== 'galleries' && collection !== 'videos') {
+        return NextResponse.json({ error: '仅图集与视频支持设置出镜模特' }, { status: 400 })
+      }
+      const nextModelName =
+        typeof body.modelName === 'string' ? body.modelName.trim().slice(0, 60) : ''
+      for (const id of ids) {
+        await payload
+          .update({
+            collection,
+            id,
+            data: { modelName: nextModelName || null },
+            overrideAccess: true,
+          })
+          .then(() => {
+            updated += 1
+          })
+          .catch(() => {})
+      }
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'bulk_content',
+        targetType: collection,
+        targetCount: updated,
+        summary: nextModelName
+          ? `批量将 ${updated} 条内容的出镜模特设为「${nextModelName}」`
+          : `批量清空 ${updated} 条内容的出镜模特`,
+      })
+      return NextResponse.json({
+        ok: true,
+        updated,
+        message: nextModelName
+          ? `已将 ${updated} 条内容的出镜模特更新为「${nextModelName}」`
+          : `已清空 ${updated} 条内容的出镜模特`,
       })
     }
 

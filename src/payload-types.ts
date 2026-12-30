@@ -115,6 +115,7 @@ export interface Gallery {
   id: number
   title: string
   slug: string
+  modelName?: string | null
   author?: number | User | null
   coverImage?: number | Media | null
   description?: string | null
@@ -151,6 +152,7 @@ export interface Video {
   id: number
   title: string
   slug: string
+  modelName?: string | null
   author?: number | User | null
   coverImage?: number | Media | null
   videoUrl: string

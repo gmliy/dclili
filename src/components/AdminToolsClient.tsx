@@ -414,6 +414,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   // 批量图集上传 & 服务器本地导入状态
   const [gallerySourceMode, setGallerySourceMode] = useState<'upload' | 'server'>('upload')
   const [galleryTitle, setGalleryTitle] = useState('')
+  const [galleryModelName, setGalleryModelName] = useState('')
   const [galleryDesc, setGalleryDesc] = useState('')
   const [galleryType, setGalleryType] = useState<'portrait' | 'photo'>('portrait')
   const [galleryLevel, setGalleryLevel] = useState<'public' | 'login' | 'vip'>('public')
@@ -437,6 +438,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
   // 批量视频导入状态
   const [videoLines, setVideoLines] = useState('')
+  const [videoModelName, setVideoModelName] = useState('')
   const [videoLevel, setVideoLevel] = useState<'public' | 'login' | 'vip'>('public')
   const [videoStatus, setVideoStatus] = useState<'published' | 'draft'>('published')
   const [videoCat, setVideoCat] = useState('')
@@ -819,6 +821,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: galleryTitle.trim(),
+            modelName: galleryModelName.trim() || undefined,
             description: galleryDesc.trim(),
             galleryType,
             accessLevel: galleryLevel,
@@ -833,6 +836,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         if (!res.ok) throw new Error(data.error || '提交失败')
         showMsg('ok', data.message || '已提交至后台队列')
         setGalleryTitle('')
+        setGalleryModelName('')
         setGalleryDesc('')
         setSelectedServerPaths([])
         await loadImportJobs()
@@ -858,6 +862,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       )
       const fd = new FormData()
       fd.set('title', galleryTitle.trim())
+      if (galleryModelName.trim()) fd.set('modelName', galleryModelName.trim())
       fd.set('description', galleryDesc.trim())
       fd.set('galleryType', galleryType)
       fd.set('accessLevel', galleryLevel)
@@ -896,6 +901,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
       showMsg('ok', data.message || '文件已传至服务器并加入后台队列，现在可以安全关闭浏览器。')
       setGalleryTitle('')
+      setGalleryModelName('')
       setGalleryDesc('')
       setGalleryFiles([])
       await loadImportJobs()
@@ -936,6 +942,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           items,
+          modelName: videoModelName.trim() || undefined,
           accessLevel: videoLevel,
           status: videoStatus,
           categoryId: videoCat ? Number(videoCat) : null,
@@ -955,6 +962,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       showMsg('ok', `视频批量导入完成：${summaryText}${failText}`)
       if (!data.failed || data.failed.length === 0) {
         setVideoLines('')
+        setVideoModelName('')
       }
       await loadOverview()
     } catch (err) {
@@ -2414,6 +2422,16 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
               />
 
+              <input
+                type="text"
+                placeholder="出镜模特（选填，留空则自动按标签归类）"
+                value={galleryModelName}
+                onChange={(e) => setGalleryModelName(e.target.value)}
+                maxLength={60}
+                className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              />
+
               <textarea
                 rows={2}
                 placeholder="图集简介（选填）"
@@ -2768,6 +2786,16 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   )}
                 </div>
               )}
+
+              <input
+                type="text"
+                placeholder="出镜模特（选填，应用于本批导入视频）"
+                value={videoModelName}
+                onChange={(e) => setVideoModelName(e.target.value)}
+                maxLength={60}
+                className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              />
 
               <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-3">
                 <select

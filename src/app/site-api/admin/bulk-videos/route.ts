@@ -17,6 +17,7 @@ type VideoImportRow = {
   duration?: string
   quality?: '4K' | '1080P' | '720P' | 'HDR'
   description?: string
+  modelName?: string
 }
 
 const VALID_QUALITIES = new Set(['4K', '1080P', '720P', 'HDR'])
@@ -56,10 +57,13 @@ export async function POST(request: Request) {
   try {
     const body = (((raw: unknown) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}))(await request.json().catch(() => null))) as {
       items?: VideoImportRow[]
+      modelName?: string
       accessLevel?: 'public' | 'login' | 'vip'
       status?: 'published' | 'draft'
       categoryId?: number | null
     }
+
+    const defaultModelName = (typeof body.modelName === 'string' ? body.modelName : '').trim().slice(0, 60)
 
     const items = Array.isArray(body.items) ? body.items : []
     if (items.length === 0) {
@@ -110,6 +114,7 @@ export async function POST(request: Request) {
         const videoUrl = typeof row.videoUrl === 'string' ? row.videoUrl.trim() : ''
         const duration = typeof row.duration === 'string' ? row.duration.trim().slice(0, 20) : ''
         const description = typeof row.description === 'string' ? row.description.trim().slice(0, 1000) : ''
+        const rowModelName = (typeof row.modelName === 'string' ? row.modelName.trim().slice(0, 60) : '') || defaultModelName
         const quality =
           row.quality && VALID_QUALITIES.has(row.quality) ? row.quality : '1080P'
 
@@ -154,6 +159,7 @@ export async function POST(request: Request) {
               id: existingVideo.id,
               data: {
                 title,
+                ...(rowModelName ? { modelName: rowModelName } : {}),
                 author: user.id,
                 videoUrl,
                 duration,
@@ -181,6 +187,7 @@ export async function POST(request: Request) {
             data: {
               title,
               slug: '',
+              ...(rowModelName ? { modelName: rowModelName } : {}),
               author: user.id,
               videoUrl,
               duration,

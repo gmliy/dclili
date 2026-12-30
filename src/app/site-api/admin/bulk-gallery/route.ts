@@ -118,6 +118,7 @@ export async function POST(request: Request) {
         action?: 'retry'
         jobId?: string
         title?: string
+        modelName?: string
         description?: string
         galleryType?: 'photo' | 'portrait'
         accessLevel?: 'public' | 'login' | 'vip'
@@ -195,6 +196,7 @@ export async function POST(request: Request) {
       const job = enqueueGalleryImportJob({
         userId: user.id,
         title,
+        modelName: (typeof body.modelName === 'string' ? body.modelName : '').trim().slice(0, 60) || undefined,
         description: (typeof body.description === 'string' ? body.description : '').trim().slice(0, 1000),
         galleryType: body.galleryType === 'photo' ? 'photo' : 'portrait',
         accessLevel:
@@ -235,6 +237,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: '请求表单格式无效' }, { status: 400 })
       }
       const title = String(formData.get('title') || '').trim()
+      const modelName = String(formData.get('modelName') || '').trim().slice(0, 60) || undefined
       const description = String(formData.get('description') || '').trim().slice(0, 1000)
       const galleryType: 'photo' | 'portrait' =
         String(formData.get('galleryType') || 'portrait') === 'photo' ? 'photo' : 'portrait'
@@ -288,6 +291,7 @@ export async function POST(request: Request) {
       const job = enqueueGalleryImportJob({
         userId: user.id,
         title,
+        modelName,
         description,
         galleryType,
         accessLevel,

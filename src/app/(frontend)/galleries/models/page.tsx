@@ -54,7 +54,7 @@ export default async function GalleryModelsPage({ searchParams }: GalleryModelsP
     name: '图集模特与专题目录',
     description: '按模特与标签索引浏览全站高清图集与人像写真合集',
     path: '/galleries/models',
-    items: sorted.map((m) => ({ name: m.name, path: `/r/${m.id}` })),
+    items: sorted.map((m) => ({ name: m.name, path: m.href })),
     baseUrl,
   })
 
@@ -139,9 +139,9 @@ export default async function GalleryModelsPage({ searchParams }: GalleryModelsP
       {sorted.length === 0 ? (
         <EmptyState title="暂无图片模特统计" description="发布写真图集后将自动汇总模特统计数据" />
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4">
+        <div data-testid="models-grid" className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4">
           {sorted.map((m, idx) => (
-            <Link prefetch={false} key={m.id} href={`/r/${m.id}?type=galleries`} className="group text-left">
+            <Link prefetch={false} key={m.key} href={m.href} data-testid="model-card" className="group text-left">
               <div
                 className="relative aspect-[3/4] w-full overflow-hidden rounded-[8px]"
                 style={{ backgroundColor: 'var(--surface-muted)' }}

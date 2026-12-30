@@ -1100,6 +1100,7 @@ async function runFrontendPolishSuite(browser, token) {
   const createdArticleIds = []
   const createdVideoIds = []
   let createdCategoryId = null
+  let createdTagId = null
   let createdMediaId = null
 
   // Ensure a test category + multi-image gallery (>= 18 images) + 3 articles + 1 video exist
@@ -1155,7 +1156,27 @@ async function runFrontendPolishSuite(browser, token) {
       }
     }
 
-    // Seed 2 portrait galleries in this category; first has 18 images to verify 15-item initial batch in 连看 & 缩略图
+    // Create a dedicated CI tag for fallback model aggregation & tag-panel collapse verification
+    const tagSlug = `ci-verify-tag-${Date.now()}`
+    const tagRes = await fetch(`${BASE_URL}/api/tags`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookieHeader,
+        'Content-Type': 'application/json',
+        Origin: BASE_URL,
+      },
+      body: JSON.stringify({
+        name: 'CI标签模特',
+        slug: tagSlug,
+      }),
+    })
+    if (tagRes.ok) {
+      const tagJson = await tagRes.json()
+      const tagDoc = tagJson?.doc || tagJson
+      if (tagDoc?.id) createdTagId = tagDoc.id
+    }
+
+    // Seed 2 portrait galleries in this category; first has 18 images + explicit modelName, second has tag fallback
     while (gallerySlugs.length < 2 && createdMediaId) {
       const idx = gallerySlugs.length + 1
       const slug = `ci-verify-gallery-${Date.now()}-${idx}`
@@ -1170,10 +1191,12 @@ async function runFrontendPolishSuite(browser, token) {
         body: JSON.stringify({
           title: `CI Verify Portrait Set ${idx}`,
           slug,
+          ...(idx === 1 ? { modelName: 'CI模特林小柔' } : {}),
           galleryType: 'portrait',
           status: 'published',
           accessLevel: 'public',
           ...(createdCategoryId ? { categories: [createdCategoryId] } : {}),
+          ...(createdTagId ? { tags: [createdTagId] } : {}),
           coverImage: createdMediaId,
           images: Array.from({ length: imageCount }, () => ({ image: createdMediaId })),
         }),
@@ -1269,10 +1292,12 @@ async function runFrontendPolishSuite(browser, token) {
         body: JSON.stringify({
           title: 'CI Verify Video Breadcrumb',
           slug,
+          modelName: 'CI模特林小柔',
           videoUrl: 'https://example.com/ci-verify.mp4',
           status: 'published',
           accessLevel: 'public',
           ...(createdCategoryId ? { categories: [createdCategoryId] } : {}),
+          ...(createdTagId ? { tags: [createdTagId] } : {}),
           ...(createdMediaId ? { coverImage: createdMediaId } : {}),
         }),
       })
@@ -1744,16 +1769,42 @@ async function runFrontendPolishSuite(browser, token) {
         fail('[Desktop-1440] /galleries/[slug] simplified breadcrumb (首页/分类名) & no isolated back button', JSON.stringify(galleryBcCheck))
       }
 
-      // Assert PC 3-mode switcher (单张 / 连看 / 缩略图) & 15-item initial batch
+      // Assert PC 3-mode switcher (单张 / 连看 / 缩略图), no duplicate stage counter, toolbar total in stream/grid & 3-layer right info
       const switcher = page.locator('[data-testid="gallery-mode-switcher"]')
       await switcher.waitFor({ state: 'visible', timeout: 8000 })
+      const stageToolbarCheck = await page.evaluate(() => {
+        const toolbarTotal = document.querySelector('[data-testid="gallery-toolbar-total"]')
+        const header = document.querySelector('[data-testid="gallery-detail-header"]')
+        const h1 = header?.querySelector('h1')
+        const meta = document.querySelector('[data-testid="gallery-detail-meta"]')
+        const titleAboveMeta = Boolean(
+          h1 && meta && h1.getBoundingClientRect().bottom <= meta.getBoundingClientRect().top + 4,
+        )
+        const modeBar = document.querySelector('[data-testid="gallery-mode-switcher"]')?.parentElement?.parentElement
+        const modeBarText = (modeBar?.textContent || '').trim()
+        const hasDupCounterInToolbar = /\b\d{2}\s*\/\s*\d{2}\b/.test(modeBarText)
+        return {
+          ok: !toolbarTotal && !hasDupCounterInToolbar && titleAboveMeta,
+          hasToolbarTotalInStage: Boolean(toolbarTotal),
+          hasDupCounterInToolbar,
+          titleAboveMeta,
+        }
+      })
+      if (stageToolbarCheck.ok) {
+        pass('[Desktop-1440] /galleries/[slug] stage mode has no duplicate 08/80 & title sits above meta bar', JSON.stringify(stageToolbarCheck))
+      } else {
+        fail('[Desktop-1440] /galleries/[slug] stage mode has no duplicate 08/80 & title sits above meta bar', JSON.stringify(stageToolbarCheck))
+      }
+
       const modeTexts = await switcher.locator('button').allInnerTexts()
       const modesTrimmed = modeTexts.map((t) => t.trim())
       await switcher.locator('button[data-gallery-mode="stream"]').click()
       await page.waitForTimeout(150)
       const streamCount = await page.locator('[data-testid="gallery-stream-item"]').count()
+      const streamTotalText = (await page.locator('[data-testid="gallery-toolbar-total"]').innerText().catch(() => '')).trim()
       await switcher.locator('button[data-gallery-mode="grid"]').click()
       await page.waitForTimeout(150)
+      const gridTotalText = (await page.locator('[data-testid="gallery-toolbar-total"]').innerText().catch(() => '')).trim()
       const gridMetrics = await page.evaluate(() => {
         const list = document.querySelector('[data-testid="gallery-grid-list"]')
         const items = document.querySelectorAll('[data-testid="gallery-grid-item"]').length
@@ -1765,17 +1816,19 @@ async function runFrontendPolishSuite(browser, token) {
       const pcModesOk =
         modesTrimmed.join('|') === '单张|连看|缩略图' &&
         streamCount === 15 &&
+        /^共\s*18\s*张$/.test(streamTotalText) &&
+        /^共\s*18\s*张$/.test(gridTotalText) &&
         gridMetrics.items === 15 &&
         gridMetrics.cols === 3
       if (pcModesOk) {
         pass(
-          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图) & 15-item batch',
-          `modes=${modesTrimmed.join('/')}, stream=${streamCount}, grid=${gridMetrics.items} (${gridMetrics.cols} cols)`,
+          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图), toolbar total & 15-item batch',
+          `modes=${modesTrimmed.join('/')}, stream=${streamCount} (${streamTotalText}), grid=${gridMetrics.items} (${gridTotalText}, ${gridMetrics.cols} cols)`,
         )
       } else {
         fail(
-          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图) & 15-item batch',
-          JSON.stringify({ modesTrimmed, streamCount, gridMetrics }),
+          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图), toolbar total & 15-item batch',
+          JSON.stringify({ modesTrimmed, streamCount, streamTotalText, gridTotalText, gridMetrics }),
         )
       }
 
@@ -1853,6 +1906,82 @@ async function runFrontendPolishSuite(browser, token) {
       }
     }
 
+    // Assert unified 3-channel headers (/photosets, /videos, /articles), collapsed tags by default & /galleries redirect
+    for (const ch of [
+      { path: '/photosets', title: '写真', expectAction: '模特专栏' },
+      { path: '/videos', title: '视频', expectAction: '模特专栏' },
+      { path: '/articles', title: '文章', expectAction: null },
+    ]) {
+      await page.goto(`${BASE_URL}${ch.path}`, { waitUntil: 'networkidle' })
+      const chCheck = await page.evaluate((cfg) => {
+        const header = document.querySelector('[data-testid="channel-header"]')
+        const h1Text = (header?.querySelector('h1')?.textContent || '').trim()
+        const countEl = document.querySelector('[data-testid="channel-total-count"]')
+        const actionEl = document.querySelector('[data-testid="channel-header-action"]')
+        const actionText = (actionEl?.textContent || '').trim()
+        const headerText = (header?.textContent || '').trim()
+        const hasRedundantCapsules = ['人像写真', '全部图集', '全部视频', '栏目列表', '标签统计'].some((w) =>
+          headerText.includes(w),
+        )
+        const tagsPanelVisible = Boolean(document.querySelector('[data-testid="channel-tags-panel"]'))
+        return {
+          ok:
+            Boolean(header && countEl) &&
+            h1Text === cfg.title &&
+            (cfg.expectAction ? actionText === cfg.expectAction : !actionEl) &&
+            !hasRedundantCapsules &&
+            !tagsPanelVisible,
+          h1Text,
+          actionText,
+          hasRedundantCapsules,
+          tagsPanelVisible,
+        }
+      }, ch)
+      if (chCheck.ok) {
+        pass(`[Desktop-1440] ${ch.path} unified channel header & collapsed tags by default`, JSON.stringify(chCheck))
+      } else {
+        fail(`[Desktop-1440] ${ch.path} unified channel header & collapsed tags by default`, JSON.stringify(chCheck))
+      }
+    }
+
+    await page.goto(`${BASE_URL}/galleries`, { waitUntil: 'networkidle' })
+    const redirectedPath = new URL(page.url()).pathname
+    if (redirectedPath === '/photosets') {
+      pass('[Desktop-1440] /galleries redirects to unified /photosets', `pathname=${redirectedPath}`)
+    } else {
+      fail('[Desktop-1440] /galleries redirects to unified /photosets', `pathname=${redirectedPath}`)
+    }
+
+    // Assert /galleries/models & /videos/models new segmented copy & real model aggregation (modelName + tag fallback, never admin)
+    for (const mp of [
+      { path: '/galleries/models', expectSort: '作品最多|图片最多', expectModels: ['CI模特林小柔', 'CI标签模特'] },
+      { path: '/videos/models', expectSort: '作品最多|播放最多', expectModels: ['CI模特林小柔'] },
+    ]) {
+      await page.goto(`${BASE_URL}${mp.path}`, { waitUntil: 'networkidle' })
+      const mCheck = await page.evaluate((cfg) => {
+        const chSw = document.querySelector('[data-testid="models-channel-switcher"]')
+        const sortSw = document.querySelector('[data-testid="models-sort-switcher"]')
+        const chTexts = chSw ? Array.from(chSw.querySelectorAll('a')).map((a) => (a.textContent || '').trim()).join('|') : ''
+        const sortTexts = sortSw ? Array.from(sortSw.querySelectorAll('a')).map((a) => (a.textContent || '').trim()).join('|') : ''
+        const cards = Array.from(document.querySelectorAll('[data-testid="model-card"]'))
+        const cardNames = cards.map((c) => (c.querySelector('h2, p')?.textContent || '').trim())
+        const hasExpected = cfg.expectModels.every((m) => cardNames.includes(m))
+        const hasAdminLeak = cardNames.some((n) => n === 'ci-admin' || n === 'bbbb')
+        return {
+          ok: chTexts === '写真|视频' && sortTexts === cfg.expectSort && hasExpected && !hasAdminLeak,
+          chTexts,
+          sortTexts,
+          cardNames,
+          hasAdminLeak,
+        }
+      }, mp)
+      if (mCheck.ok) {
+        pass(`[Desktop-1440] ${mp.path} new segmented copy & real model aggregation`, JSON.stringify(mCheck))
+      } else {
+        fail(`[Desktop-1440] ${mp.path} new segmented copy & real model aggregation`, JSON.stringify(mCheck))
+      }
+    }
+
     if (jsErrors.length === 0) {
       pass('[Frontend Polish] Desktop-1440 JS errors', '0 pageerrors')
     } else {
@@ -1872,6 +2001,8 @@ async function runFrontendPolishSuite(browser, token) {
       '/photosets',
       '/videos',
       '/articles',
+      '/galleries/models',
+      '/videos/models',
       ...(articleSlug ? [`/articles/${encodeURIComponent(articleSlug)}`] : []),
       ...(videoSlug ? [`/videos/${encodeURIComponent(videoSlug)}`] : []),
       ...(gallerySlugs[0] ? [`/galleries/${encodeURIComponent(gallerySlugs[0].slug)}`] : []),
@@ -2162,6 +2293,12 @@ async function runFrontendPolishSuite(browser, token) {
     }
     if (createdCategoryId) {
       await fetch(`${BASE_URL}/api/categories/${createdCategoryId}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+    if (createdTagId) {
+      await fetch(`${BASE_URL}/api/tags/${createdTagId}`, {
         method: 'DELETE',
         headers: { Cookie: cookieHeader, Origin: BASE_URL },
       }).catch(() => {})

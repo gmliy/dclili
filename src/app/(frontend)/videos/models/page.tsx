@@ -54,7 +54,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
     name: '视频模特与专题目录',
     description: '按模特与标签索引浏览全站高清视频与精选影像合集',
     path: '/videos/models',
-    items: sorted.map((m) => ({ name: m.name, path: `/r/${m.id}` })),
+    items: sorted.map((m) => ({ name: m.name, path: m.href })),
     baseUrl,
   })
 
@@ -139,12 +139,13 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
       {sorted.length === 0 ? (
         <EmptyState title="暂无视频模特统计" description="发布视频作品后将自动汇总模特统计数据" />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div data-testid="models-grid" className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {sorted.map((m, idx) => (
             <Link
               prefetch={false}
-              key={m.id}
-              href={`/r/${m.id}?type=videos`}
+              key={m.key}
+              href={m.href}
+              data-testid="model-card"
               className="group overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-left transition-colors hover:border-[var(--border-strong)]"
             >
               <div
