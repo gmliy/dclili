@@ -460,7 +460,7 @@ export function AdminSiteConfigPanel({
   const seoChecks = seoHealth
     ? [
         {
-          label: '正式域名 (SERVER_URL)',
+          label: '站点正式域名',
           ok: seoHealth.isPublicDomain,
           detail: seoHealth.isPublicDomain ? seoHealth.serverUrl : `${seoHealth.serverUrl}（建议上线时绑定正式域名）`,
         },
@@ -779,8 +779,9 @@ export function AdminSiteConfigPanel({
             }}
           >
             <ToggleSwitch
-              checked={basicConfig.requireEmailVerification}
+              checked={basicConfig.emailConfigured ? basicConfig.requireEmailVerification : basicConfig.requireEmailVerification}
               disabled={!basicConfig.emailConfigured && !basicConfig.requireEmailVerification}
+              disabledText="已关闭 · 已锁定"
               onChange={(next) => {
                 if (next && !basicConfig.emailConfigured) {
                   onMessage('err', '尚未配置发信服务，请先前往「服务集成」配置 SMTP / Resend 后再开启邮箱验证')
@@ -792,7 +793,7 @@ export function AdminSiteConfigPanel({
               description={
                 basicConfig.emailConfigured
                   ? '新注册发送 24h 验证链接，验证后方可登录'
-                  : '未配置发信服务，已锁定禁止开启（防止用户无法注册登录）'
+                  : '未配置发信服务，已锁定为关闭状态（防止用户无法注册登录）'
               }
             />
           </div>
@@ -946,7 +947,7 @@ export function AdminSiteConfigPanel({
               value={hotSearchKeywords}
               onChange={(e) => setHotSearchKeywords(e.target.value)}
               maxLength={300}
-              placeholder="高清写真, 人像摄影, 4K 影像, 黑白胶片, 独家特写"
+              placeholder="高清图集, 人像摄影, 4K 影像, 黑白胶片, 独家特写"
               className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-xs"
               style={{
                 backgroundColor: 'var(--surface-subtle)',
@@ -1131,7 +1132,7 @@ export function AdminSiteConfigPanel({
                     value={seoConfig.seoDefaultKeywords}
                     onChange={(e) => setSeoConfig((prev) => ({ ...prev, seoDefaultKeywords: e.target.value }))}
                     maxLength={300}
-                    placeholder="例如：高清写真, 4K视频, 人像摄影, 精品图集"
+                    placeholder="例如：高清图集, 4K视频, 人像摄影, 精品合集"
                     className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-xs"
                     style={{
                       backgroundColor: 'var(--surface-subtle)',

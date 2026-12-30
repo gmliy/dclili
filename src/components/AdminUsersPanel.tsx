@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 type UserRow = {
   id: number
@@ -461,7 +462,7 @@ export function AdminUsersPanel({
                   <th className="px-3.5 py-2.5 text-right font-medium">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              <tbody className="divide-y divide-[var(--border)]">
                 {items.map((u) => (
                   <tr key={u.id} className="hover:bg-[var(--surface-subtle)]">
                     <td className="px-3.5 py-2.5">
@@ -569,22 +570,24 @@ export function AdminUsersPanel({
         </div>
       )}
 
-      {/* 用户详情与管控右侧抽屉 */}
-      {detailUserId !== null && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label="用户详情与账号管控"
-        >
+      {/* 用户详情与管控右侧抽屉（Portal 至 body 且 z-[60]，彻底避让顶栏裁切） */}
+      {detailUserId !== null &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-            onClick={() => setDetailUserId(null)}
-          />
-          <div
-            className="animate-drawer-right relative z-10 flex h-full w-[520px] max-w-[94vw] flex-col border-l"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            className="fixed inset-0 z-[60] flex justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label="用户详情与账号管控"
           >
+            <div
+              className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+              onClick={() => setDetailUserId(null)}
+            />
+            <div
+              className="animate-drawer-right relative z-10 flex h-full w-[520px] max-w-[94vw] flex-col border-l"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
             <div className="flex items-center justify-between gap-2 border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
               <div className="min-w-0">
                 <h3 className="truncate text-base font-semibold" style={{ color: 'var(--text)' }}>
@@ -773,27 +776,55 @@ export function AdminUsersPanel({
                 </div>
 
                 {/* 快捷 VIP 延期 */}
-                <div className="space-y-2.5 rounded-[8px] border p-4" style={{ borderColor: 'var(--border)' }}>
+                <div className="space-y-3 rounded-[8px] border p-4" style={{ borderColor: 'var(--border)' }}>
                   <p className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text)' }}>
                     <Crown className="h-3.5 w-3.5" />
                     <span>快捷开通 / 延期 VIP</span>
                   </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: '7 天', days: '7' },
+                      { label: '30 天', days: '30' },
+                      { label: '90 天', days: '90' },
+                      { label: '365 天', days: '365' },
+                      { label: '永久', days: '0' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.days}
+                        type="button"
+                        onClick={() => setVipDays(preset.days)}
+                        className="touch-manipulation min-h-8 rounded-[5px] border px-2.5 text-[11px] font-medium transition-colors"
+                        style={
+                          vipDays === preset.days
+                            ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                            : { backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      max={3650}
-                      value={vipDays}
-                      onChange={(e) => setVipDays(e.target.value)}
-                      aria-label="赠送天数"
-                      className="tabular-nums h-10 w-24 rounded-[6px] border px-2.5 text-base sm:text-xs"
-                      style={inputStyle}
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={0}
+                        max={3650}
+                        value={vipDays}
+                        onChange={(e) => setVipDays(e.target.value)}
+                        aria-label="赠送天数"
+                        className="tabular-nums h-10 w-24 rounded-[6px] border px-2.5 text-base sm:text-xs"
+                        style={inputStyle}
+                      />
+                      <span className="shrink-0 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        天
+                      </span>
+                    </div>
                     <input
                       type="text"
                       value={vipNote}
                       onChange={(e) => setVipNote(e.target.value)}
-                      placeholder="备注（选填，0天=永久）"
+                      placeholder="备注（选填，填 0 天为永久）"
                       className="h-10 min-w-[140px] flex-1 rounded-[6px] border px-2.5 text-base sm:text-xs"
                       style={inputStyle}
                     />
@@ -839,7 +870,7 @@ export function AdminUsersPanel({
                     detail.orders.length === 0 ? (
                       <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>暂无支付订单</p>
                     ) : (
-                      <div className="divide-y rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
+                      <div className="divide-y divide-[var(--border)] rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
                         {detail.orders.map((o) => (
                           <div key={o.id} className="space-y-1 p-3">
                             <div className="flex items-center justify-between gap-2">
@@ -871,7 +902,7 @@ export function AdminUsersPanel({
                     detail.comments.length === 0 ? (
                       <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>暂无发表评论</p>
                     ) : (
-                      <div className="divide-y rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
+                      <div className="divide-y divide-[var(--border)] rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
                         {detail.comments.map((c) => (
                           <div key={c.id} className="space-y-1 p-3">
                             <p style={{ color: 'var(--text)' }}>{c.content}</p>
@@ -889,7 +920,7 @@ export function AdminUsersPanel({
                     detail.redeemCodes.length === 0 ? (
                       <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>暂无卡密兑换记录</p>
                     ) : (
-                      <div className="divide-y rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
+                      <div className="divide-y divide-[var(--border)] rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
                         {detail.redeemCodes.map((rc) => (
                           <div key={rc.id} className="flex items-center justify-between gap-2 p-3">
                             <div className="min-w-0">
@@ -910,8 +941,9 @@ export function AdminUsersPanel({
               </div>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   )
 }

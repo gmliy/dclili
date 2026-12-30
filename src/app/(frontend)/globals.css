@@ -107,6 +107,7 @@
   --container-max: 1600px;
   --header-height-mobile: 52px;
   --header-height-desktop: 56px;
+  --site-header-height: 56px;
 }
 
 /* 独立设计的深色模式（纯粹暗黑 + 柔和炭灰层级） */
@@ -866,11 +867,9 @@ html[data-theme="dark"] {
 @keyframes dclili-fade-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 

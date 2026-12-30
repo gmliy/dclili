@@ -474,7 +474,7 @@ export function AdminAuditLogsPanel({
           className="overflow-hidden rounded-[8px] border"
           style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
         >
-          <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+          <div className="divide-y divide-[var(--border)]">
             {items.map((item) => {
               const parsed = parseDetailsPayload(item.details)
               const hasExpandable =
@@ -512,25 +512,40 @@ export function AdminAuditLogsPanel({
                     <div className="flex shrink-0 flex-wrap items-center gap-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
                       <span className="max-w-[180px] truncate">{item.operatorEmail}</span>
                       <span className="tabular-nums">{formatDateTime(item.createdAt)}</span>
-                      {hasExpandable && (
+                      {hasExpandable ? (
                         <button
                           type="button"
                           onClick={() => toggleExpand(item.id)}
                           aria-expanded={expanded}
-                          className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2 text-[11px] font-medium hover:bg-[var(--surface-hover)]"
-                          style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                          className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2.5 text-[11px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                          style={{
+                            borderColor: 'var(--border-strong)',
+                            backgroundColor: expanded ? 'var(--surface-subtle)' : 'var(--surface)',
+                            color: 'var(--text)',
+                          }}
                         >
                           <span>
                             {parsed.changes.length > 0
                               ? expanded
                                 ? '收起变更 Diff'
-                                : `查看变更 Diff (${parsed.changes.length})`
+                                : `展开变更 Diff (${parsed.changes.length})`
                               : expanded
                                 ? '收起明细'
                                 : '展开明细'}
                           </span>
-                          <ChevronDown className={`h-3 w-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                          <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} />
                         </button>
+                      ) : (
+                        <span
+                          className="inline-flex min-h-8 items-center rounded-[5px] border px-2 text-[11px]"
+                          style={{
+                            borderColor: 'var(--border)',
+                            backgroundColor: 'var(--surface-subtle)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          无明细记录
+                        </span>
                       )}
                     </div>
                   </div>
@@ -551,7 +566,7 @@ export function AdminAuditLogsPanel({
                                 <th className="pb-1.5 font-medium">变更后</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                            <tbody className="divide-y divide-[var(--border)]">
                               {parsed.changes.map((c) => (
                                 <tr key={c.field}>
                                   <td className="py-1.5 pr-3 font-medium" style={{ color: 'var(--text)' }}>

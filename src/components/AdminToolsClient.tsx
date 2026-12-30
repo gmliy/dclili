@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Activity,
   AlertTriangle,
   Archive,
   BarChart3,
@@ -37,9 +38,11 @@ import {
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { RedeemBatchRow } from '@/components/AdminRedeemBatchesPanel'
 import { FileDropPicker, ToggleSwitch } from '@/components/ui/AdminControls'
+import { Skeleton } from '@/components/ui/Skeleton'
 
 const AdminAnalyticsPanel = dynamic(
   () => import('@/components/AdminAnalyticsPanel').then((m) => m.AdminAnalyticsPanel),
@@ -154,12 +157,12 @@ type ToolTab =
   | 'users'
   | 'orders'
   | 'vip'
-  | 'media'
-  | 'links'
-  | 'maintenance'
+  | 'inspect'
   | 'notify'
   | 'integrations'
   | 'audit'
+
+type InspectSubTab = 'media' | 'links' | 'maintenance'
 
 type OverviewData = {
   stats: {
@@ -302,6 +305,13 @@ const REPORT_REASON_MAP: Record<string, string> = {
   other: '其他问题',
 }
 
+function getReportReasonLabel(reason: string, targetType: string): string {
+  if (reason === 'broken_link' && (targetType === 'galleries' || targetType === 'articles')) {
+    return '无法加载/显示异常'
+  }
+  return REPORT_REASON_MAP[reason] || reason
+}
+
 const TYPE_LABEL_MAP: Record<string, string> = {
   videos: '视频',
   galleries: '图集',
@@ -311,6 +321,7 @@ const TYPE_LABEL_MAP: Record<string, string> = {
 
 export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   const [activeTab, setActiveTab] = useState<ToolTab>('review')
+  const [inspectSubTab, setInspectSubTab] = useState<InspectSubTab>('media')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [manageCollection, setManageCollection] = useState<'videos' | 'galleries' | 'articles'>('videos')
   const [rejectDraftTarget, setRejectDraftTarget] = useState<{ type: 'videos' | 'galleries' | 'articles'; id: number } | null>(null)
@@ -329,10 +340,19 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   useEffect(() => {
     try {
       const sp = new URLSearchParams(window.location.search)
-      const tabParam = sp.get('tab') as ToolTab | null
-      const validTabs: ToolTab[] = ['review', 'manage', 'analytics', 'bulk', 'users', 'orders', 'vip', 'media', 'links', 'maintenance', 'notify', 'integrations', 'audit']
-      if (tabParam && validTabs.includes(tabParam)) {
-        setActiveTab(tabParam)
+      const tabParam = sp.get('tab')
+      const subParam = sp.get('sub')
+      if (tabParam === 'media' || tabParam === 'links' || tabParam === 'maintenance') {
+        setActiveTab('inspect')
+        setInspectSubTab(tabParam)
+        return
+      }
+      const validTabs: ToolTab[] = ['review', 'manage', 'analytics', 'bulk', 'users', 'orders', 'vip', 'inspect', 'notify', 'integrations', 'audit']
+      if (tabParam && validTabs.includes(tabParam as ToolTab)) {
+        setActiveTab(tabParam as ToolTab)
+        if (tabParam === 'inspect' && (subParam === 'media' || subParam === 'links' || subParam === 'maintenance')) {
+          setInspectSubTab(subParam)
+        }
       }
     } catch {
       // ignore
@@ -353,12 +373,33 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     }
   }, [drawerOpen])
 
-  const switchTab = useCallback((nextTab: ToolTab) => {
+  const switchTab = useCallback((nextTab: ToolTab, nextSub?: InspectSubTab) => {
     setActiveTab(nextTab)
+    if (nextTab === 'inspect' && nextSub) {
+      setInspectSubTab(nextSub)
+    }
     setDrawerOpen(false)
     try {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', nextTab)
+      if (nextTab === 'inspect') {
+        url.searchParams.set('sub', nextSub || inspectSubTab)
+      } else {
+        url.searchParams.delete('sub')
+      }
+      window.history.replaceState({}, '', url.toString())
+    } catch {
+      // ignore
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+  }, [inspectSubTab])
+
+  const switchInspectSub = useCallback((sub: InspectSubTab) => {
+    setInspectSubTab(sub)
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set('tab', 'inspect')
+      url.searchParams.set('sub', sub)
       window.history.replaceState({}, '', url.toString())
     } catch {
       // ignore
@@ -1071,7 +1112,6 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       const data = await res.json().catch(() => ({}))
       if (res.ok && data.settings) {
         setImgCfg(data.settings)
-        setDeleteSourceAfterImport(data.settings.deleteImportArchiveAfterSuccess !== false)
         setOriginalsDirHint(data.originalsDir || '')
         setImgCfgLoaded(true)
       }
@@ -1081,10 +1121,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   }
 
   useEffect(() => {
-    if ((activeTab === 'media' || activeTab === 'bulk') && !imgCfgLoaded) {
+    if (((activeTab === 'inspect' && inspectSubTab === 'media') || activeTab === 'bulk') && !imgCfgLoaded) {
       void handleLoadImageSettings()
     }
-  }, [activeTab, imgCfgLoaded])
+  }, [activeTab, inspectSubTab, imgCfgLoaded])
 
   const handleSaveImageSettings = async () => {
     setBusyKey('save-img-cfg')
@@ -1098,7 +1138,6 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       if (!res.ok) throw new Error(data.error || '保存失败')
       if (data.settings) {
         setImgCfg(data.settings)
-        setDeleteSourceAfterImport(data.settings.deleteImportArchiveAfterSuccess !== false)
       }
       showMsg('ok', '图片压缩与存储策略已保存，立即对后续上传生效')
     } catch (err) {
@@ -1193,10 +1232,10 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   }, [showMsg])
 
   useEffect(() => {
-    if (activeTab === 'maintenance' && !maintenanceStats) {
+    if (activeTab === 'inspect' && inspectSubTab === 'maintenance' && !maintenanceStats) {
       void handleLoadMaintenance(true)
     }
-  }, [activeTab, maintenanceStats, handleLoadMaintenance])
+  }, [activeTab, inspectSubTab, maintenanceStats, handleLoadMaintenance])
 
   const handleRunMaintenance = async () => {
     setConfirmMaintenance(false)
@@ -1332,9 +1371,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     { key: 'users', label: '用户管理', desc: '检索用户资料、查看 VIP/订单/评论，支持封禁解封与重置密码', group: 'assets', icon: <Users className="h-4 w-4" /> },
     { key: 'orders', label: '订单对账', desc: '按渠道、状态与日期筛选订单明细、人工核账与导出 CSV', group: 'assets', icon: <Receipt className="h-4 w-4" /> },
     { key: 'vip', label: '卡密与 VIP', desc: '批量生成 VIP 兑换码、渠道核销报表与手动赠卡', group: 'assets', icon: <Ticket className="h-4 w-4" /> },
-    { key: 'links', label: '资源与死链', desc: '全站缺失封面自检与视频播放线路批量测活', group: 'assets', icon: <Link2 className="h-4 w-4" /> },
-    { key: 'media', label: '孤儿清理', desc: '清理未被任何作品引用的冗余媒体与历史大图瘦身', group: 'assets', icon: <Trash2 className="h-4 w-4" /> },
-    { key: 'maintenance', label: '例行维护', desc: '清理超时未支付订单、回收过期 VIP 权限与检查定时发布队列', group: 'assets', icon: <Clock className="h-4 w-4" /> },
+    { key: 'inspect', label: '巡检与维护', desc: '媒体压缩与孤儿清理、全站资源与死链测活、过期订单与到期 VIP 清理', group: 'system', icon: <Activity className="h-4 w-4" /> },
     { key: 'notify', label: '站点设置与通知', desc: '站点基础信息、注册安全、全站公告、SEO 与消息推送', group: 'system', icon: <Bell className="h-4 w-4" /> },
     { key: 'integrations', label: '服务集成', desc: '邮件发信（SMTP / Resend）、在线支付、人机验证与对象存储', group: 'system', icon: <Wrench className="h-4 w-4" /> },
     { key: 'audit', label: '操作日志', desc: '追溯管理员在后台执行的全部关键配置与审核记录', group: 'system', icon: <ClipboardList className="h-4 w-4" /> },
@@ -1425,14 +1462,16 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         </div>
       </div>
 
-      {/* 可折叠分组侧栏抽屉（手机 & iPad 共用） */}
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex xl:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="运营工具箱导航抽屉"
-        >
+      {/* 可折叠分组侧栏抽屉（手机 & iPad 共用，Portal 至 body 且 z-[60] 避让顶栏） */}
+      {drawerOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[60] flex xl:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="运营工具箱导航抽屉"
+          >
           <div
             className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
             onClick={() => setDrawerOpen(false)}
@@ -1538,14 +1577,15 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </Link>
             </div>
           </aside>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* PC (>=1280px) 双栏工作区：固定 240px 分组侧栏 + 右侧 @container 主内容区 */}
       <div className="grid grid-cols-1 items-start gap-7 xl:grid-cols-[240px_minmax(0,1fr)]">
         <aside
           aria-label="运营工具箱导航"
-          className="hidden xl:sticky xl:top-[calc(var(--site-header-height,56px)+16px)] xl:flex xl:flex-col xl:gap-5 xl:border-r xl:pr-5"
+          className="hidden xl:sticky xl:top-[calc(var(--site-header-height,106px)+16px)] xl:flex xl:flex-col xl:gap-5 xl:border-r xl:pr-5"
           style={{ borderColor: 'var(--border)' }}
         >
           <div className="space-y-0.5 px-2">
@@ -1666,7 +1706,26 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </div>
           )}
 
-          {/* 概览指标卡仅在「待办审核」首页展示，避免在其他设置页制造视觉拥挤 */}
+          {/* 概览指标卡仅在「待办审核」首页展示；加载期间展示等高骨架屏消除 CLS 跳动 */}
+          {activeTab === 'review' && !overview && loadingOverview && (
+            <div
+              aria-label="正在加载运营概览指标"
+              className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6"
+            >
+              {Array.from({ length: 6 }, (_, idx) => (
+                <div
+                  key={idx}
+                  className="space-y-2 rounded-[10px] border p-3.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+                >
+                  <Skeleton className="h-3.5 w-16" />
+                  <Skeleton className="h-7 w-14" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              ))}
+            </div>
+          )}
+
           {activeTab === 'review' && overview && (
             <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
               {(
@@ -1772,7 +1831,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 暂无待审核的视频、图集或文章草稿。
               </p>
             ) : (
-              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+              <div className="divide-y divide-[var(--border)] rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
                 {overview.drafts.map((item) => (
                   <div key={`${item.type}-${item.id}`} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
                     <div className="min-w-0 space-y-1">
@@ -1918,7 +1977,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 暂无待审核评论。
               </p>
             ) : (
-              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+              <div className="divide-y divide-[var(--border)] rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
                 {overview.pendingComments.map((c) => {
                   const checked = selectedCommentIds.includes(c.id)
                   return (
@@ -2077,7 +2136,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   暂无待处理举报。
                 </p>
               ) : (
-                <div className="divide-y rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                <div className="divide-y divide-[var(--border)] rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
                   {overview.pendingReports.map((r) => {
                     const checked = selectedReportIds.includes(r.id)
                     const noteVal = reportNotes[r.id] || ''
@@ -2099,7 +2158,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--text)' }}>
                                 <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--warning)' }} />
-                                <span>{REPORT_REASON_MAP[r.reason] || r.reason}</span>
+                                <span>{getReportReasonLabel(r.reason, r.targetType)}</span>
                                 <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
                                   ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
                                 </span>
@@ -2169,7 +2228,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   )
                 }
                 return (
-                  <div className="divide-y rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                  <div className="divide-y divide-[var(--border)] rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
                     {hist.map((r) => (
                       <div key={r.id} className="flex flex-col justify-between gap-2 p-4 @xl:flex-row @xl:items-center">
                         <div className="min-w-0 space-y-1">
@@ -2185,7 +2244,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                               {r.status === 'resolved' ? '已处理' : '已忽略'}
                             </span>
                             <span className="font-medium" style={{ color: 'var(--text)' }}>
-                              {REPORT_REASON_MAP[r.reason] || r.reason}
+                              {getReportReasonLabel(r.reason, r.targetType)}
                             </span>
                             <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
                               ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
@@ -2267,7 +2326,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-6 @4xl:grid-cols-2">
             {/* 图集整包上传 / 服务器导入 */}
             <form
               onSubmit={handleBulkGallerySubmit}
@@ -2278,7 +2337,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 <div className="flex items-center gap-2">
                   <Images className="h-4 w-4" style={{ color: 'var(--accent)' }} />
                   <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                    图集 / 写真整包后台导入
+                    图集整包后台导入
                   </h2>
                 </div>
 
@@ -2290,11 +2349,23 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   <button
                     type="button"
                     onClick={() => setGallerySourceMode('upload')}
-                    className="inline-flex items-center gap-1 rounded-[4px] px-2.5 py-1 font-medium transition-colors"
-                    style={{
-                      backgroundColor: gallerySourceMode === 'upload' ? 'var(--accent)' : 'transparent',
-                      color: gallerySourceMode === 'upload' ? 'var(--accent-ink)' : 'var(--text-secondary)',
-                    }}
+                    className="inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                    style={
+                      gallerySourceMode === 'upload'
+                        ? {
+                            backgroundColor: 'var(--surface)',
+                            color: 'var(--text)',
+                            fontWeight: 600,
+                            border: '1px solid var(--border-strong)',
+                            boxShadow: 'var(--shadow-xs)',
+                          }
+                        : {
+                            backgroundColor: 'transparent',
+                            color: 'var(--text-secondary)',
+                            fontWeight: 500,
+                            border: '1px solid transparent',
+                          }
+                    }
                   >
                     <Upload className="h-3.5 w-3.5" />
                     本地上传
@@ -2302,11 +2373,23 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   <button
                     type="button"
                     onClick={() => setGallerySourceMode('server')}
-                    className="inline-flex items-center gap-1 rounded-[4px] px-2.5 py-1 font-medium transition-colors"
-                    style={{
-                      backgroundColor: gallerySourceMode === 'server' ? 'var(--accent)' : 'transparent',
-                      color: gallerySourceMode === 'server' ? 'var(--accent-ink)' : 'var(--text-secondary)',
-                    }}
+                    className="inline-flex items-center gap-1 rounded-[5px] px-2.5 py-1 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                    style={
+                      gallerySourceMode === 'server'
+                        ? {
+                            backgroundColor: 'var(--surface)',
+                            color: 'var(--text)',
+                            fontWeight: 600,
+                            border: '1px solid var(--border-strong)',
+                            boxShadow: 'var(--shadow-xs)',
+                          }
+                        : {
+                            backgroundColor: 'transparent',
+                            color: 'var(--text-secondary)',
+                            fontWeight: 500,
+                            border: '1px solid transparent',
+                          }
+                    }
                   >
                     <HardDrive className="h-3.5 w-3.5" />
                     服务器文件
@@ -2347,7 +2430,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   className="h-11 w-full min-w-0 rounded-[6px] border px-3 text-base sm:h-10 sm:text-sm"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                 >
-                  <option value="portrait">人像写真（3:4 竖图）</option>
+                  <option value="portrait">人像图集（3:4 竖图）</option>
                   <option value="photo">精选图集（4:3 横图）</option>
                 </select>
 
@@ -2468,7 +2551,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                       该目录暂无压缩包或图片。请将 .zip / .tar.gz 或图片文件夹上传到服务器的 <code className="font-mono">imports/</code> 目录后点击刷新。
                     </p>
                   ) : (
-                    <div className="max-h-56 divide-y overflow-y-auto rounded border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                    <div className="max-h-56 divide-y divide-[var(--border)] overflow-y-auto rounded border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
                       {serverFiles.map((item) => {
                         const checked = selectedServerPaths.includes(item.relPath)
                         return (
@@ -2646,7 +2729,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
                   {(showVideoPreview || videoDryRun.errorCount > 0) && (
                     <div
-                      className="max-h-44 divide-y overflow-y-auto rounded-[5px] border text-[11px]"
+                      className="max-h-44 divide-y divide-[var(--border)] overflow-y-auto rounded-[5px] border text-[11px]"
                       style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
                     >
                       {(showVideoPreview ? videoDryRun.rows : videoDryRun.rows.filter((r) => r.errors.length > 0 || r.warnings.length > 0)).map((row) => (
@@ -2767,7 +2850,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 暂无后台导入任务记录。
               </p>
             ) : (
-              <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)' }}>
+              <div className="divide-y divide-[var(--border)] rounded-[6px] border" style={{ borderColor: 'var(--border)' }}>
                 {importJobs.map((job) => {
                   const pct =
                     job.status === 'completed'
@@ -2891,7 +2974,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
       {/* Tab 3: 卡密与 VIP 管理 */}
       {activeTab === 'vip' && (
-        <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-6 @4xl:grid-cols-2">
           <form
             onSubmit={handleGenerateCodes}
             className="space-y-4 rounded-[10px] border p-5"
@@ -3208,8 +3291,50 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         </div>
       )}
 
-      {/* Tab 4: 孤儿媒体扫描与清理 + 数据库例行维护 */}
-      {activeTab === 'media' && (
+      {/* Tab 4: 巡检与维护（合并媒体压缩与孤儿清理 / 资源与死链测活 / 过期订单与 VIP 清理） */}
+      {activeTab === 'inspect' && (
+        <div className="space-y-5">
+          <div
+            role="tablist"
+            aria-label="巡检与维护子模块"
+            className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            {(
+              [
+                { key: 'media', label: '媒体压缩与孤儿清理', icon: <Trash2 className="h-3.5 w-3.5" /> },
+                { key: 'links', label: '资源与死链测活', icon: <Link2 className="h-3.5 w-3.5" /> },
+                { key: 'maintenance', label: '过期订单与 VIP 清理', icon: <Clock className="h-3.5 w-3.5" /> },
+              ] as const
+            ).map((sub) => {
+              const active = inspectSubTab === sub.key
+              return (
+                <button
+                  key={sub.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => switchInspectSub(sub.key)}
+                  className="touch-manipulation relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 py-2 text-[13px] transition-colors"
+                  style={{
+                    color: active ? 'var(--text)' : 'var(--text-muted)',
+                    fontWeight: active ? 600 : 500,
+                  }}
+                >
+                  {sub.icon}
+                  <span>{sub.label}</span>
+                  {active && (
+                    <span
+                      className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {inspectSubTab === 'media' && (
         <div className="space-y-5">
           <div
             className="space-y-4 rounded-[6px] border p-5"
@@ -3384,9 +3509,23 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 </button>
                 <button
                   type="button"
-                  disabled={busyKey === 'run-compress'}
+                  disabled={
+                    busyKey === 'run-compress' ||
+                    !compressScan ||
+                    compressScan.totalOversized === 0 ||
+                    Boolean(compressScan.s3Enabled)
+                  }
+                  title={
+                    !compressScan
+                      ? '请先点击「扫描大图」检测可压缩图片'
+                      : compressScan.s3Enabled
+                        ? '当前已启用 S3/R2 对象存储，本地批量压缩不可用'
+                        : compressScan.totalOversized === 0
+                          ? '未扫出超过当前阈值的大图'
+                          : '压缩本批最多 20 张本地大图'
+                  }
                   onClick={() => void handleRunCompressBatch()}
-                  className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:min-h-9"
+                  className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-9"
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
                 >
                   {busyKey === 'run-compress' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
@@ -3567,8 +3706,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         </div>
       )}
 
-      {/* 独立例行维护区：dry-run 数量预览 + 二次确认 */}
-      {activeTab === 'maintenance' && (
+      {/* 子模块 3：过期订单与 VIP 清理 */}
+      {inspectSubTab === 'maintenance' && (
         <div className="space-y-5">
           <div
             className="space-y-4 rounded-[10px] border p-5"
@@ -3580,7 +3719,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   过期订单 / 到期 VIP 清理 &amp; 定时发布状态
                 </h2>
                 <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  自动执行预检（dry-run）统计受影响条目数，经二次确认后再关闭超时待支付订单与回收过期 VIP 权限。
+                  自动执行预检（仅统计不修改）汇总受影响条目数，经二次确认后再关闭超时待支付订单与回收过期 VIP 权限。
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -3596,7 +3735,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5" />
                   )}
-                  重新预检（dry-run）
+                  重新预检（仅统计不修改）
                 </button>
                 <button
                   type="button"
@@ -3703,15 +3842,15 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             ) : (
               <div className="flex items-center gap-2 py-4 text-xs" style={{ color: 'var(--text-muted)' }}>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>正在执行预检统计（dry-run）...</span>
+                <span>正在执行预检统计（仅统计不修改）...</span>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Tab 5: 视频死链巡检 */}
-      {activeTab === 'links' && (
+      {/* 子模块 2：资源与死链测活 */}
+      {inspectSubTab === 'links' && (
         <div className="space-y-6">
           <AdminAssetAuditPanel onMessage={showMsg} />
           <div
@@ -3800,7 +3939,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   本批次所有视频播放链接均正常可访问！
                 </p>
               ) : (
-                <div className="divide-y rounded-[6px] border" style={{ borderColor: 'var(--border)' }}>
+                <div className="divide-y divide-[var(--border)] rounded-[6px] border" style={{ borderColor: 'var(--border)' }}>
                   {linkResult.broken.map((item, idx) => (
                     <div key={`${item.videoId}-${idx}`} className="flex flex-col justify-between gap-2 p-3.5 sm:flex-row sm:items-center">
                       <div className="min-w-0 space-y-1">
@@ -3830,6 +3969,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             </div>
           )}
           </div>
+        </div>
+      )}
         </div>
       )}
 

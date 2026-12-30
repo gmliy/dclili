@@ -1,6 +1,6 @@
 'use client'
 
-import { Calendar, ChevronLeft, ChevronRight, Clock, FileUp, Trash2, Upload, X } from 'lucide-react'
+import { Calendar, ChevronLeft, ChevronRight, Clock, FileUp, Lock, Trash2, Upload, X } from 'lucide-react'
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 
 /* ============================================================================
@@ -11,6 +11,7 @@ export function ToggleSwitch({
   checked,
   onChange,
   disabled = false,
+  disabledText = '已锁定',
   label,
   description,
   id,
@@ -19,6 +20,7 @@ export function ToggleSwitch({
   checked: boolean
   onChange: (next: boolean) => void
   disabled?: boolean
+  disabledText?: string
   label?: React.ReactNode
   description?: React.ReactNode
   id?: string
@@ -26,17 +28,31 @@ export function ToggleSwitch({
 }) {
   const autoId = useId()
   const switchId = id || autoId
+  const effectiveChecked = disabled && !checked ? false : checked
 
   return (
     <div className={`flex items-center justify-between gap-3 ${className}`}>
       {(label || description) && (
         <label
           htmlFor={switchId}
-          className={`min-w-0 flex-1 select-none ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+          className={`min-w-0 flex-1 select-none ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
         >
           {label && (
-            <span className="block text-xs font-medium leading-snug" style={{ color: 'var(--text)' }}>
-              {label}
+            <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium leading-snug" style={{ color: disabled ? 'var(--text-secondary)' : 'var(--text)' }}>
+              <span>{label}</span>
+              {disabled && (
+                <span
+                  className="inline-flex items-center gap-0.5 rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                  style={{
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <Lock className="h-2.5 w-2.5" />
+                  <span>{disabledText}</span>
+                </span>
+              )}
             </span>
           )}
           {description && (
@@ -50,28 +66,49 @@ export function ToggleSwitch({
         id={switchId}
         type="button"
         role="switch"
-        aria-checked={checked}
+        aria-checked={effectiveChecked}
+        aria-disabled={disabled}
         disabled={disabled}
         onClick={() => {
           if (!disabled) onChange(!checked)
         }}
-        className="touch-manipulation relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end disabled:cursor-not-allowed disabled:opacity-50"
+        className="touch-manipulation relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-end disabled:cursor-not-allowed"
       >
         <span
           className="relative inline-flex h-6 w-11 items-center rounded-full border transition-colors duration-150"
-          style={{
-            backgroundColor: checked ? 'var(--accent)' : 'var(--surface-muted)',
-            borderColor: checked ? 'var(--accent)' : 'var(--border-strong)',
-          }}
+          style={
+            disabled
+              ? {
+                  backgroundColor: 'var(--surface-muted)',
+                  borderColor: 'var(--border-strong)',
+                  borderStyle: 'dashed',
+                }
+              : effectiveChecked
+                ? {
+                    backgroundColor: 'var(--accent)',
+                    borderColor: 'var(--accent)',
+                  }
+                : {
+                    backgroundColor: 'var(--border-strong)',
+                    borderColor: 'var(--border-strong)',
+                  }
+          }
         >
           <span
-            className="inline-block h-4 w-4 rounded-full transition-transform duration-150"
+            className="inline-flex h-4 w-4 items-center justify-center rounded-full transition-transform duration-150"
             style={{
-              backgroundColor: checked ? 'var(--accent-ink)' : 'var(--surface)',
-              transform: checked ? 'translateX(22px)' : 'translateX(3px)',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.2)',
+              backgroundColor: disabled
+                ? 'var(--surface-subtle)'
+                : effectiveChecked
+                  ? 'var(--accent-ink)'
+                  : 'var(--surface)',
+              border: disabled ? '1px solid var(--border-strong)' : 'none',
+              transform: effectiveChecked ? 'translateX(22px)' : 'translateX(3px)',
+              boxShadow: disabled ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.24)',
             }}
-          />
+          >
+            {disabled && <Lock className="h-2.5 w-2.5" style={{ color: 'var(--text-muted)' }} />}
+          </span>
         </span>
       </button>
     </div>

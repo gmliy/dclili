@@ -572,61 +572,85 @@ export function AdminIntegrationsPanel({
 
   return (
     <form onSubmit={handleSave} className="max-w-[980px] space-y-5">
-      {/* 二级 Tab 独立占一行，杜绝与保存按钮互相挤压 */}
+      {/* 二级 Tab 独立占一行，杜绝与保存按钮互相挤压，并附带状态圆点图例 */}
       <div
-        role="tablist"
-        aria-label="服务集成类别"
-        className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b"
+        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b"
         style={{ borderColor: 'var(--border)' }}
       >
-        {sectionTabs.map((tab) => {
-          const active = activeSection === tab.key
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveSection(tab.key)}
-              className="touch-manipulation relative inline-flex min-h-[44px] shrink-0 items-center gap-2 py-2 text-[13px] transition-colors"
-              style={{
-                color: active ? 'var(--text)' : 'var(--text-muted)',
-                fontWeight: active ? 600 : 500,
-              }}
-            >
-              <span
-                className="h-1.5 w-1.5 rounded-full"
+        <div
+          role="tablist"
+          aria-label="服务集成类别"
+          className="flex flex-wrap items-center gap-x-6 gap-y-1"
+        >
+          {sectionTabs.map((tab) => {
+            const active = activeSection === tab.key
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveSection(tab.key)}
+                className="touch-manipulation relative inline-flex min-h-[44px] shrink-0 items-center gap-2 py-2 text-[13px] transition-colors"
                 style={{
-                  backgroundColor:
-                    tab.dotState === 'enabled'
-                      ? 'var(--success)'
-                      : tab.dotState === 'configured_disabled'
-                        ? 'var(--warning)'
-                        : 'var(--border-strong)',
+                  color: active ? 'var(--text)' : 'var(--text-muted)',
+                  fontWeight: active ? 600 : 500,
                 }}
-              />
-              {tab.icon}
-              <span>{tab.label}</span>
-              {tab.badge && (
+              >
                 <span
-                  className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full"
                   style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    color: 'var(--text-secondary)',
+                    backgroundColor:
+                      tab.dotState === 'enabled'
+                        ? 'var(--success)'
+                        : tab.dotState === 'configured_disabled'
+                          ? 'var(--warning)'
+                          : 'var(--border-strong)',
                   }}
-                >
-                  {tab.badge}
-                </span>
-              )}
-              {active && (
-                <span
-                  className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
-                  style={{ backgroundColor: 'var(--accent)' }}
                 />
-              )}
-            </button>
-          )
-        })}
+                {tab.icon}
+                <span>{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                    style={{
+                      backgroundColor: 'var(--surface-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+                {active && (
+                  <span
+                    className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        <div
+          aria-label="服务状态圆点图例"
+          className="flex flex-wrap items-center gap-3 pb-2 text-[11px] sm:pb-0"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--success)' }} />
+            <span>已启用</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--warning)' }} />
+            <span>已配置未启用</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+            <span>未配置</span>
+          </span>
+        </div>
       </div>
 
       {/* 独立操作栏：明确标明保存范围（刷新 / 保存全部服务集成） */}

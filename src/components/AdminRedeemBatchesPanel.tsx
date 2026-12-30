@@ -261,7 +261,7 @@ export function AdminRedeemBatchesPanel({
                   <th className="px-3.5 py-2.5 text-right font-medium">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              <tbody className="divide-y divide-[var(--border)]">
                 {batches.map((b) => {
                   const isUngrouped = b.batch === '未分组批次'
                   const csvUrl = isUngrouped

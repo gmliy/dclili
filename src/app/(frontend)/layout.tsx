@@ -221,8 +221,34 @@ export default async function FrontendLayout({ children }: { children: React.Rea
   if (runtimeS3.signedUrls) {
     addOrigin(runtimeS3.endpoint)
   }
+  const activeAnnouncement = (() => {
+    if (settings.announcementEnabled === false) return ''
+    const raw = (settings.announcement || '').trim()
+    if (!raw) return ''
+    if (settings.announcementExpiresAt) {
+      const expMs = new Date(settings.announcementExpiresAt).getTime()
+      if (Number.isFinite(expMs) && expMs <= Date.now()) return ''
+    }
+    if (dismissedAnnToken && dismissedAnnToken === hashAnnouncementToken(raw)) return ''
+    return raw
+  })()
+  const userVipDaysLeft = user ? getVipRemainingDays(user) : null
+  const hasVipExpiryBanner =
+    !hideVipBanner &&
+    typeof userVipDaysLeft === 'number' &&
+    userVipDaysLeft > 0 &&
+    userVipDaysLeft <= 7
+  const initialHeaderHeightPx =
+    (activeAnnouncement ? 48 : 0) + (hasVipExpiryBanner ? 44 : 0) + 56
+
   return (
-    <html lang="zh-CN" data-theme="light" data-theme-pref="system" suppressHydrationWarning>
+    <html
+      lang="zh-CN"
+      data-theme="light"
+      data-theme-pref="system"
+      style={{ '--site-header-height': `${initialHeaderHeightPx}px` } as React.CSSProperties}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         {preconnectOrigins.map((origin) => (
@@ -277,17 +303,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
         <SiteHeader
           siteName={settings.siteName || 'DCLILI'}
           logoText={settings.logoText || 'DC'}
-          announcement={(() => {
-            if (settings.announcementEnabled === false) return ''
-            const raw = (settings.announcement || '').trim()
-            if (!raw) return ''
-            if (settings.announcementExpiresAt) {
-              const expMs = new Date(settings.announcementExpiresAt).getTime()
-              if (Number.isFinite(expMs) && expMs <= Date.now()) return ''
-            }
-            if (dismissedAnnToken && dismissedAnnToken === hashAnnouncementToken(raw)) return ''
-            return raw
-          })()}
+          announcement={activeAnnouncement}
           hideVipBanner={hideVipBanner}
           announcementLink={settings.announcementLink || ''}
           announcementTone={(settings.announcementTone as 'default' | 'vip' | 'warning') || 'default'}
@@ -304,7 +320,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
                   avatarUrl,
                   role: user.role,
                   isVipActive: hasVipAccess(user),
-                  vipDaysLeft: getVipRemainingDays(user),
+                  vipDaysLeft: userVipDaysLeft,
                 }
               : null
           }

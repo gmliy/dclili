@@ -2,9 +2,11 @@
 
 import {
   CheckSquare,
+  ChevronUp,
   ExternalLink,
   Image as ImageIcon,
   Loader2,
+  MoreHorizontal,
   Pin,
   PinOff,
   RefreshCw,
@@ -15,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { AccessLevel, TargetCollection } from '@/payload-types'
 
@@ -44,7 +47,7 @@ type AdminBulkContentPanelProps = {
 
 const COLLECTION_LABELS: Record<TargetCollection, string> = {
   videos: '视频',
-  galleries: '图集/写真',
+  galleries: '图集',
   articles: '文章',
 }
 
@@ -89,6 +92,8 @@ export function AdminBulkContentPanel({
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false)
+  const moreActionsRef = useRef<HTMLDivElement | null>(null)
 
   // 批量操作参数
   const [targetLevel, setTargetLevel] = useState<AccessLevel>('vip')
@@ -103,6 +108,31 @@ export function AdminBulkContentPanel({
     Boolean(categoryFilter),
     Boolean(tagFilter),
   ].filter(Boolean).length
+
+  useEffect(() => {
+    if (!moreActionsOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(e.target as Node)) {
+        setMoreActionsOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreActionsOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [moreActionsOpen])
+
+  useEffect(() => {
+    if (selectedIds.length === 0) {
+      setMoreActionsOpen(false)
+      setConfirmDelete(false)
+    }
+  }, [selectedIds.length])
 
   useEffect(() => {
     if (!filterDrawerOpen) return
@@ -269,6 +299,7 @@ export function AdminBulkContentPanel({
         return
       }
       onMessage('ok', data.message || '批量操作成功')
+      setMoreActionsOpen(false)
       await loadList(page)
       onChanged?.()
     } catch {
@@ -405,13 +436,49 @@ export function AdminBulkContentPanel({
           )}
         </div>
 
-        {/* iPad / PC 多维内联筛选网格（含按标签筛选） */}
-        <div className="hidden gap-2.5 md:grid md:grid-cols-3 @4xl:grid-cols-6">
+        {/* iPad / PC 多维内联筛选网格（搜索框独立加宽，避免 placeholder 被截断） */}
+        <div className="hidden gap-2.5 md:grid md:grid-cols-6 @4xl:grid-cols-12">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void loadList(1)
+            }}
+            className="flex min-w-0 items-center gap-1.5 md:col-span-6 @4xl:col-span-4"
+          >
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                style={{ color: 'var(--text-muted)' }}
+              />
+              <input
+                type="search"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="搜索标题关键词..."
+                className="h-10 w-full min-w-0 rounded-[6px] border pl-8 pr-2.5 text-xs"
+                style={selectStyle}
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              aria-label="搜索并刷新列表"
+              className="touch-manipulation inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text)',
+              }}
+            >
+              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            </button>
+          </form>
+
           <select
             aria-label="按发布状态筛选"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs"
+            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-2 @4xl:col-span-2"
             style={selectStyle}
           >
             <option value="all">全部状态</option>
@@ -424,7 +491,7 @@ export function AdminBulkContentPanel({
             aria-label="按权限等级筛选"
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs"
+            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-2 @4xl:col-span-2"
             style={selectStyle}
           >
             <option value="all">全部权限</option>
@@ -437,7 +504,7 @@ export function AdminBulkContentPanel({
             aria-label="排序方式"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'created' | 'published' | 'views')}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs"
+            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-2 @4xl:col-span-2"
             style={selectStyle}
           >
             <option value="created">按最新创建</option>
@@ -449,7 +516,7 @@ export function AdminBulkContentPanel({
             aria-label="按分类筛选"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs"
+            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-3 @4xl:col-span-2"
             style={selectStyle}
           >
             <option value="">全部分类</option>
@@ -464,7 +531,7 @@ export function AdminBulkContentPanel({
             aria-label="按标签筛选"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs"
+            className="h-10 min-w-0 rounded-[6px] border px-3 text-xs md:col-span-3 @4xl:col-span-3"
             style={selectStyle}
           >
             <option value="">全部标签</option>
@@ -474,61 +541,27 @@ export function AdminBulkContentPanel({
               </option>
             ))}
           </select>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void loadList(1)
-            }}
-            className="flex min-w-0 items-center gap-1.5"
-          >
-            <div className="relative min-w-0 flex-1">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                style={{ color: 'var(--text-muted)' }}
-              />
-              <input
-                type="search"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜索标题..."
-                className="h-10 w-full min-w-0 rounded-[6px] border pl-8 pr-2.5 text-xs"
-                style={selectStyle}
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              aria-label="刷新列表"
-              className="touch-manipulation inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border text-xs font-medium"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text)',
-              }}
-            >
-              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            </button>
-          </form>
         </div>
       </div>
 
-      {/* 手机端筛选抽屉 */}
-      {filterDrawerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end md:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="内容筛选抽屉"
-        >
+      {/* 手机端筛选抽屉（Portal 至 body 且 z-[60]，避免顶栏裁切） */}
+      {filterDrawerOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-            onClick={() => setFilterDrawerOpen(false)}
-          />
-          <div
-            className="animate-drawer-right relative z-10 flex h-full w-[320px] max-w-[88vw] flex-col border-l p-4 pb-[calc(2rem+env(safe-area-inset-bottom))]"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            className="fixed inset-0 z-[60] flex justify-end md:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="内容筛选抽屉"
           >
+            <div
+              className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+              onClick={() => setFilterDrawerOpen(false)}
+            />
+            <div
+              className="animate-drawer-right relative z-10 flex h-full w-[320px] max-w-[88vw] flex-col border-l p-4 pb-[calc(2rem+env(safe-area-inset-bottom))]"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
             <div className="mb-4 flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
               <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
                 筛选条件
@@ -638,8 +671,9 @@ export function AdminBulkContentPanel({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* 列表顶栏：全选本页 + 提示 */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
@@ -676,7 +710,7 @@ export function AdminBulkContentPanel({
         </p>
       ) : (
         <div
-          className="divide-y overflow-hidden rounded-[10px] border"
+          className="divide-y divide-[var(--border)] overflow-hidden rounded-[10px] border"
           style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
         >
           {items.map((item) => {
@@ -836,216 +870,271 @@ export function AdminBulkContentPanel({
         </div>
       )}
 
-      {/* 勾选后底部 Sticky 浮现的批量操作栏 */}
+      {/* 勾选后底部 Sticky 浮现的紧凑单行批量操作栏（不透明高对比背景，多余操作收进弹层） */}
       {selectedIds.length > 0 && (
         <div
+          ref={moreActionsRef}
           role="region"
           aria-label="已选内容批量操作栏"
-          className="glass-panel sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 space-y-2.5 rounded-[10px] p-3.5 md:bottom-4"
+          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 rounded-[10px] border px-3 py-2.5 md:bottom-4"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-lg)',
+          }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="tabular-nums font-semibold" style={{ color: 'var(--text)' }}>
-                已勾选 {selectedIds.length} 项内容
+          {/* 展开的「更多批量操作」弹层 */}
+          {moreActionsOpen && (
+            <div
+              role="dialog"
+              aria-label="更多批量操作"
+              className="mb-2.5 space-y-2.5 rounded-[8px] border p-3"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                  更多批量操作（已选 {selectedIds.length} 项）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMoreActionsOpen(false)}
+                  aria-label="收起更多操作"
+                  className="touch-manipulation inline-flex h-7 w-7 items-center justify-center rounded-[5px] border hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void runBatchAction('pin')}
+                  className="touch-manipulation inline-flex min-h-[36px] items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                >
+                  <Pin className="h-3.5 w-3.5" />
+                  <span>批量置顶</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void runBatchAction('unpin')}
+                  className="touch-manipulation inline-flex min-h-[36px] items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                >
+                  <PinOff className="h-3.5 w-3.5" />
+                  <span>取消置顶</span>
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="目标权限等级"
+                    value={targetLevel}
+                    onChange={(e) => setTargetLevel(e.target.value as AccessLevel)}
+                    className="h-[36px] rounded-[6px] border px-2 text-base sm:text-xs"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  >
+                    <option value="public">改为公开</option>
+                    <option value="login">改为登录可见</option>
+                    <option value="vip">改为 VIP 专属</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void runBatchAction('setAccessLevel')}
+                    className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                  >
+                    改权限
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="目标分类"
+                    value={targetCategoryId}
+                    onChange={(e) => setTargetCategoryId(e.target.value)}
+                    className="h-[36px] max-w-[140px] rounded-[6px] border px-2 text-base sm:text-xs"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  >
+                    <option value="">选择分类...</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={String(c.id)}>{c.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={submitting || !targetCategoryId}
+                    onClick={() => void runBatchAction('setCategory')}
+                    className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                  >
+                    设分类
+                  </button>
+                </div>
+
+                {tags.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="目标标签"
+                      value={targetTagId}
+                      onChange={(e) => setTargetTagId(e.target.value)}
+                      className="h-[36px] max-w-[140px] rounded-[6px] border px-2 text-base sm:text-xs"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                    >
+                      <option value="">选择标签...</option>
+                      {tags.map((t) => (
+                        <option key={t.id} value={String(t.id)}>#{t.name}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={submitting || !targetTagId}
+                      onClick={() => void runBatchAction('addTag')}
+                      className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                    >
+                      加标签
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting || !targetTagId}
+                      onClick={() => void runBatchAction('removeTag')}
+                      className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                    >
+                      移标签
+                    </button>
+                  </div>
+                )}
+
+                {seriesList.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="目标专题合集"
+                      value={targetSeriesId}
+                      onChange={(e) => setTargetSeriesId(e.target.value)}
+                      className="h-[36px] max-w-[150px] rounded-[6px] border px-2 text-base sm:text-xs"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                    >
+                      <option value="">选择专题...</option>
+                      {seriesList.map((s) => (
+                        <option key={s.id} value={String(s.id)}>{s.title}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={submitting || !targetSeriesId}
+                      onClick={() => void runBatchAction('addToSeries')}
+                      className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                    >
+                      加入专题
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 紧凑单行主操作栏 */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="tabular-nums shrink-0 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                已选 {selectedIds.length} 项
               </span>
               <button
                 type="button"
+                aria-label="清空已选内容"
+                title="清空已选内容"
                 onClick={() => {
                   setSelectedIds([])
                   setConfirmDelete(false)
+                  setMoreActionsOpen(false)
                 }}
-                className="text-[11px] underline underline-offset-2 opacity-80 hover:opacity-100"
-                style={{ color: 'var(--text-secondary)' }}
+                className="touch-manipulation inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border transition-colors hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface-subtle)' }}
               >
-                取消选择
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
 
-            {/* 批量删除二次确认 */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               {confirmDelete ? (
                 <>
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => void runBatchAction('delete')}
-                    className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
+                    className="touch-manipulation inline-flex min-h-[36px] items-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
                     style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>确认永久删除 ({selectedIds.length})</span>
+                    <span>确认删除 ({selectedIds.length})</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="touch-manipulation min-h-[38px] rounded-[6px] border px-2.5 text-xs"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                    className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface-subtle)' }}
                   >
                     取消
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => setConfirmDelete(true)}
-                  className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
-                  style={{ borderColor: 'var(--danger)', color: 'var(--danger)', backgroundColor: 'var(--surface)' }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>批量删除</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void runBatchAction('publish')}
+                    className="touch-manipulation min-h-[36px] rounded-[6px] px-3 text-xs font-medium disabled:opacity-45"
+                    style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                  >
+                    发布
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void runBatchAction('draft')}
+                    className="touch-manipulation min-h-[36px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                    style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                  >
+                    下架
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={moreActionsOpen}
+                    onClick={() => setMoreActionsOpen((v) => !v)}
+                    className="touch-manipulation inline-flex min-h-[36px] items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                    style={{
+                      backgroundColor: moreActionsOpen ? 'var(--surface-hover)' : 'var(--surface-subtle)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text)',
+                    }}
+                  >
+                    {moreActionsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <MoreHorizontal className="h-3.5 w-3.5" />}
+                    <span className="hidden sm:inline">更多</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setConfirmDelete(true)}
+                    aria-label="批量删除已选内容"
+                    title="批量删除"
+                    className="touch-manipulation inline-flex min-h-[36px] items-center gap-1 rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
+                    style={{ borderColor: 'var(--danger)', color: 'var(--danger)', backgroundColor: 'var(--surface)' }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">删除</span>
+                  </button>
+                </>
               )}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void runBatchAction('publish')}
-              className="touch-manipulation min-h-[38px] rounded-[6px] px-3 text-xs font-medium disabled:opacity-45"
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-            >
-              批量发布
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void runBatchAction('draft')}
-              className="touch-manipulation min-h-[38px] rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-            >
-              批量下架
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void runBatchAction('pin')}
-              className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-            >
-              <Pin className="h-3.5 w-3.5" />
-              <span>批量置顶</span>
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void runBatchAction('unpin')}
-              className="touch-manipulation inline-flex min-h-[38px] items-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-            >
-              <PinOff className="h-3.5 w-3.5" />
-              <span>取消置顶</span>
-            </button>
-
-            <div className="flex items-center gap-1.5">
-              <select
-                aria-label="目标权限等级"
-                value={targetLevel}
-                onChange={(e) => setTargetLevel(e.target.value as AccessLevel)}
-                className="h-[38px] rounded-[6px] border px-2 text-base sm:text-xs"
-                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <option value="public">改为公开</option>
-                <option value="login">改为登录可见</option>
-                <option value="vip">改为 VIP 专属</option>
-              </select>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void runBatchAction('setAccessLevel')}
-                className="touch-manipulation min-h-[38px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
-                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-              >
-                改权限
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <select
-                aria-label="目标分类"
-                value={targetCategoryId}
-                onChange={(e) => setTargetCategoryId(e.target.value)}
-                className="h-[38px] max-w-[140px] rounded-[6px] border px-2 text-base sm:text-xs"
-                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <option value="">选择分类...</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={String(c.id)}>{c.name}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                disabled={submitting || !targetCategoryId}
-                onClick={() => void runBatchAction('setCategory')}
-                className="touch-manipulation min-h-[38px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
-                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-              >
-                设分类
-              </button>
-            </div>
-
-            {tags.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <select
-                  aria-label="目标标签"
-                  value={targetTagId}
-                  onChange={(e) => setTargetTagId(e.target.value)}
-                  className="h-[38px] max-w-[140px] rounded-[6px] border px-2 text-base sm:text-xs"
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-                >
-                  <option value="">选择标签...</option>
-                  {tags.map((t) => (
-                    <option key={t.id} value={String(t.id)}>#{t.name}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={submitting || !targetTagId}
-                  onClick={() => void runBatchAction('addTag')}
-                  className="touch-manipulation min-h-[38px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-                >
-                  加标签
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting || !targetTagId}
-                  onClick={() => void runBatchAction('removeTag')}
-                  className="touch-manipulation min-h-[38px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                >
-                  移标签
-                </button>
-              </div>
-            )}
-
-            {seriesList.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <select
-                  aria-label="目标专题合集"
-                  value={targetSeriesId}
-                  onChange={(e) => setTargetSeriesId(e.target.value)}
-                  className="h-[38px] max-w-[150px] rounded-[6px] border px-2 text-base sm:text-xs"
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-                >
-                  <option value="">选择专题...</option>
-                  {seriesList.map((s) => (
-                    <option key={s.id} value={String(s.id)}>{s.title}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={submitting || !targetSeriesId}
-                  onClick={() => void runBatchAction('addToSeries')}
-                  className="touch-manipulation min-h-[38px] rounded-[6px] border px-2.5 text-xs font-medium disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-                >
-                  加入专题
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}

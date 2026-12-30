@@ -191,6 +191,27 @@ const TYPE_LABEL: Record<string, string> = {
   articles: '文章',
 }
 
+function safeTruncateChars(raw: string, maxChars = 24): string {
+  const cleaned = raw.replace(/\uFFFD+/g, '').trim()
+  const chars = Array.from(cleaned)
+  if (chars.length <= maxChars) return cleaned
+  return `${chars.slice(0, maxChars).join('')}…`
+}
+
+const SEG_ACTIVE_STYLE: React.CSSProperties = {
+  backgroundColor: 'var(--surface)',
+  color: 'var(--text)',
+  fontWeight: 600,
+  boxShadow: 'var(--shadow-xs)',
+  border: '1px solid var(--border-strong)',
+}
+
+const SEG_IDLE_STYLE: React.CSSProperties = {
+  backgroundColor: 'transparent',
+  color: 'var(--text-secondary)',
+  border: '1px solid transparent',
+}
+
 function formatRevenue(cnyCents: number, usdCents: number): string {
   const parts: string[] = []
   if (cnyCents > 0 || usdCents === 0) parts.push(`¥${(cnyCents / 100).toFixed(2)}`)
@@ -881,12 +902,8 @@ export function AdminAnalyticsPanel({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setTrendDays(d)}
-                  className="tabular-nums min-h-8 rounded-[4px] px-2.5 text-xs font-medium transition-colors"
-                  style={
-                    active
-                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                      : { color: 'var(--text-secondary)' }
-                  }
+                  className="tabular-nums min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                  style={active ? SEG_ACTIVE_STYLE : SEG_IDLE_STYLE}
                 >
                   {d}天
                 </button>
@@ -1027,9 +1044,9 @@ export function AdminAnalyticsPanel({
 
       {/* 看板分区视图切换 + 快捷锚点导航（动态避让顶部吸顶导航栏，折行展示杜绝盲滑） */}
       <div
-        className="sticky top-[calc(var(--site-header-height,56px)+8px)] z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 backdrop-blur-md"
+        className="sticky top-[calc(var(--site-header-height,106px)+8px)] z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 backdrop-blur-md"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg) 94%, transparent)',
+          backgroundColor: 'color-mix(in srgb, var(--bg) 96%, transparent)',
           borderColor: 'var(--border)',
         }}
       >
@@ -1055,12 +1072,8 @@ export function AdminAnalyticsPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setViewSection(tab.key)}
-                className="touch-manipulation inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-[6px] px-3 text-xs font-medium transition-colors sm:min-h-8"
-                style={
-                  active
-                    ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { color: 'var(--text-secondary)' }
-                }
+                className="touch-manipulation inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-[6px] px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)] sm:min-h-8"
+                style={active ? SEG_ACTIVE_STYLE : SEG_IDLE_STYLE}
               >
                 <span>{tab.label}</span>
                 {tab.badge > 0 && (
@@ -1068,7 +1081,7 @@ export function AdminAnalyticsPanel({
                     className="tabular-nums rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none"
                     style={
                       active
-                        ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
+                        ? { backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }
                         : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
                     }
                   >
@@ -1379,7 +1392,7 @@ export function AdminAnalyticsPanel({
           {(
             [
               { key: 'videos', label: '视频频道', stat: data.contentDistribution.videos },
-              { key: 'galleries', label: '图集与写真', stat: data.contentDistribution.galleries },
+              { key: 'galleries', label: '图集频道', stat: data.contentDistribution.galleries },
               { key: 'articles', label: '专栏文章', stat: data.contentDistribution.articles },
             ] as const
           ).map(({ key, label, stat }) => {
@@ -1468,8 +1481,8 @@ export function AdminAnalyticsPanel({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div
-                className="inline-flex rounded-[6px] p-0.5"
-                style={{ backgroundColor: 'var(--surface-subtle)' }}
+                className="inline-flex rounded-[6px] border p-0.5"
+                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
               >
                 {(
                   [
@@ -1481,20 +1494,16 @@ export function AdminAnalyticsPanel({
                     key={mode.key}
                     type="button"
                     onClick={() => setTrendView(mode.key)}
-                    className="min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors"
-                    style={
-                      trendView === mode.key
-                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                        : { color: 'var(--text-secondary)' }
-                    }
+                    className="min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                    style={trendView === mode.key ? SEG_ACTIVE_STYLE : SEG_IDLE_STYLE}
                   >
                     {mode.label}
                   </button>
                 ))}
               </div>
               <div
-                className="inline-flex rounded-[6px] p-0.5"
-                style={{ backgroundColor: 'var(--surface-subtle)' }}
+                className="inline-flex flex-wrap rounded-[6px] border p-0.5"
+                style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
               >
               {(
                 [
@@ -1509,12 +1518,8 @@ export function AdminAnalyticsPanel({
                   key={tab.key}
                   type="button"
                   onClick={() => setTrendMetric(tab.key)}
-                  className="min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors"
-                  style={
-                    trendMetric === tab.key
-                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                      : { color: 'var(--text-secondary)' }
-                  }
+                  className="min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+                  style={trendMetric === tab.key ? SEG_ACTIVE_STYLE : SEG_IDLE_STYLE}
                 >
                   {tab.label}
                 </button>
@@ -1536,7 +1541,7 @@ export function AdminAnalyticsPanel({
                     <th className="px-3 py-2 font-medium">活跃浏览足迹</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                <tbody className="divide-y divide-[var(--border)]">
                   {dailyTrend
                     .slice()
                     .reverse()
@@ -2006,7 +2011,7 @@ export function AdminAnalyticsPanel({
               当前频道筛选下暂无排期内容
             </p>
           ) : (
-            <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+            <div className="divide-y divide-[var(--border)]">
               {filteredScheduledQueue.map((item) => {
                 const key = `${item.type}:${item.id}`
                 const checked = selectedSched.includes(key)
@@ -2099,7 +2104,7 @@ export function AdminAnalyticsPanel({
               近 7 天内暂无即将到期的 VIP 会员
             </p>
           ) : (
-            <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
+            <div className="divide-y divide-[var(--border)]">
               {expiringVips.map((u) => (
                 <div key={u.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
                   <div className="min-w-0 flex-1">
@@ -2243,11 +2248,11 @@ export function AdminAnalyticsPanel({
             当前筛选下暂无已发布内容
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="space-y-2">
             {filteredTopAll.map((item, idx) => (
               <div
                 key={`all-${item.type}-${item.id}`}
-                className="flex items-center justify-between gap-2 rounded-[6px] border px-3 py-2.5 text-xs"
+                className="flex flex-col justify-between gap-2 rounded-[6px] border px-3.5 py-2.5 text-xs sm:flex-row sm:items-center"
                 style={{
                   backgroundColor: 'var(--surface-subtle)',
                   borderColor: 'var(--border)',
@@ -2256,26 +2261,32 @@ export function AdminAnalyticsPanel({
                 <Link
                   prefetch={false}
                   href={item.href}
-                  className="min-w-0 flex-1 truncate font-medium hover:underline"
+                  title={item.title}
+                  className="min-w-0 flex-1 break-words font-medium leading-snug hover:underline"
                   style={{ color: 'var(--text)' }}
                 >
                   <span className="tabular-nums mr-1.5 opacity-60">{idx + 1}.</span>
-                  [{TYPE_LABEL[item.type]}] {item.title}
+                  <span className="mr-1 text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                    [{TYPE_LABEL[item.type]}]
+                  </span>
+                  {item.title}
                 </Link>
-                <span className="tabular-nums shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {item.viewCount} 浏览 · {item.likeCount} 赞{typeof item.bookmarkCount === 'number' ? ` · ${item.bookmarkCount} 藏` : ''}
-                  {item.viewCount > 0 ? ` · 互动 ${(((item.likeCount + (item.bookmarkCount ?? 0)) / item.viewCount) * 100).toFixed(1)}%` : ''}
-                </span>
-                <a
-                  href={item.adminUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="在原生后台编辑"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border hover:bg-[var(--surface-hover)] sm:h-7 sm:w-7"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                >
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+                  <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {item.viewCount} 浏览 · {item.likeCount} 赞{typeof item.bookmarkCount === 'number' ? ` · ${item.bookmarkCount} 藏` : ''}
+                    {item.viewCount > 0 ? ` · 互动 ${(((item.likeCount + (item.bookmarkCount ?? 0)) / item.viewCount) * 100).toFixed(1)}%` : ''}
+                  </span>
+                  <a
+                    href={item.adminUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="在原生后台编辑"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border hover:bg-[var(--surface-hover)] sm:h-7 sm:w-7"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
               </div>
             ))}
           </div>
@@ -2295,11 +2306,11 @@ export function AdminAnalyticsPanel({
             暂无已发布的 VIP 专属内容
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="space-y-2">
             {topVipContent.map((item, idx) => (
               <div
                 key={`${item.type}-${item.id}`}
-                className="flex items-center justify-between gap-2 rounded-[6px] border px-3 py-2.5 text-xs transition-colors hover:border-[var(--border-strong)]"
+                className="flex flex-col justify-between gap-2 rounded-[6px] border px-3.5 py-2.5 text-xs transition-colors hover:border-[var(--border-strong)] sm:flex-row sm:items-center"
                 style={{
                   backgroundColor: 'var(--surface-subtle)',
                   borderColor: 'var(--border)',
@@ -2308,28 +2319,34 @@ export function AdminAnalyticsPanel({
                 <Link
                   prefetch={false}
                   href={item.href}
-                  className="min-w-0 flex-1 truncate font-medium hover:underline"
+                  title={item.title}
+                  className="min-w-0 flex-1 break-words font-medium leading-snug hover:underline"
                   style={{ color: 'var(--text)' }}
                 >
-                  <span className="tabular-nums mr-1.5 opacity-60">{idx + 1}.</span>[{TYPE_LABEL[item.type]}]{' '}
+                  <span className="tabular-nums mr-1.5 opacity-60">{idx + 1}.</span>
+                  <span className="mr-1 text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                    [{TYPE_LABEL[item.type]}]
+                  </span>
                   {item.title}
                 </Link>
-                <span className="tabular-nums shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {item.viewCount} 浏览 · {item.likeCount} 赞{typeof item.bookmarkCount === 'number' ? ` · ${item.bookmarkCount} 藏` : ''}
-                  {item.viewCount > 0 ? ` · 互动 ${(((item.likeCount + (item.bookmarkCount ?? 0)) / item.viewCount) * 100).toFixed(1)}%` : ''}
-                </span>
-                {item.adminUrl ? (
-                  <a
-                    href={item.adminUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="在原生后台编辑"
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border hover:bg-[var(--surface-hover)] sm:h-7 sm:w-7"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                ) : null}
+                <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+                  <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {item.viewCount} 浏览 · {item.likeCount} 赞{typeof item.bookmarkCount === 'number' ? ` · ${item.bookmarkCount} 藏` : ''}
+                    {item.viewCount > 0 ? ` · 互动 ${(((item.likeCount + (item.bookmarkCount ?? 0)) / item.viewCount) * 100).toFixed(1)}%` : ''}
+                  </span>
+                  {item.adminUrl ? (
+                    <a
+                      href={item.adminUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="在原生后台编辑"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border hover:bg-[var(--surface-hover)] sm:h-7 sm:w-7"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : null}
+                </div>
               </div>
             ))}
           </div>
@@ -2381,72 +2398,81 @@ export function AdminAnalyticsPanel({
                 暂无搜索记录（用户在前台使用搜索后将自动汇聚）
               </p>
             ) : (
-              <div className="max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
-                {searchStats.topKeywords.map((item, idx) => (
-                  <div
-                    key={item.keyword}
-                    className="flex items-center justify-between gap-2 rounded-[6px] border px-3 py-2 text-xs"
-                    style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="tabular-nums w-4 shrink-0 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                        {idx + 1}
-                      </span>
-                      <Link
-                        prefetch={false}
-                        href={`/search?q=${encodeURIComponent(item.keyword)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="truncate font-medium hover:underline"
-                        style={{ color: 'var(--text)' }}
-                      >
-                        {item.keyword}
-                      </Link>
-                      <span className="tabular-nums shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        {item.count} 次 · 均命中 {item.avgResults}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {item.isHot ? (
-                        <span className="shrink-0 rounded-[4px] px-2 py-0.5 text-[11px]" style={{ backgroundColor: 'var(--surface)', color: 'var(--text-muted)' }}>
-                          已推荐
+              <div className="max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
+                {searchStats.topKeywords.map((item, idx) => {
+                  const displayKw = safeTruncateChars(item.keyword, 24)
+                  return (
+                    <div
+                      key={item.keyword}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3 py-2 text-xs"
+                      style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
+                        <span className="tabular-nums mt-0.5 w-4 shrink-0 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                          {idx + 1}
                         </span>
-                      ) : (
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            prefetch={false}
+                            href={`/search?q=${encodeURIComponent(item.keyword)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={item.keyword}
+                            className="block break-words font-medium leading-snug hover:underline"
+                            style={{ color: 'var(--text)' }}
+                          >
+                            {displayKw}
+                          </Link>
+                          <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            {item.count} 次 · 均命中 {item.avgResults}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {item.isHot ? (
+                          <span className="shrink-0 rounded-[4px] px-2 py-0.5 text-[11px]" style={{ backgroundColor: 'var(--surface)', color: 'var(--text-muted)' }}>
+                            已推荐
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={promotingKw === item.keyword}
+                            onClick={() => void handlePromoteHotKeyword(item.keyword)}
+                            title="设为前台推荐热词"
+                            className="touch-manipulation btn-ghost inline-flex min-h-8 shrink-0 items-center gap-1 px-2 text-[11px] disabled:opacity-50"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>{promotingKw === item.keyword ? '设置中' : '热词'}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
-                          disabled={promotingKw === item.keyword}
-                          onClick={() => void handlePromoteHotKeyword(item.keyword)}
-                          className="touch-manipulation btn-ghost inline-flex min-h-8 shrink-0 items-center gap-1 px-2 text-[11px] disabled:opacity-50"
+                          title="屏蔽该搜索词：加入黑名单并清除历史记录"
+                          aria-label={`屏蔽搜索词 ${item.keyword}`}
+                          disabled={busySearchKw !== null}
+                          onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'blacklistKeyword')}
+                          className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-[5px] border px-2 text-[11px] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-45"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
                         >
-                          <Plus className="h-3 w-3" />
-                          {promotingKw === item.keyword ? '设置中' : '热词'}
+                          <Ban className="h-3 w-3 shrink-0" />
+                          <span>屏蔽</span>
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        title="拉黑该搜索词并清除历史记录"
-                        aria-label={`拉黑搜索词 ${item.keyword}`}
-                        disabled={busySearchKw !== null}
-                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'blacklistKeyword')}
-                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-45"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="删除该搜索词的历史记录"
-                        aria-label={`删除搜索词 ${item.keyword}`}
-                        disabled={busySearchKw !== null}
-                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'deleteKeyword')}
-                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-45"
-                        style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        <button
+                          type="button"
+                          title="删除该搜索词的历史统计记录"
+                          aria-label={`删除搜索词 ${item.keyword}`}
+                          disabled={busySearchKw !== null}
+                          onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'deleteKeyword')}
+                          className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-[5px] border px-2 text-[11px] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-45"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--danger)' }}
+                        >
+                          <Trash2 className="h-3 w-3 shrink-0" />
+                          <span>删除</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -2461,63 +2487,71 @@ export function AdminAnalyticsPanel({
                 太棒了，当前时间段暂无 0 结果搜索词
               </p>
             ) : (
-              <div className="max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
-                {searchStats.zeroResultKeywords.map((item, idx) => (
-                  <div
-                    key={item.keyword}
-                    className="flex items-center justify-between gap-2 rounded-[6px] border px-3 py-2 text-xs"
-                    style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="tabular-nums w-4 shrink-0 text-[11px] font-semibold" style={{ color: 'var(--danger)' }}>
-                        {idx + 1}
-                      </span>
-                      <span className="truncate font-medium" style={{ color: 'var(--text)' }}>
-                        {item.keyword}
-                      </span>
+              <div className="max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
+                {searchStats.zeroResultKeywords.map((item, idx) => {
+                  const displayKw = safeTruncateChars(item.keyword, 24)
+                  return (
+                    <div
+                      key={item.keyword}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3 py-2 text-xs"
+                      style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
+                        <span className="tabular-nums mt-0.5 w-4 shrink-0 text-[11px] font-semibold" style={{ color: 'var(--danger)' }}>
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span title={item.keyword} className="block break-words font-medium leading-snug" style={{ color: 'var(--text)' }}>
+                            {displayKw}
+                          </span>
+                          <span
+                            className="tabular-nums mt-0.5 inline-block rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-medium"
+                            style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
+                          >
+                            0 结果 × {item.zeroCount}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Link
+                          prefetch={false}
+                          href={`/search?q=${encodeURIComponent(item.keyword)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="在前台核验该搜索词"
+                          className="touch-manipulation btn-ghost inline-flex min-h-8 items-center gap-1 px-2 text-[11px]"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          <span>核验</span>
+                        </Link>
+                        <button
+                          type="button"
+                          title="屏蔽该搜索词：加入黑名单并清除历史记录"
+                          aria-label={`屏蔽无结果词 ${item.keyword}`}
+                          disabled={busySearchKw !== null}
+                          onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'blacklistKeyword')}
+                          className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-[5px] border px-2 text-[11px] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-45"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
+                        >
+                          <Ban className="h-3 w-3 shrink-0" />
+                          <span>屏蔽</span>
+                        </button>
+                        <button
+                          type="button"
+                          title="删除该搜索词的历史统计记录"
+                          aria-label={`删除无结果词 ${item.keyword}`}
+                          disabled={busySearchKw !== null}
+                          onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'deleteKeyword')}
+                          className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-[5px] border px-2 text-[11px] transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-45"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--danger)' }}
+                        >
+                          <Trash2 className="h-3 w-3 shrink-0" />
+                          <span>删除</span>
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span
-                        className="tabular-nums rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium"
-                        style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
-                      >
-                        0 × {item.zeroCount}
-                      </span>
-                      <Link
-                        prefetch={false}
-                        href={`/search?q=${encodeURIComponent(item.keyword)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="touch-manipulation btn-ghost inline-flex min-h-8 items-center gap-1 px-2 text-[11px]"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        核验
-                      </Link>
-                      <button
-                        type="button"
-                        title="拉黑该搜索词并清除记录"
-                        aria-label={`拉黑无结果词 ${item.keyword}`}
-                        disabled={busySearchKw !== null}
-                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'blacklistKeyword')}
-                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-45"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="删除该搜索词的历史记录"
-                        aria-label={`删除无结果词 ${item.keyword}`}
-                        disabled={busySearchKw !== null}
-                        onClick={() => void handleDeleteOrBlacklistKeyword(item.keyword, 'deleteKeyword')}
-                        className="touch-manipulation inline-flex h-8 w-8 items-center justify-center rounded-[5px] border transition-colors hover:bg-[var(--danger-soft)] disabled:opacity-45"
-                        style={{ borderColor: 'var(--border)', color: 'var(--danger)' }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -2688,7 +2722,7 @@ export function AdminAnalyticsPanel({
                   <th className="py-2 text-right font-medium">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              <tbody className="divide-y divide-[var(--border)]">
                 {filteredPaidOrders.map((order) => (
                   <tr key={order.id} className="hover:bg-[var(--surface-subtle)]">
                     <td className="tabular-nums py-2.5 pr-3 font-mono text-[11px]" style={{ color: 'var(--text)' }}>

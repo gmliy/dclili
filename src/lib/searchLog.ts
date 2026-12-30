@@ -28,8 +28,10 @@ export async function recordSearchQuery(input: {
   channel?: string
 }): Promise<void> {
   try {
-    const raw = input.keyword.replace(/\s+/g, ' ').trim()
-    if (raw.length < 2 || raw.length > 60) return
+    const rawClean = input.keyword.replace(/\uFFFD+/g, '').replace(/\s+/g, ' ').trim()
+    const chars = Array.from(rawClean)
+    if (chars.length < 2 || chars.length > 60) return
+    const raw = chars.join('')
     // 忽略纯标点、爬虫模板占位词（如 {search_term_string}）及黑名单热词
     if (!/[\p{L}\p{N}]/u.test(raw)) return
     if (isBlockedSearchKeyword(raw)) return

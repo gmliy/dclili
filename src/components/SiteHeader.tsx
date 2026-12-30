@@ -44,9 +44,7 @@ const SiteHeaderUserMenu = dynamic(
   () => import('@/components/SiteHeaderUserMenu').then((m) => m.SiteHeaderUserMenu),
   { ssr: false },
 )
-const SiteHeaderBanners = dynamic(() =>
-  import('@/components/SiteHeaderBanners').then((m) => m.SiteHeaderBanners),
-)
+import { SiteHeaderBanners } from '@/components/SiteHeaderBanners'
 
 type HeaderUser = {
   id: number
@@ -122,14 +120,24 @@ export function SiteHeader({
       }
     }
     syncHeight()
+    const rafId = window.requestAnimationFrame(syncHeight)
+    const cleanups: Array<() => void> = [() => window.cancelAnimationFrame(rafId)]
     if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(syncHeight)
       ro.observe(el)
-      return () => ro.disconnect()
+      cleanups.push(() => ro.disconnect())
+    }
+    if (typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(syncHeight)
+      mo.observe(el, { childList: true, subtree: true })
+      cleanups.push(() => mo.disconnect())
     }
     window.addEventListener('resize', syncHeight, { passive: true })
-    return () => window.removeEventListener('resize', syncHeight)
-  }, [])
+    cleanups.push(() => window.removeEventListener('resize', syncHeight))
+    return () => {
+      for (const fn of cleanups) fn()
+    }
+  }, [announcement, hideVipBanner, user?.vipDaysLeft])
 
   useEffect(() => {
     const onScroll = () => {

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { ChineseDatePicker } from '@/components/ui/AdminControls'
 
@@ -235,6 +236,13 @@ export function AdminOrdersPanel({
     }
   }
 
+  const hasActiveFilter =
+    statusFilter !== 'all' ||
+    providerFilter !== 'all' ||
+    Boolean(startDate) ||
+    Boolean(endDate) ||
+    Boolean(appliedQ.trim())
+
   const csvExportHref = `/site-api/admin/orders?${buildQueryString({ format: 'csv' })}`
   const inputStyle: React.CSSProperties = {
     backgroundColor: 'var(--surface-subtle)',
@@ -313,7 +321,7 @@ export function AdminOrdersPanel({
               e.preventDefault()
               setAppliedQ(qInput.trim())
             }}
-            className="flex items-center gap-1.5 @4xl:col-span-4"
+            className="flex items-center gap-1.5 @xl:col-span-2 @4xl:col-span-6"
           >
             <div className="relative min-w-0 flex-1">
               <Search
@@ -324,7 +332,7 @@ export function AdminOrdersPanel({
                 type="search"
                 value={qInput}
                 onChange={(e) => setQInput(e.target.value)}
-                placeholder="搜订单号 / 交易号 / 用户邮箱 / 套餐..."
+                placeholder="搜订单号 / 交易号 / 邮箱 / 套餐"
                 className="h-11 w-full min-w-0 rounded-[6px] border pl-9 pr-3 text-base sm:h-10 sm:text-xs"
                 style={inputStyle}
               />
@@ -342,7 +350,7 @@ export function AdminOrdersPanel({
             aria-label="按订单状态筛选"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-11 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs @4xl:col-span-2"
+            className="h-11 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs @4xl:col-span-3"
             style={inputStyle}
           >
             <option value="all">全部状态</option>
@@ -356,7 +364,7 @@ export function AdminOrdersPanel({
             aria-label="按支付渠道筛选"
             value={providerFilter}
             onChange={(e) => setProviderFilter(e.target.value)}
-            className="h-11 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs @4xl:col-span-2"
+            className="h-11 rounded-[6px] border px-3 text-base sm:h-10 sm:text-xs @4xl:col-span-3"
             style={inputStyle}
           >
             <option value="all">全部渠道</option>
@@ -371,7 +379,7 @@ export function AdminOrdersPanel({
             onChange={setStartDate}
             placeholder="开始日期"
             ariaLabel="订单开始日期"
-            className="@4xl:col-span-2"
+            className="@4xl:col-span-3"
           />
 
           <ChineseDatePicker
@@ -381,7 +389,7 @@ export function AdminOrdersPanel({
             onChange={setEndDate}
             placeholder="结束日期"
             ariaLabel="订单结束日期"
-            className="@4xl:col-span-2"
+            className="@4xl:col-span-3"
           />
         </div>
       </div>
@@ -394,7 +402,7 @@ export function AdminOrdersPanel({
         </div>
       ) : items.length === 0 ? (
         <p className="rounded-[8px] border py-10 text-center text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-          暂无符合条件的订单记录
+          {hasActiveFilter ? '暂无符合条件的订单记录' : '暂无订单记录'}
         </p>
       ) : (
         <>
@@ -462,7 +470,7 @@ export function AdminOrdersPanel({
                   <th className="px-3.5 py-2.5 text-right font-medium">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              <tbody className="divide-y divide-[var(--border)]">
                 {items.map((o) => {
                   const st = STATUS_META[o.status] || STATUS_META.pending
                   return (
@@ -567,22 +575,24 @@ export function AdminOrdersPanel({
         </div>
       )}
 
-      {/* 订单详情抽屉 */}
-      {selectedOrder && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label="订单详情与人工对账"
-        >
+      {/* 订单详情抽屉（Portal 至 body 且 z-[60]，彻底避让顶栏裁切） */}
+      {selectedOrder &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-            onClick={() => setSelectedOrder(null)}
-          />
-          <div
-            className="animate-drawer-right relative z-10 flex h-full w-[480px] max-w-[94vw] flex-col border-l"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            className="fixed inset-0 z-[60] flex justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label="订单详情与人工对账"
           >
+            <div
+              className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+              onClick={() => setSelectedOrder(null)}
+            />
+            <div
+              className="animate-drawer-right relative z-10 flex h-full w-[480px] max-w-[94vw] flex-col border-l"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
             <div className="flex items-center justify-between gap-2 border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
               <div className="min-w-0">
                 <h3 className="truncate font-mono text-sm font-semibold" style={{ color: 'var(--text)' }}>
@@ -604,7 +614,7 @@ export function AdminOrdersPanel({
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto p-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-              <dl className="divide-y rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
+              <dl className="divide-y divide-[var(--border)] rounded-[8px] border text-xs" style={{ borderColor: 'var(--border)' }}>
                 {[
                   { k: '订单状态', v: (STATUS_META[selectedOrder.status] || STATUS_META.pending).label },
                   { k: '订单金额', v: `${formatAmount(selectedOrder.amountCents, selectedOrder.currency)} (${selectedOrder.currency})` },
@@ -723,8 +733,9 @@ export function AdminOrdersPanel({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   )
 }

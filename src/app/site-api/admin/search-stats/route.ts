@@ -24,6 +24,11 @@ function parseDays(raw: string | null): number {
   return ALLOWED_DAYS.has(n) ? n : 30
 }
 
+function sanitizeDisplayKeyword(raw: unknown): string {
+  const cleaned = String(raw || '').replace(/\uFFFD+/g, '').replace(/\s+/g, ' ').trim()
+  return Array.from(cleaned).slice(0, 60).join('')
+}
+
 function getCnPeriodStartIso(days: number, nowMs = Date.now()): string {
   const firstDayKey = new Date(nowMs - (days - 1) * 24 * 60 * 60 * 1000 + 8 * 3600_000)
     .toISOString()
@@ -112,11 +117,11 @@ async function aggregateSearchStats(
         .filter((r) => !isBlockedSearchKeyword(String(r.displayKeyword || r.kw || '')))
         .slice(0, 20)
         .map((r) => {
-          const kw = String(r.kw || '')
+          const kw = sanitizeDisplayKeyword(r.kw)
           const cnt = Math.max(1, Number(r.cnt ?? 0) || 0)
           const totalRes = Number(r.totalResults ?? 0) || 0
           return {
-            keyword: String(r.displayKeyword || kw),
+            keyword: sanitizeDisplayKeyword(r.displayKeyword) || kw,
             count: cnt,
             avgResults: Math.round(totalRes / cnt),
             zeroCount: Number(r.zeroCnt ?? 0) || 0,
@@ -129,9 +134,9 @@ async function aggregateSearchStats(
         .filter((r) => !isBlockedSearchKeyword(String(r.displayKeyword || r.kw || '')))
         .slice(0, 20)
         .map((r) => {
-          const kw = String(r.kw || '')
+          const kw = sanitizeDisplayKeyword(r.kw)
           return {
-            keyword: String(r.displayKeyword || kw),
+            keyword: sanitizeDisplayKeyword(r.displayKeyword) || kw,
             zeroCount: Number(r.zeroCnt ?? 0) || 0,
             totalCount: Number(r.cnt ?? 0) || 0,
             lastSearchedAt: toIso(r.lastSearchedAt),
@@ -329,7 +334,7 @@ export async function POST(request: Request) {
   const payload = await getPayloadClient()
 
   if (body.action === 'promoteToHot') {
-    const kw = String(typeof body.keyword === 'string' ? body.keyword : '').trim().slice(0, 40)
+    const kw = Array.from(sanitizeDisplayKeyword(body.keyword)).slice(0, 40).join('')
     if (!kw) return NextResponse.json({ error: '关键词不能为空' }, { status: 400 })
 
     const settings = await getSiteSettings()

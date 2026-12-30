@@ -15,13 +15,25 @@ const TurnstileWidget = dynamic(
   { ssr: false },
 )
 
-const REASONS = [
-  { value: 'broken_link', label: '视频/图片无法播放或失效' },
+const BASE_REASONS = [
   { value: 'inappropriate', label: '违规或不当内容' },
   { value: 'copyright', label: '侵权/版权问题' },
   { value: 'spam', label: '垃圾广告' },
   { value: 'other', label: '其他问题' },
 ] as const
+
+type ReportReasonValue = 'broken_link' | (typeof BASE_REASONS)[number]['value']
+
+function getReasonsForTarget(targetType: TargetCollection | 'comments'): Array<{ value: ReportReasonValue; label: string }> {
+  if (targetType === 'comments') {
+    return [...BASE_REASONS]
+  }
+  const brokenLabel =
+    targetType === 'videos'
+      ? '视频无法播放或失效'
+      : '无法加载/显示异常'
+  return [{ value: 'broken_link', label: brokenLabel }, ...BASE_REASONS]
+}
 
 type ReportDialogProps = {
   targetType: TargetCollection | 'comments'
@@ -31,16 +43,14 @@ type ReportDialogProps = {
 
 export function ReportDialog({ targetType, targetId, onClose }: ReportDialogProps) {
   const isCommentTarget = targetType === 'comments'
-  const availableReasons = isCommentTarget
-    ? REASONS.filter((r) => r.value !== 'broken_link')
-    : REASONS
-  const defaultReason: (typeof REASONS)[number]['value'] = isCommentTarget
+  const availableReasons = getReasonsForTarget(targetType)
+  const defaultReason: ReportReasonValue = isCommentTarget
     ? 'inappropriate'
     : 'broken_link'
   const reasonSelectId = useId()
   const detailsTextareaId = useId()
 
-  const [reason, setReason] = useState<(typeof REASONS)[number]['value']>(defaultReason)
+  const [reason, setReason] = useState<ReportReasonValue>(defaultReason)
   const [details, setDetails] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
   const [resetSignal, setResetSignal] = useState(0)
@@ -140,7 +150,7 @@ export function ReportDialog({ targetType, targetId, onClose }: ReportDialogProp
               <Select
                 id={reasonSelectId}
                 value={reason}
-                onChange={(e) => setReason(e.target.value as (typeof REASONS)[number]['value'])}
+                onChange={(e) => setReason(e.target.value as ReportReasonValue)}
               >
                 {availableReasons.map((item) => (
                   <option key={item.value} value={item.value}>
