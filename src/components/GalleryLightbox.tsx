@@ -297,7 +297,7 @@ export function GalleryLightbox({
 
   return (
     <div className="space-y-3">
-      {/* 极简一体化顶栏：左侧返回导航，右侧柔和分段器与安静工具按钮（零厚重黑块竞争） */}
+      {/* 极简一体化顶栏：单张模式不重复显示页码（图片左上角已有），连看/缩略图模式左侧显示「共 XX 张」 */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {backHref && backLabel ? (
@@ -310,14 +310,15 @@ export function GalleryLightbox({
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{backLabel}</span>
             </Link>
-          ) : (
+          ) : viewMode !== 'stage' ? (
             <span
-              className="tabular-nums text-[12px] font-medium tracking-[0.1em]"
+              data-testid="gallery-toolbar-total"
+              className="tabular-nums text-[12px] font-medium"
               style={{ color: 'var(--text-secondary)' }}
             >
-              {counterText}
+              共 {items.length} 张
             </span>
-          )}
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">

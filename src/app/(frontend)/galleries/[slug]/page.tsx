@@ -1,4 +1,4 @@
-import { Crown, Download, Hash } from 'lucide-react'
+import { Calendar, Crown, Download, Eye, Hash, Images } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -530,37 +530,59 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
 
         {/* 右侧策展信息、标签、统一互动操作条与创作者（桌面端吸顶） */}
         <aside className="space-y-5 lg:sticky lg:top-20 lg:col-span-4 lg:border-l lg:pl-8" style={{ borderColor: 'var(--border)' }}>
-          <header className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              <AccessBadge doc={gallery} />
-              <span className="tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
-                {totalImages}P 原图
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{formatDate(gallery.publishedAt || gallery.createdAt)}</span>
-              {(gallery.viewCount ?? 0) > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{formatCompactCount(gallery.viewCount ?? 0)} 浏览</span>
-                </>
-              )}
-            </div>
-
+          <header data-testid="gallery-detail-header" className="space-y-2.5">
+            {/* ① 主标题置顶（PC 20px / 手机 17.5px） */}
             <h1
-              className="text-[20px] font-semibold leading-[1.35] tracking-[-0.02em] sm:text-[23px]"
+              className="text-[17.5px] font-semibold leading-[1.35] tracking-[-0.02em] lg:text-[20px]"
               style={{ color: 'var(--text)' }}
             >
               {gallery.title}
             </h1>
 
-            {gallery.description && (
-              <p
-                className="whitespace-pre-line text-[13.5px] leading-[1.65]"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {gallery.description}
-              </p>
-            )}
+            {/* ② 标题下方紧凑元信息条（极细图标 + tabular-nums） */}
+            <div
+              data-testid="gallery-detail-meta"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <AccessBadge doc={gallery} />
+              <span className="inline-flex items-center gap-1 tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
+                <Images className="h-3.5 w-3.5 opacity-70" strokeWidth={1.6} />
+                <span>{totalImages}P 原图</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Calendar className="h-3.5 w-3.5 opacity-70" strokeWidth={1.6} />
+                <span>{formatDate(gallery.publishedAt || gallery.createdAt)}</span>
+              </span>
+              {(gallery.viewCount ?? 0) > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <Eye className="h-3.5 w-3.5 opacity-70" strokeWidth={1.6} />
+                    <span>{formatCompactCount(gallery.viewCount ?? 0)} 浏览</span>
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* ③ 柔和灰字简介（若与张数信息完全重复则收紧省略） */}
+            {(() => {
+              const rawDesc = gallery.description?.trim() || ''
+              if (!rawDesc) return null
+              const isRedundantCountOnly = /^(共\s*)?\d+\s*[pP张图幅套](\s*(高清)?(原图|写真|图片|大图))?[。！!]?$/.test(
+                rawDesc,
+              )
+              if (isRedundantCountOnly) return null
+              return (
+                <p
+                  className="whitespace-pre-line text-[13px] leading-[1.65]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {rawDesc}
+                </p>
+              )
+            })()}
 
             {/* 柔和层级标签（取消粗重黑底胶囊，让视线聚焦在标题与唯一主按钮） */}
             {displayTags.length > 0 && (

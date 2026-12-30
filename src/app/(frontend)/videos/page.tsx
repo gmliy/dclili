@@ -5,7 +5,7 @@ import { VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { resolveAccessFilter as resolveAccess, resolveSort } from '@/components/FilterBar'
 import { Pagination } from '@/components/Pagination'
-import { VideoFilterHeader } from '@/components/VideoFilterHeader'
+import { ChannelFilterHeader } from '@/components/ChannelFilterHeader'
 import { buildAccessFilterWhere, fetchVideosForList, getCachedCategories, getCachedTags, getPublishedWhere, getServerUrl, getSiteSettings } from '@/lib/payload'
 import { preloadVideoCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
@@ -141,14 +141,17 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
       />
       <Breadcrumb items={breadcrumbItems} currentPath="/videos" className="mb-3" />
 
-      <VideoFilterHeader
+      <ChannelFilterHeader
+        title="视频"
         totalDocs={videosRes.totalDocs}
+        basePath="/videos"
         categories={visibleCategories}
         tags={visibleTags}
         activeCategory={matchedCategory?.slug}
         activeTag={matchedTag?.slug}
         activeSort={activeSort}
         activeAccess={activeAccess}
+        actionLink={{ href: '/videos/models', label: '模特专栏' }}
       />
 
       {videos.length > 0 ? (

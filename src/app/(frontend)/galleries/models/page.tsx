@@ -65,37 +65,71 @@ export default async function GalleryModelsPage({ searchParams }: GalleryModelsP
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
       />
       <PageHeader
-        title="图片模特"
-        description={`${models.length} 位平面模特 · ${totalSets} 套图集 · ${totalPhotos} 张写真`}
+        title="模特专栏"
+        description={`${models.length} 位出镜模特 · ${totalSets} 套写真 · ${totalPhotos} 张图片`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link prefetch={false} href="/videos/models" className="btn-outline h-9 px-3.5 text-[13px]">
-              切换视频模特
-            </Link>
-            <div className="flex items-center gap-1 rounded-[6px] border p-0.5 text-[12px]" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+            <div
+              data-testid="models-channel-switcher"
+              className="inline-flex items-center rounded-full border p-[2px] text-[12px]"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+              role="group"
+              aria-label="模特频道切换"
+            >
+              <Link
+                prefetch={false}
+                href="/galleries/models"
+                aria-current="page"
+                className="inline-flex h-7 items-center rounded-full px-3 font-medium transition-all shadow-xs"
+                style={{ backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+              >
+                写真
+              </Link>
+              <Link
+                prefetch={false}
+                href="/videos/models"
+                className="inline-flex h-7 items-center rounded-full px-3 font-medium transition-all hover:text-[var(--text)]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                视频
+              </Link>
+            </div>
+            <div
+              data-testid="models-sort-switcher"
+              className="inline-flex items-center rounded-full border p-[2px] text-[12px]"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+              role="group"
+              aria-label="模特排序"
+            >
               <Link
                 prefetch={false}
                 href="/galleries/models?sort=sets"
-                className="inline-flex h-8 items-center rounded-[5px] px-2.5 transition-colors"
+                aria-current={sortBy === 'sets' ? 'true' : undefined}
+                className={`inline-flex h-7 items-center rounded-full px-3 font-medium transition-all ${
+                  sortBy === 'sets' ? 'shadow-xs' : 'hover:text-[var(--text)]'
+                }`}
                 style={
                   sortBy === 'sets'
-                    ? { backgroundColor: 'var(--surface)', color: 'var(--text)', fontWeight: 600, boxShadow: 'var(--shadow-xs)' }
-                    : { color: 'var(--text-secondary)' }
+                    ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                    : { color: 'var(--text-muted)' }
                 }
               >
-                按图集数
+                作品最多
               </Link>
               <Link
                 prefetch={false}
                 href="/galleries/models?sort=photos"
-                className="inline-flex h-8 items-center rounded-[5px] px-2.5 transition-colors"
+                aria-current={sortBy === 'photos' ? 'true' : undefined}
+                className={`inline-flex h-7 items-center rounded-full px-3 font-medium transition-all ${
+                  sortBy === 'photos' ? 'shadow-xs' : 'hover:text-[var(--text)]'
+                }`}
                 style={
                   sortBy === 'photos'
-                    ? { backgroundColor: 'var(--surface)', color: 'var(--text)', fontWeight: 600, boxShadow: 'var(--shadow-xs)' }
-                    : { color: 'var(--text-secondary)' }
+                    ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                    : { color: 'var(--text-muted)' }
                 }
               >
-                按总张数
+                图片最多
               </Link>
             </div>
           </div>

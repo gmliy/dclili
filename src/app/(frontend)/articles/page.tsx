@@ -1,12 +1,11 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import type { Where } from 'payload'
 import { Breadcrumb } from '@/components/Breadcrumb'
+import { ChannelFilterHeader } from '@/components/ChannelFilterHeader'
 import { ArticleCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
-import { FilterBar, resolveAccessFilter, resolveSort } from '@/components/FilterBar'
+import { resolveAccessFilter, resolveSort } from '@/components/FilterBar'
 import { Pagination } from '@/components/Pagination'
-import { PageHeader } from '@/components/ui/PageHeader'
 import { buildAccessFilterWhere, fetchArticlesForList, getCachedCategories, getCachedTags, getPublishedWhere, getServerUrl, getSiteSettings } from '@/lib/payload'
 import { preloadArticleCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
@@ -141,37 +140,15 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
       <Breadcrumb items={breadcrumbItems} currentPath="/articles" className="mb-3" />
-      <PageHeader
+      <ChannelFilterHeader
         title="文章"
-        description="深度专栏、人物访谈与视觉文化观察"
-        border={false}
-        className="mb-5"
-        meta={
-          <div className="flex flex-wrap items-center gap-3 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-            <Link prefetch={false} href="/categories" className="transition-colors hover:text-[var(--text)] hover:underline">
-              栏目列表
-            </Link>
-            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
-            <Link prefetch={false} href="/tags?channel=articles" className="transition-colors hover:text-[var(--text)] hover:underline">
-              标签统计
-            </Link>
-            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
-            <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              共 {articlesRes.totalDocs} 篇
-            </span>
-          </div>
-        }
-      />
-
-      <FilterBar
+        totalDocs={articlesRes.totalDocs}
         basePath="/articles"
         categories={visibleCategories}
         tags={visibleTags}
         activeCategory={matchedCategory?.slug}
         activeTag={matchedTag?.slug}
-        showSort
         activeSort={activeSort}
-        showAccessFilter
         activeAccess={activeAccess}
       />
 
