@@ -52,7 +52,7 @@ export function AccountTabs({
       <div
         role="tablist"
         aria-label="个人中心分区"
-        className="no-scrollbar flex items-center gap-6 overflow-x-auto border-b sm:gap-8"
+        className="scroll-hint-x flex items-center gap-6 overflow-x-auto border-b sm:gap-8"
         style={{ borderColor: 'var(--border)' }}
       >
         {tabs.map((tab) => {

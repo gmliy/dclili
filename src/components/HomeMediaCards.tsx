@@ -88,7 +88,7 @@ export function HomeCategoryNav({
   return (
     <nav
       aria-label="分类筛选"
-      className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b"
+      className="scroll-hint-x flex items-center gap-1 overflow-x-auto border-b"
       style={{ borderColor: 'var(--border)' }}
     >
       <Link

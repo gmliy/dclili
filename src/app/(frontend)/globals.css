@@ -823,13 +823,31 @@ html[data-theme="dark"] {
     font-variant-numeric: tabular-nums;
   }
 
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
+  /* 替代 no-scrollbar 盲滑：保留极细克制滚动条与右侧渐隐提示，让横向滚动可见且可感知 */
+  .scroll-hint-x {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), rgba(0, 0, 0, 0.25) 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), rgba(0, 0, 0, 0.25) 100%);
   }
 
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+  .scroll-hint-x::-webkit-scrollbar {
+    height: 3px;
+  }
+
+  .scroll-hint-x::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scroll-hint-x::-webkit-scrollbar-thumb {
+    background-color: var(--border-strong);
+    border-radius: 9999px;
+  }
+
+  .touch-manipulation {
+    touch-action: manipulation;
   }
 }
 

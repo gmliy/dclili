@@ -138,7 +138,7 @@ export function TagsExplorerClient({
           <div
             role="tablist"
             aria-label="频道筛选"
-            className="no-scrollbar flex items-center gap-6 overflow-x-auto border-b sm:gap-7 md:border-b-0"
+            className="scroll-hint-x flex items-center gap-6 overflow-x-auto border-b sm:gap-7 md:border-b-0"
             style={{ borderColor: 'var(--border)' }}
           >
             {CHANNELS.map((item) => {

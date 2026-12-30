@@ -317,7 +317,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
           className="flex flex-col justify-between gap-3 border-b pb-1 sm:flex-row sm:items-center"
           style={{ borderColor: 'var(--border)' }}
         >
-          <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-6 overflow-x-auto scroll-hint-x">
             {tabs.map((tab) => {
               const active = activeTab === tab.key
               return (

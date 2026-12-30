@@ -165,7 +165,7 @@ export function AccountBookmarksManager({
     <div className="space-y-4">
       {/* 收藏夹分组条 + 新建分组 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => setSelectedFolder('ALL')}

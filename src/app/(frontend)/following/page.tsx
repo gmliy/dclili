@@ -145,7 +145,7 @@ export default async function FollowingPage({
         }
       />
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 scroll-hint-x">
         {tabs.map((tab) => {
           const active = activeType === tab.key
           return (

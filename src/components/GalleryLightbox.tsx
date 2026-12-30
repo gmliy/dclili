@@ -560,7 +560,7 @@ export function GalleryLightbox({
           {items.length > 1 && (
             <div
               ref={filmstripRef}
-              className="flex items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-2 no-scrollbar"
+              className="flex items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-2 scroll-hint-x"
               aria-label="图集缩略图切换"
             >
               {items.map((item, idx) => {

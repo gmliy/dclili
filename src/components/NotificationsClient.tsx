@@ -248,7 +248,7 @@ export function NotificationsClient({ initialItems }: NotificationsClientProps) 
         className="flex flex-col justify-between gap-3 border-b pb-4 sm:flex-row sm:items-center"
         style={{ borderColor: 'var(--border)' }}
       >
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+        <div className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto">
           {filterTabs.map((tab) => {
             const active = filter === tab.key
             return (

@@ -398,7 +398,7 @@ export default async function CreatorProfilePage({ params, searchParams }: Autho
       {/* 下划线分类导航栏 */}
       {totalAll > 0 && (
         <div
-          className="no-scrollbar flex items-center gap-6 overflow-x-auto border-b"
+          className="scroll-hint-x flex items-center gap-6 overflow-x-auto border-b"
           style={{ borderColor: 'var(--border)' }}
         >
           {tabs.map((tab) => {

@@ -166,7 +166,7 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
           </p>
         </div>
 
-        <nav className="no-scrollbar flex items-center gap-1.5 overflow-x-auto" aria-label="图片频道切换">
+        <nav className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto" aria-label="图片频道切换">
           <Link
             prefetch={false}
             href="/photosets"

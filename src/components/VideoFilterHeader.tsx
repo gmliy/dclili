@@ -71,7 +71,7 @@ export function VideoFilterHeader({
         className="flex items-center justify-between gap-4 border-b"
         style={{ borderColor: 'var(--border)' }}
       >
-        <div className="no-scrollbar flex min-w-0 items-center gap-5 overflow-x-auto" aria-label="视频分类">
+        <div className="scroll-hint-x flex min-w-0 items-center gap-5 overflow-x-auto" aria-label="视频分类">
           <Link
             prefetch={false}
             href={buildHref(undefined, activeTag, activeSort, activeAccess)}
@@ -135,7 +135,7 @@ export function VideoFilterHeader({
 
       {/* Row 2: 轻排版排序 + 权限 + 按需展开标签筛选（告别多层灰色药丸墙） */}
       <div className="flex items-center justify-between gap-3">
-        <div className="no-scrollbar flex min-w-0 items-center gap-3 overflow-x-auto">
+        <div className="scroll-hint-x flex min-w-0 items-center gap-3 overflow-x-auto">
           <div className="flex shrink-0 items-center gap-3" aria-label="排序方式">
             {SORT_OPTIONS.map((opt) => {
               const active = activeSort === opt.value

@@ -4,6 +4,8 @@ import { Bell, Bookmark, CalendarClock, Check, CheckSquare, Copy, Crown, Downloa
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { ChineseDateTimePicker } from '@/components/ui/AdminControls'
+
 type AnalyticsData = {
   conversion: {
     users7d: number
@@ -945,18 +947,18 @@ export function AdminAnalyticsPanel({
         </div>
       </div>
 
-      {/* 看板分区视图切换 + 快捷锚点导航（吸顶常驻，长页浏览随时切换与跳转） */}
+      {/* 看板分区视图切换 + 快捷锚点导航（动态避让顶部吸顶导航栏，折行展示杜绝盲滑） */}
       <div
-        className="sticky top-[60px] z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-2 py-2 backdrop-blur-md md:top-[68px]"
+        className="sticky top-[calc(var(--site-header-height,56px)+8px)] z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 backdrop-blur-md"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg) 92%, transparent)',
+          backgroundColor: 'color-mix(in srgb, var(--bg) 94%, transparent)',
           borderColor: 'var(--border)',
         }}
       >
         <div
           role="tablist"
           aria-label="统计看板视图切换"
-          className="no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[8px] border p-1"
+          className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-[8px] border p-1"
           style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
         >
           {(
@@ -975,7 +977,7 @@ export function AdminAnalyticsPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setViewSection(tab.key)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[6px] px-3 text-xs font-medium transition-colors sm:min-h-8"
+                className="touch-manipulation inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-[6px] px-3 text-xs font-medium transition-colors sm:min-h-8"
                 style={
                   active
                     ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
@@ -1002,7 +1004,7 @@ export function AdminAnalyticsPanel({
         {viewSection === 'all' && (
           <nav
             aria-label="统计区块快速跳转"
-            className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto"
+            className="flex max-w-full flex-wrap items-center gap-1.5"
           >
             {[
               { id: 'analytics-today', label: '今日速览' },
@@ -1016,7 +1018,7 @@ export function AdminAnalyticsPanel({
                 key={nav.id}
                 type="button"
                 onClick={() => jumpToSection(nav.id)}
-                className="inline-flex min-h-8 shrink-0 items-center rounded-[6px] border px-2.5 text-[11px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                className="touch-manipulation inline-flex min-h-8 shrink-0 items-center rounded-[6px] border px-2.5 text-[11px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
                 style={{
                   backgroundColor: 'var(--surface)',
                   borderColor: 'var(--border)',
@@ -1872,13 +1874,14 @@ export function AdminAnalyticsPanel({
               >
                 顺延 1 天
               </button>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="datetime-local"
+              <div className="flex flex-wrap items-center gap-1.5">
+                <ChineseDateTimePicker
+                  compact
                   value={customSchedDate}
-                  onChange={(e) => setCustomSchedDate(e.target.value)}
-                  className="h-10 rounded-[5px] border px-2 text-base sm:h-8 sm:text-[11px]"
-                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  onChange={setCustomSchedDate}
+                  placeholder="选择目标发布时间"
+                  ariaLabel="选择目标发布时间"
+                  className="w-52 max-w-full"
                 />
                 <button
                   type="button"

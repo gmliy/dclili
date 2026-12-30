@@ -1,4 +1,7 @@
+'use client'
+
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 
 type SocialLinkItem = {
   label: string
@@ -26,7 +29,13 @@ export function SiteFooter({
   isAdmin = false,
   socialLinks = [],
 }: SiteFooterProps) {
+  const pathname = usePathname()
   const year = new Date().getFullYear()
+
+  // 运营工具箱采用独立工作台布局，隐藏冗余前台大 Footer
+  if (pathname?.startsWith('/admin-tools')) {
+    return null
+  }
 
   return (
     <footer

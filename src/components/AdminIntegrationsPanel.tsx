@@ -480,7 +480,7 @@ export function AdminIntegrationsPanel({
         <div
           role="tablist"
           aria-label="服务集成类别"
-          className="no-scrollbar flex flex-1 items-center gap-5 overflow-x-auto"
+          className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-1"
         >
           {sectionTabs.map((tab) => {
             const active = activeSection === tab.key

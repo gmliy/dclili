@@ -101,7 +101,7 @@ export function FilterBar({
       {/* 精致分段筛选栏：分类胶囊 + 柔和浮起分段切换器 */}
       <div className="flex flex-col justify-between gap-2.5 md:flex-row md:items-center">
         {categories.length > 0 ? (
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5" aria-label="分类筛选">
+          <div className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto py-0.5" aria-label="分类筛选">
             <Link
               prefetch={false}
               href={buildHref(undefined, activeTag, activeSort, activeAccess)}
@@ -136,7 +136,7 @@ export function FilterBar({
         ) : null}
 
         {(showSort || showAccessFilter || rightSlot) && (
-          <div className="no-scrollbar flex items-center justify-between gap-2 overflow-x-auto sm:justify-start md:justify-end">
+          <div className="scroll-hint-x flex items-center justify-between gap-2 overflow-x-auto sm:justify-start md:justify-end">
             {showSort && (
               <div
                 className={`inline-flex shrink-0 items-center rounded-full p-[2px] ${compact ? '' : 'border'}`}
@@ -215,7 +215,7 @@ export function FilterBar({
       </div>
 
       {tags.length > 0 && (
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="标签筛选">
+        <div className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="标签筛选">
           {!compact && (
             <Link
               prefetch={false}

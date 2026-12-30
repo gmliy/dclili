@@ -110,6 +110,26 @@ export function SiteHeader({
   const [hasFollowingUpdate, setHasFollowingUpdate] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const el = headerRef.current
+    if (!el) return
+    const syncHeight = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height)
+      if (h > 0) {
+        document.documentElement.style.setProperty('--site-header-height', `${h}px`)
+      }
+    }
+    syncHeight()
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(syncHeight)
+      ro.observe(el)
+      return () => ro.disconnect()
+    }
+    window.addEventListener('resize', syncHeight, { passive: true })
+    return () => window.removeEventListener('resize', syncHeight)
+  }, [])
 
   useEffect(() => {
     const onScroll = () => {
@@ -279,6 +299,7 @@ export function SiteHeader({
   return (
     <>
       <header
+        ref={headerRef}
         className={`glass-bar sticky top-0 z-40 border-b transition-shadow duration-200 ${
           scrolled ? 'shadow-[var(--shadow-xs)]' : ''
         }`}

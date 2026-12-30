@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ClipboardCopy,
   ClipboardList,
+  Clock,
   Crown,
   Download,
   ExternalLink,
@@ -20,6 +21,7 @@ import {
   Link2,
   Loader2,
   Mail,
+  PanelLeft,
   RefreshCw,
   Send,
   ListChecks,
@@ -28,10 +30,13 @@ import {
   Trash2,
   Upload,
   Wrench,
+  X,
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+
+import { FileDropPicker } from '@/components/ui/AdminControls'
 
 const AdminAnalyticsPanel = dynamic(
   () => import('@/components/AdminAnalyticsPanel').then((m) => m.AdminAnalyticsPanel),
@@ -114,7 +119,18 @@ const AdminIntegrationsPanel = dynamic(
   },
 )
 
-type ToolTab = 'review' | 'manage' | 'analytics' | 'bulk' | 'vip' | 'media' | 'links' | 'notify' | 'integrations' | 'audit'
+type ToolTab =
+  | 'review'
+  | 'manage'
+  | 'analytics'
+  | 'bulk'
+  | 'vip'
+  | 'media'
+  | 'links'
+  | 'maintenance'
+  | 'notify'
+  | 'integrations'
+  | 'audit'
 
 type OverviewData = {
   stats: {
@@ -238,6 +254,7 @@ const TYPE_LABEL_MAP: Record<string, string> = {
 
 export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   const [activeTab, setActiveTab] = useState<ToolTab>('review')
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [manageCollection, setManageCollection] = useState<'videos' | 'galleries' | 'articles'>('videos')
   const [rejectDraftTarget, setRejectDraftTarget] = useState<{ type: 'videos' | 'galleries' | 'articles'; id: number } | null>(null)
   const [rejectDraftReason, setRejectDraftReason] = useState('')
@@ -248,7 +265,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     try {
       const sp = new URLSearchParams(window.location.search)
       const tabParam = sp.get('tab') as ToolTab | null
-      const validTabs: ToolTab[] = ['review', 'manage', 'analytics', 'bulk', 'vip', 'media', 'links', 'notify', 'integrations', 'audit']
+      const validTabs: ToolTab[] = ['review', 'manage', 'analytics', 'bulk', 'vip', 'media', 'links', 'maintenance', 'notify', 'integrations', 'audit']
       if (tabParam && validTabs.includes(tabParam)) {
         setActiveTab(tabParam)
       }
@@ -257,8 +274,23 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     }
   }, [])
 
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false)
+    }
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [drawerOpen])
+
   const switchTab = useCallback((nextTab: ToolTab) => {
     setActiveTab(nextTab)
+    setDrawerOpen(false)
     try {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', nextTab)
@@ -789,7 +821,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   }
 
   useEffect(() => {
-    if (activeTab === 'media' && !imgCfgLoaded) {
+    if ((activeTab === 'media' || activeTab === 'bulk') && !imgCfgLoaded) {
       void handleLoadImageSettings()
     }
   }, [activeTab, imgCfgLoaded])
@@ -1028,6 +1060,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     { key: 'vip', label: '卡密与 VIP', desc: '批量生成 VIP 兑换码、渠道核销报表与手动赠卡', group: 'assets', icon: <Ticket className="h-4 w-4" /> },
     { key: 'links', label: '资源与死链', desc: '全站缺失封面自检与视频播放线路批量测活', group: 'assets', icon: <Link2 className="h-4 w-4" /> },
     { key: 'media', label: '孤儿清理', desc: '清理未被任何作品引用的冗余媒体与历史大图瘦身', group: 'assets', icon: <Trash2 className="h-4 w-4" /> },
+    { key: 'maintenance', label: '例行维护', desc: '清理超时未支付订单、回收过期 VIP 权限与检查定时发布队列', group: 'assets', icon: <Clock className="h-4 w-4" /> },
     { key: 'notify', label: '站点设置与通知', desc: '站点基础信息、注册安全、全站公告、SEO 与消息推送', group: 'system', icon: <Bell className="h-4 w-4" /> },
     { key: 'integrations', label: '服务集成', desc: '邮件发信（SMTP / Resend）、在线支付、人机验证与对象存储', group: 'system', icon: <Wrench className="h-4 w-4" /> },
     { key: 'audit', label: '操作日志', desc: '追溯管理员在后台执行的全部关键配置与审核记录', group: 'system', icon: <ClipboardList className="h-4 w-4" /> },
@@ -1054,86 +1087,191 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   }
 
   return (
-    <div className="mx-auto min-w-0 max-w-[1320px] overflow-x-clip">
-      {/* 移动端紧凑顶栏 + 横向轻导航 */}
-      <div className="mb-5 space-y-3 lg:hidden">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              运营工具箱
-            </h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                void loadOverview(true)
-                void loadImportJobs()
-              }}
-              disabled={loadingOverview}
-              className="inline-flex h-8 items-center gap-1 rounded-[7px] border px-2.5 text-xs font-medium"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
-              <span>刷新</span>
-            </button>
-            <Link
-              prefetch={false}
-              href="/admin"
-              className="inline-flex h-8 items-center gap-1 rounded-[7px] px-2.5 text-xs font-medium"
+    <div className="mx-auto min-w-0 max-w-[1440px] overflow-x-clip">
+      {/* 手机 (<768px) 与 iPad (768–1279px) 顶栏切换器 + 可折叠分组抽屉，释放完整内容宽度 */}
+      <div
+        className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2.5 xl:hidden"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="打开工具箱功能导航抽屉"
+          aria-expanded={drawerOpen}
+          className="touch-manipulation inline-flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[8px] border px-3 text-left transition-colors hover:bg-[var(--surface-hover)] sm:flex-initial"
+          style={{
+            borderColor: 'var(--border-strong)',
+            backgroundColor: 'var(--surface-subtle)',
+            color: 'var(--text)',
+          }}
+        >
+          <PanelLeft className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+            <span className="hidden text-xs font-normal sm:inline" style={{ color: 'var(--text-muted)' }}>
+              运营工具箱 /{' '}
+            </span>
+            {currentTabMeta.label}
+          </span>
+          {typeof currentTabMeta.badge === 'number' && currentTabMeta.badge > 0 && (
+            <span
+              className="tabular-nums shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
             >
-              <span>数据后台</span>
-              <ExternalLink className="h-3 w-3" />
-            </Link>
-          </div>
-        </div>
+              {currentTabMeta.badge}
+            </span>
+          )}
+          <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            切换
+          </span>
+        </button>
 
-        <div
-          role="tablist"
-          aria-label="后台运营功能导航"
-          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1"
-        >
-          {tabs.map((tab) => {
-            const active = activeTab === tab.key
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => switchTab(tab.key)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[7px] px-3 text-xs font-medium transition-colors"
-                style={{
-                  backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
-                  color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
-                }}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span
-                    className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
-                    style={
-                      active
-                        ? { backgroundColor: 'var(--accent-badge-hover)', color: 'var(--accent-ink)' }
-                        : { backgroundColor: 'var(--surface-muted)', color: 'var(--text)' }
-                    }
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            )
-          })}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              void loadOverview(true)
+              void loadImportJobs()
+            }}
+            disabled={loadingOverview}
+            className="touch-manipulation inline-flex min-h-[44px] items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+            <span>刷新</span>
+          </button>
+          <Link
+            prefetch={false}
+            href="/admin"
+            className="touch-manipulation inline-flex min-h-[44px] items-center gap-1.5 rounded-[7px] px-3 text-xs font-medium"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+          >
+            <span>数据后台</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </div>
 
-      {/* 桌面端双栏工作区：左侧分组导航 + 右侧清爽主内容 */}
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[224px_minmax(0,1fr)]">
+      {/* 可折叠分组侧栏抽屉（手机 & iPad 共用） */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex xl:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="运营工具箱导航抽屉"
+        >
+          <div
+            className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside
+            className="relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col overflow-y-auto border-r p-4 pb-[calc(2rem+env(safe-area-inset-bottom))]"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
+              <div>
+                <p className="text-sm font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+                  站长运营工具箱
+                </p>
+                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  选择模块切换工作区
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="关闭导航抽屉"
+                className="touch-manipulation inline-flex h-11 w-11 items-center justify-center rounded-[8px] border hover:bg-[var(--surface-hover)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <nav className="flex-1 space-y-5">
+              {navGroups.map((group) => (
+                <div key={group.key} className="space-y-1">
+                  <p
+                    className="px-2.5 text-[11px] font-semibold tracking-wide"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {group.label}
+                  </p>
+                  <div className="space-y-1">
+                    {tabs
+                      .filter((t) => t.group === group.key)
+                      .map((tab) => {
+                        const active = activeTab === tab.key
+                        return (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            onClick={() => switchTab(tab.key)}
+                            aria-current={active ? 'page' : undefined}
+                            className="touch-manipulation flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[8px] px-3 text-left text-[13.5px] transition-colors"
+                            style={{
+                              backgroundColor: active ? 'var(--surface-hover)' : 'transparent',
+                              color: active ? 'var(--text)' : 'var(--text-secondary)',
+                              fontWeight: active ? 600 : 450,
+                            }}
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <span style={{ color: active ? 'var(--text)' : 'var(--text-muted)' }}>{tab.icon}</span>
+                              <span className="truncate">{tab.label}</span>
+                            </span>
+                            {typeof tab.badge === 'number' && tab.badge > 0 && (
+                              <span
+                                className="tabular-nums rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none"
+                                style={{
+                                  backgroundColor: active ? 'var(--accent)' : 'var(--surface-subtle)',
+                                  color: active ? 'var(--accent-ink)' : 'var(--text-secondary)',
+                                }}
+                              >
+                                {tab.badge}
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                  </div>
+                </div>
+              ))}
+            </nav>
+
+            <div className="mt-4 space-y-1.5 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false)
+                  void loadOverview(true)
+                  void loadImportJobs()
+                }}
+                disabled={loadingOverview}
+                className="touch-manipulation flex min-h-[44px] w-full items-center gap-2 rounded-[8px] px-3 text-xs font-medium hover:bg-[var(--surface-subtle)]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+                <span>刷新统计数据</span>
+              </button>
+              <Link
+                prefetch={false}
+                href="/admin"
+                onClick={() => setDrawerOpen(false)}
+                className="touch-manipulation flex min-h-[44px] w-full items-center gap-2 rounded-[8px] px-3 text-xs font-medium hover:bg-[var(--surface-subtle)]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>返回数据后台</span>
+              </Link>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* PC (>=1280px) 双栏工作区：固定 240px 分组侧栏 + 右侧 @container 主内容区 */}
+      <div className="grid grid-cols-1 items-start gap-7 xl:grid-cols-[240px_minmax(0,1fr)]">
         <aside
           aria-label="运营工具箱导航"
-          className="hidden lg:sticky lg:top-[76px] lg:flex lg:flex-col lg:gap-5 lg:border-r lg:pr-5"
+          className="hidden xl:sticky xl:top-[calc(var(--site-header-height,56px)+16px)] xl:flex xl:flex-col xl:gap-5 xl:border-r xl:pr-5"
           style={{ borderColor: 'var(--border)' }}
         >
           <div className="space-y-0.5 px-2">
@@ -1165,7 +1303,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                           type="button"
                           onClick={() => switchTab(tab.key)}
                           aria-current={active ? 'page' : undefined}
-                          className="flex h-9 w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] transition-colors"
+                          className="touch-manipulation flex h-9 w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] transition-colors"
                           style={{
                             backgroundColor: active ? 'var(--surface-hover)' : 'transparent',
                             color: active ? 'var(--text)' : 'var(--text-secondary)',
@@ -1203,7 +1341,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 void loadImportJobs()
               }}
               disabled={loadingOverview}
-              className="flex h-8 w-full items-center gap-2 rounded-[7px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)]"
+              className="touch-manipulation flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)]"
               style={{ color: 'var(--text-secondary)' }}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
@@ -1212,7 +1350,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             <Link
               prefetch={false}
               href="/admin"
-              className="flex h-8 w-full items-center gap-2 rounded-[7px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)]"
+              className="touch-manipulation flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)]"
               style={{ color: 'var(--text-secondary)' }}
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -1221,8 +1359,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
           </div>
         </aside>
 
-        {/* 右侧清爽内容区 */}
-        <div className="min-w-0 space-y-6">
+        {/* 右侧清爽内容区：启用 @container 按容器宽自适应分列 */}
+        <div className="@container min-w-0 space-y-6">
           {/* 当前模块页头 */}
           <div className="border-b pb-4" style={{ borderColor: 'var(--border)' }}>
             <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
@@ -1256,7 +1394,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
           {/* 概览指标卡仅在「待办审核」首页展示，避免在其他设置页制造视觉拥挤 */}
           {activeTab === 'review' && overview && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
               {(
                 [
                   {
@@ -1560,10 +1698,52 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         </div>
       )}
 
-      {/* Tab 2: 批量发布（图集整包/压缩包/服务器本地后台导入 + 视频批量导入） */}
+      {/* Tab 2: 批量发布（导入去重策略 + 图集整包/压缩包/服务器本地后台导入 + 视频批量导入） */}
       {activeTab === 'bulk' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* 批量导入去重策略（从孤儿清理归位至批量发布） */}
+          <div
+            className="flex flex-col justify-between gap-3 rounded-[8px] border p-4 @2xl:flex-row @2xl:items-center"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                批量导入去重策略
+              </h3>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                控制图集与视频批量导入遇到同名内容时的处理方式，保存后即时生效。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="批量导入去重策略"
+                value={imgCfg.bulkImportDuplicateStrategy}
+                onChange={(e) =>
+                  setImgCfg((prev) => ({
+                    ...prev,
+                    bulkImportDuplicateStrategy: e.target.value === 'overwrite' ? 'overwrite' : 'skip',
+                  }))
+                }
+                className="h-10 min-w-[200px] rounded-[6px] border px-3 text-base sm:text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              >
+                <option value="skip">跳过已存在内容（默认安全）</option>
+                <option value="overwrite">覆盖更新同名内容</option>
+              </select>
+              <button
+                type="button"
+                disabled={busyKey === 'save-img-cfg'}
+                onClick={() => void handleSaveImageSettings()}
+                className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                {busyKey === 'save-img-cfg' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                保存策略
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2">
             {/* 图集整包上传 / 服务器导入 */}
             <form
               onSubmit={handleBulkGallerySubmit}
@@ -1696,19 +1876,16 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               )}
 
               {gallerySourceMode === 'upload' ? (
-                <div className="space-y-2 rounded-[6px] border border-dashed p-4 text-center" style={{ borderColor: 'var(--border)' }}>
-                  <input
-                    type="file"
+                <div className="space-y-2.5">
+                  <FileDropPicker
+                    files={galleryFiles}
+                    onChange={setGalleryFiles}
                     accept="image/jpeg,image/png,image/webp,image/gif,image/avif,.zip,.tar,.tar.gz,.tgz,.7z,.rar"
                     multiple
-                    onChange={(e) => setGalleryFiles(Array.from(e.target.files || []))}
-                    className="w-full text-xs"
+                    disabled={busyKey === 'bulk-gallery'}
+                    buttonLabel="选择图片或压缩包"
+                    emptyHint="点击选择或拖拽文件至此处，支持多图及 .zip / .tar.gz / .tgz / .7z / .rar"
                   />
-                  {galleryFiles.length > 0 && (
-                    <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      已选择 {galleryFiles.length} 个文件（图片或压缩包），共 {formatBytes(galleryFiles.reduce((s, f) => s + f.size, 0))}
-                    </p>
-                  )}
                   {uploadPercent !== null && (
                     <div className="space-y-1 pt-1 text-left">
                       <div className="flex justify-between text-[11px]" style={{ color: 'var(--text-secondary)' }}>
@@ -2383,7 +2560,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2.5 pt-1 @2xl:grid-cols-3">
               <label
                 className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
@@ -2434,32 +2611,8 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                 />
                 <span>
                   <strong className="block" style={{ color: 'var(--text)' }}>导入后自动删源压缩包</strong>
-                  <span style={{ color: 'var(--text-muted)' }}>浏览器上传始终自动删；此项控制服务器 ./imports</span>
+                  <span style={{ color: 'var(--text-muted)' }}>浏览器上传始终自动删；此项控制服务器导入目录</span>
                 </span>
-              </label>
-
-              <label
-                className="flex flex-col justify-between gap-1.5 rounded-[6px] border p-3 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-              >
-                <span>
-                  <strong className="block" style={{ color: 'var(--text)' }}>批量导入去重策略</strong>
-                  <span style={{ color: 'var(--text-muted)' }}>图集/视频重名时跳过或覆盖更新</span>
-                </span>
-                <select
-                  value={imgCfg.bulkImportDuplicateStrategy}
-                  onChange={(e) =>
-                    setImgCfg((prev) => ({
-                      ...prev,
-                      bulkImportDuplicateStrategy: e.target.value === 'overwrite' ? 'overwrite' : 'skip',
-                    }))
-                  }
-                  className="h-8 rounded-[6px] border px-2 text-xs"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
-                >
-                  <option value="skip">跳过已存在（skip）</option>
-                  <option value="overwrite">覆盖更新（overwrite）</option>
-                </select>
               </label>
             </div>
           </div>
@@ -2550,93 +2703,6 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </div>
             )}
           </div>
-          <div
-            className="space-y-4 rounded-[6px] border p-5"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
-          >
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  过期订单 / 到期 VIP 清理 &amp; 定时发布状态
-                </h2>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  一键关闭超过 24 小时未支付的待支付订单、同步到期 VIP 用户角色，并查看尚未到点的定时发布队列。
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={busyKey === 'check-maintenance'}
-                  onClick={() => void handleLoadMaintenance()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-                >
-                  {busyKey === 'check-maintenance' ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
-                  检查状态
-                </button>
-                <button
-                  type="button"
-                  disabled={busyKey === 'run-maintenance'}
-                  onClick={() => void handleRunMaintenance()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-                >
-                  {busyKey === 'run-maintenance' ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  )}
-                  一键清理过期数据
-                </button>
-              </div>
-            </div>
-
-            {maintenanceStats && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div
-                  className="rounded-[6px] border p-3"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-                >
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    超时未支付订单（&gt;{maintenanceStats.orderHours}h）
-                  </div>
-                  <div className="mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
-                    {maintenanceStats.stalePendingOrders}
-                  </div>
-                </div>
-                <div
-                  className="rounded-[6px] border p-3"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-                >
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    已到期未降级 VIP 账号
-                  </div>
-                  <div className="mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
-                    {maintenanceStats.expiredVipUsers}
-                  </div>
-                </div>
-                <div
-                  className="rounded-[6px] border p-3"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-                >
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    定时待上线内容（视频/图集/文章）
-                  </div>
-                  <div className="mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
-                    {maintenanceStats.scheduledContent.total}
-                    <span className="ml-2 text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                      ({maintenanceStats.scheduledContent.videos}/{maintenanceStats.scheduledContent.galleries}/{maintenanceStats.scheduledContent.articles})
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
           <div
             className="space-y-4 rounded-[6px] border p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
@@ -2769,6 +2835,98 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               )}
             </div>
           )}
+          </div>
+        </div>
+      )}
+
+      {/* 独立例行维护区：过期订单 / 到期 VIP 清理 & 定时发布队列状态 */}
+      {activeTab === 'maintenance' && (
+        <div className="space-y-5">
+          <div
+            className="space-y-4 rounded-[8px] border p-5"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="flex flex-col justify-between gap-3 @2xl:flex-row @2xl:items-center">
+              <div>
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  过期订单 / 到期 VIP 清理 &amp; 定时发布状态
+                </h2>
+                <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  一键关闭超过 24 小时未支付的待支付订单、同步到期 VIP 用户角色，并查看尚未到点的定时发布队列。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyKey === 'check-maintenance'}
+                  onClick={() => void handleLoadMaintenance()}
+                  className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  {busyKey === 'check-maintenance' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  检查状态
+                </button>
+                <button
+                  type="button"
+                  disabled={busyKey === 'run-maintenance'}
+                  onClick={() => void handleRunMaintenance()}
+                  className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  {busyKey === 'run-maintenance' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  一键清理过期数据
+                </button>
+              </div>
+            </div>
+
+            {maintenanceStats && (
+              <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
+                <div
+                  className="rounded-[6px] border p-3.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    超时未支付订单（&gt;{maintenanceStats.orderHours}h）
+                  </div>
+                  <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                    {maintenanceStats.stalePendingOrders}
+                  </div>
+                </div>
+                <div
+                  className="rounded-[6px] border p-3.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    已到期未降级 VIP 账号
+                  </div>
+                  <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                    {maintenanceStats.expiredVipUsers}
+                  </div>
+                </div>
+                <div
+                  className="rounded-[6px] border p-3.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    定时待上线内容（视频/图集/文章）
+                  </div>
+                  <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
+                    {maintenanceStats.scheduledContent.total}
+                    <span className="ml-2 text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                      ({maintenanceStats.scheduledContent.videos}/{maintenanceStats.scheduledContent.galleries}/{maintenanceStats.scheduledContent.articles})
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

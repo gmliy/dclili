@@ -27,7 +27,7 @@ export default async function AdminToolsPage() {
   }
 
   return (
-    <div className="w-full pb-8">
+    <div className="w-full pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8">
       <AdminToolsClient adminEmail={user.email} />
     </div>
   )

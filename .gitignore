@@ -42,4 +42,5 @@ Thumbs.db
 # Database backup dumps & local import workspace
 backups/
 imports/
+data/
 .agents/

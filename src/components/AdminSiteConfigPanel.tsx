@@ -21,6 +21,8 @@ import {
 import Link from 'next/link'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
+import { ChineseDateTimePicker } from '@/components/ui/AdminControls'
+
 type AnnouncementTone = 'default' | 'vip' | 'warning'
 
 type SeoConfigState = {
@@ -573,7 +575,7 @@ export function AdminSiteConfigPanel({
         <div
           role="tablist"
           aria-label="站点设置分类"
-          className="no-scrollbar flex flex-1 items-center gap-5 overflow-x-auto"
+          className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-1"
         >
           {subTabs.map((item) => {
             const active = subTab === item.key
@@ -923,29 +925,12 @@ export function AdminSiteConfigPanel({
             <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
               自动下线时间（选填，留空长期展示）
             </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="datetime-local"
-                value={announcementExpiresAt}
-                onChange={(e) => setAnnouncementExpiresAt(e.target.value)}
-                className="h-10 flex-1 rounded-[6px] border px-3 text-base sm:text-xs"
-                style={{
-                  backgroundColor: 'var(--surface-subtle)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text)',
-                }}
-              />
-              {announcementExpiresAt && (
-                <button
-                  type="button"
-                  onClick={() => setAnnouncementExpiresAt('')}
-                  className="min-h-10 shrink-0 rounded-[6px] border px-2.5 text-xs"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                >
-                  清除
-                </button>
-              )}
-            </div>
+            <ChineseDateTimePicker
+              value={announcementExpiresAt}
+              onChange={setAnnouncementExpiresAt}
+              placeholder="选择自动下线时间（留空长期展示）"
+              ariaLabel="公告自动下线时间"
+            />
           </div>
 
           <div className="space-y-1 md:col-span-7">
