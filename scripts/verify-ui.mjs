@@ -347,8 +347,22 @@ async function checkOverflowAndControls(page, label, isMobile) {
   }
 }
 
-async function checkThreeStateThemeToggle(page, label) {
-  const btn = page.locator('[data-theme-toggle="cycle"]:visible').first()
+async function checkThreeStateThemeToggle(page, label, options = {}) {
+  const { openMobileDrawer = false } = options
+  const ensureToggleVisible = async () => {
+    const existing = page.locator('[data-theme-toggle="cycle"]:visible').first()
+    if ((await existing.count()) > 0) return existing
+    if (openMobileDrawer) {
+      const menuBtn = page.locator('button[aria-label="打开菜单"]:visible').first()
+      if ((await menuBtn.count()) > 0) {
+        await menuBtn.click()
+        await page.waitForTimeout(260)
+      }
+    }
+    return page.locator('[data-theme-toggle="cycle"]:visible').first()
+  }
+
+  let btn = await ensureToggleVisible()
   if ((await btn.count()) === 0) {
     fail(`${label} theme toggle presence`, 'no visible [data-theme-toggle="cycle"] button found')
     return
@@ -375,6 +389,7 @@ async function checkThreeStateThemeToggle(page, label) {
     fail(`${label} reload persistence (light)`, JSON.stringify(s0))
   }
 
+  btn = await ensureToggleVisible()
   await btn.click()
   await page.waitForTimeout(150)
   const s1 = await readState()
@@ -392,6 +407,7 @@ async function checkThreeStateThemeToggle(page, label) {
     fail(`${label} reload persistence (dark)`, JSON.stringify(s1Reload))
   }
 
+  btn = await ensureToggleVisible()
   await btn.click()
   await page.waitForTimeout(150)
   const s2 = await readState()
@@ -401,6 +417,7 @@ async function checkThreeStateThemeToggle(page, label) {
     fail(`${label} cycle dark -> system`, JSON.stringify(s2))
   }
 
+  btn = await ensureToggleVisible()
   await btn.click()
   await page.waitForTimeout(150)
   const s3 = await readState()
@@ -609,7 +626,9 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     }
   }
   await authPage.goto(`${BASE_URL}/admin-tools?tab=notify`, { waitUntil: 'networkidle' })
-  await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin-tools`)
+  await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin-tools`, {
+    openMobileDrawer: isMobile,
+  })
 
   if (authErrors.length === 0) {
     pass(`[${vpName}] authenticated admin pages JS errors`, '0 pageerrors')
