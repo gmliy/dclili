@@ -405,7 +405,14 @@ export interface SiteSetting {
   allowRegistration?: boolean | null
   requireEmailVerification?: boolean | null
   commentRequireApproval?: boolean | null
+  allowUserSubmissions?: boolean | null
+  allowComments?: boolean | null
+  blockedEmailDomains?: string | null
+  commentBlockedWords?: string | null
   seoDefaultImage?: (number | null) | Media
+  seoDefaultDescription?: string | null
+  seoTitleSuffix?: string | null
+  seoNoindex?: boolean | null
   seoDefaultKeywords?: string | null
   googleSiteVerification?: string | null
   bingSiteVerification?: string | null
@@ -427,6 +434,7 @@ export interface SiteSetting {
   imageWebpQuality?: number | null
   imageKeepOriginal?: boolean | null
   deleteImportArchiveAfterSuccess?: boolean | null
+  bulkImportDuplicateStrategy?: ('skip' | 'overwrite') | null
   updatedAt?: string | null
   createdAt?: string | null
 }

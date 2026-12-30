@@ -63,7 +63,10 @@ export async function generateMetadata({ params, searchParams }: CategoryDetailP
     const isEmptyCategory = catStats !== null ? (!matchedStat || matchedStat.total === 0) : false
     return buildPageMetadata({
       title: cat.name,
-      description: cat.description || `浏览「${cat.name}」栏目下的全部视频、写真图集与专栏文章`,
+      description:
+        cat.description?.trim() ||
+        settings.seoDefaultDescription?.trim() ||
+        `浏览「${cat.name}」栏目下的全部视频、写真图集与专栏文章`,
       path: `/categories/${encodeURIComponent(cat.slug)}`,
       noindex: hasFilterParams || isEmptyCategory,
       follow: true,

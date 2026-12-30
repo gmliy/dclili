@@ -9,7 +9,7 @@ export const SiteSettings: GlobalConfig = {
   label: '站点设置',
   admin: {
     group: '系统管理',
-    description: '按功能分栏管理全站基础信息、注册安全、公告导航、首页推荐、SEO 统计与图片压缩策略，保存后即时生效。',
+    description: '按功能分栏管理全站基础信息、注册与风控、公告导航、首页推荐、SEO 统计与图片导入策略，保存后即时生效。',
   },
   access: {
     read: () => true,
@@ -97,8 +97,8 @@ export const SiteSettings: GlobalConfig = {
           ],
         },
         {
-          label: '注册与审核',
-          description: '控制新用户注册入口、注册邮箱验证强制策略以及评论审核开关。',
+          label: '注册与风控',
+          description: '控制新用户注册、邮箱验证、前台投稿与全站评论开关，以及邮箱域名黑名单和评论敏感词拦截策略。',
           fields: [
             {
               type: 'row',
@@ -131,6 +131,56 @@ export const SiteSettings: GlobalConfig = {
                   admin: {
                     width: '33%',
                     description: '勾选后，普通用户发表的评论需在「评论管理」审核通过才会公开显示',
+                  },
+                },
+              ],
+            },
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'allowUserSubmissions',
+                  label: '开放前台用户投稿',
+                  type: 'checkbox',
+                  defaultValue: true,
+                  admin: {
+                    width: '50%',
+                    description: '取消勾选后，普通用户访问 /submit 显示「暂未开放投稿」，且 /site-api/submit 拒绝非管理员提交（管理员不受影响）',
+                  },
+                },
+                {
+                  name: 'allowComments',
+                  label: '开放全站评论',
+                  type: 'checkbox',
+                  defaultValue: true,
+                  admin: {
+                    width: '50%',
+                    description: '取消勾选后，前台隐藏评论发布框且评论提交接口拒绝新评论（已有评论仍正常展示）',
+                  },
+                },
+              ],
+            },
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'blockedEmailDomains',
+                  label: '禁止注册邮箱域名（选填）',
+                  type: 'textarea',
+                  admin: {
+                    width: '50%',
+                    placeholder: '例如：tempmail.com, guerrillamail.com\n或每行填写一个域名',
+                    description: '留空不生效；支持逗号或换行分隔，忽略大小写，命中该域名及其子域名时注册接口自动拦截',
+                  },
+                },
+                {
+                  name: 'commentBlockedWords',
+                  label: '评论敏感词（选填）',
+                  type: 'textarea',
+                  admin: {
+                    width: '50%',
+                    placeholder: '例如：广告词, 违禁词\n或每行填写一个敏感词',
+                    description: '留空不生效；支持逗号或换行分隔，忽略大小写，命中时评论提交接口将拦截并提示修改',
                   },
                 },
               ],
@@ -531,7 +581,7 @@ export const SiteSettings: GlobalConfig = {
           ],
         },
         {
-          label: '首页与运营位',
+          label: '首页推荐',
           description: '自定义前台首页主标题、简介文案以及轮播推荐运营横幅。',
           fields: [
             {
@@ -610,6 +660,40 @@ export const SiteSettings: GlobalConfig = {
                     description:
                       '首页、频道页或未设置封面图的内容在微信 / Telegram / X 分享时显示的默认预览大图（建议 1200×630）',
                   },
+                },
+                {
+                  name: 'seoDefaultDescription',
+                  label: '全站默认 SEO 描述（Meta Description）',
+                  type: 'textarea',
+                  admin: {
+                    placeholder: '留空时自动回退站点副标题；子页面未单独设置描述时自动使用此默认描述',
+                    description: '建议 60~160 字，用于搜索引擎结果摘要与社交分享默认描述',
+                  },
+                },
+                {
+                  type: 'row',
+                  fields: [
+                    {
+                      name: 'seoTitleSuffix',
+                      label: '页面标题后缀',
+                      type: 'text',
+                      admin: {
+                        width: '50%',
+                        placeholder: '例如： - DCLILI（留空走默认「 · 站点名称」）',
+                        description: '自动拼接在子页面标题末尾；留空时默认使用「 · 站点名称」',
+                      },
+                    },
+                    {
+                      name: 'seoNoindex',
+                      label: '禁止搜索引擎收录（全站 noindex）',
+                      type: 'checkbox',
+                      defaultValue: false,
+                      admin: {
+                        width: '50%',
+                        description: '开启后前台全站输出 robots: noindex, nofollow 且 /robots.txt 返回 Disallow: /；关闭时恢复正常收录与 sitemap 指向',
+                      },
+                    },
+                  ],
                 },
                 {
                   name: 'seoDefaultKeywords',
@@ -871,6 +955,19 @@ export const SiteSettings: GlobalConfig = {
                   },
                 },
               ],
+            },
+            {
+              name: 'bulkImportDuplicateStrategy',
+              label: '批量导入去重策略',
+              type: 'select',
+              defaultValue: 'skip',
+              options: [
+                { label: '跳过已存在（skip，推荐）', value: 'skip' },
+                { label: '覆盖更新（overwrite）', value: 'overwrite' },
+              ],
+              admin: {
+                description: '批量导入图集或视频时遇到同名/同 Slug（或同视频链接）记录的处理方式：默认跳过防止产生重复内容，选「覆盖更新」则更新原记录',
+              },
             },
           ],
         },

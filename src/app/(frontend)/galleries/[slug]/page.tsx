@@ -259,7 +259,11 @@ export async function generateMetadata({ params }: GalleryDetailProps): Promise<
       ? `${getServerUrl()}/og?type=galleries&id=${gallery.id}`
       : coverMedia
   const seoTitle = gallery.seoTitle?.trim() || gallery.title
-  const seoDesc = gallery.seoDescription?.trim() || gallery.description || `浏览高清图集：${gallery.title}`
+  const seoDesc =
+    gallery.seoDescription?.trim() ||
+    gallery.description?.trim() ||
+    settings.seoDefaultDescription?.trim() ||
+    `浏览高清图集：${gallery.title}`
   const autoKeywords = [
     ...extractCategories(gallery.categories).map((c) => c.name),
     ...extractTags(gallery.tags).map((t) => t.name),
@@ -721,6 +725,7 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
           isLoggedIn={Boolean(user)}
           currentUserId={user?.id ?? null}
           isAdmin={user?.role === 'admin'}
+          commentsEnabled={settings.allowComments !== false}
         />
       </Suspense>
     </div>
@@ -786,11 +791,13 @@ async function StreamedGalleryComments({
   isLoggedIn,
   currentUserId,
   isAdmin,
+  commentsEnabled,
 }: {
   galleryId: number
   isLoggedIn: boolean
   currentUserId: number | null
   isAdmin: boolean
+  commentsEnabled: boolean
 }) {
   const commentPage = await fetchApprovedCommentsPage('galleries', galleryId, 1, 30)
   return (
@@ -804,6 +811,7 @@ async function StreamedGalleryComments({
       isLoggedIn={isLoggedIn}
       currentUserId={currentUserId}
       isAdmin={isAdmin}
+      commentsEnabled={commentsEnabled}
     />
   )
 }

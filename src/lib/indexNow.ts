@@ -40,6 +40,10 @@ export async function notifyIndexNow(
     const { getSiteSettings } = await import('./payload')
     const settings: Partial<SiteSetting> | null = await getSiteSettings()
 
+    if (settings?.seoNoindex === true) {
+      return { pushed: 0, skipped: 'noindex' }
+    }
+
     const key = settings?.indexNowKey?.trim() || ''
     if (!key || !/^[A-Za-z0-9-]{8,128}$/.test(key)) {
       return { pushed: 0, skipped: 'no_key' }

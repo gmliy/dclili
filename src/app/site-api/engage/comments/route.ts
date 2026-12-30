@@ -14,7 +14,7 @@ import {
 } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { invalidateCommentsCache } from '@/lib/runtimeCache'
-import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import { findMatchedBlockedWord, forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 import { verifyTurnstileToken } from '@/lib/turnstile'
 import type { Comment, TargetCollection } from '@/payload-types'
 
@@ -111,6 +111,11 @@ export async function POST(request: Request) {
   }
 
   try {
+    const settings = await getSiteSettings()
+    if (settings.allowComments === false) {
+      return NextResponse.json({ error: '站点当前已关闭评论功能' }, { status: 403, headers: privateHeaders })
+    }
+
     const rawBody = await request.json().catch(() => null)
     if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
       return NextResponse.json({ error: '请求体格式无效' }, { status: 400, headers: privateHeaders })
@@ -142,8 +147,14 @@ export async function POST(request: Request) {
     if (content.length > 1000) {
       return NextResponse.json({ error: '评论内容不能超过 1000 字' }, { status: 400, headers: privateHeaders })
     }
+    if (findMatchedBlockedWord(content, settings.commentBlockedWords)) {
+      return NextResponse.json(
+        { error: '评论内容包含敏感词，请修改后再发布' },
+        { status: 400, headers: privateHeaders },
+      )
+    }
 
-    const [payload, settings] = await Promise.all([getPayloadClient(), getSiteSettings()])
+    const payload = await getPayloadClient()
 
     const targetDoc = (await payload
       .findByID({

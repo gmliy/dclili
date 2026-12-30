@@ -23,7 +23,14 @@ import {
   resolveMediaUrl,
   resolveMobileBottomNavItems,
 } from '@/lib/payload'
-import { collectFooterSocialLinks, normalizeSocialHandle, parseSeoKeywords, resolveOgImage } from '@/lib/seo'
+import {
+  collectFooterSocialLinks,
+  normalizeSocialHandle,
+  parseSeoKeywords,
+  resolveOgImage,
+  resolveSeoDefaultDescription,
+  resolveSeoTitleTemplate,
+} from '@/lib/seo'
 
 import { THEME_INIT_SCRIPT } from '@/lib/theme'
 import './globals.css'
@@ -52,6 +59,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteName = settings.siteName || 'DCLILI'
   const tagline = settings.siteTagline || '视频、高清写真与深度文章综合数字媒体平台'
   const defaultTitle = `${siteName} · ${tagline}`
+  const defaultDescription = resolveSeoDefaultDescription(settings)
+  const titleTemplate = resolveSeoTitleTemplate(settings)
+  const siteNoindex = settings.seoNoindex === true
   const defaultOgImage = resolveOgImage(settings.seoDefaultImage, defaultTitle, settings, baseUrl)
   const keywords = parseSeoKeywords(settings.seoDefaultKeywords)
   const xHandle = normalizeSocialHandle(settings.twitterHandle)
@@ -73,21 +83,30 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(baseUrl),
     title: {
       default: defaultTitle,
-      template: `%s · ${siteName}`,
+      template: titleTemplate,
     },
-    description: tagline,
+    description: defaultDescription,
     ...(keywords ? { keywords } : {}),
-    robots: {
-      index: true,
-      follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        'max-image-preview': 'large',
-        'max-snippet': -1,
-        'max-video-preview': -1,
-      },
-    },
+    robots: siteNoindex
+      ? {
+          index: false,
+          follow: false,
+          googleBot: {
+            index: false,
+            follow: false,
+          },
+        }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            'max-image-preview': 'large',
+            'max-snippet': -1,
+            'max-video-preview': -1,
+          },
+        },
     alternates: {
       types: {
         'application/rss+xml': `${baseUrl}/feed.xml`,
@@ -98,7 +117,7 @@ export async function generateMetadata(): Promise<Metadata> {
       locale: 'zh_CN',
       siteName,
       title: defaultTitle,
-      description: tagline,
+      description: defaultDescription,
       url: `${baseUrl}/`,
       images: [
         {
@@ -112,7 +131,7 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: {
       card: 'summary_large_image',
       title: defaultTitle,
-      description: tagline,
+      description: defaultDescription,
       images: [{ url: defaultOgImage.url, alt: defaultOgImage.alt || defaultTitle }],
       ...(xHandle ? { site: xHandle, creator: xHandle } : {}),
     },

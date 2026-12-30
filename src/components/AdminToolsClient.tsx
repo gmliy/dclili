@@ -329,12 +329,14 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     webpQuality: number
     keepOriginal: boolean
     deleteImportArchiveAfterSuccess: boolean
+    bulkImportDuplicateStrategy: 'skip' | 'overwrite'
   }>({
     autoCompress: true,
     maxDimension: 2400,
     webpQuality: 80,
     keepOriginal: false,
     deleteImportArchiveAfterSuccess: true,
+    bulkImportDuplicateStrategy: 'skip',
   })
   const [imgCfgLoaded, setImgCfgLoaded] = useState(false)
   const [originalsDirHint, setOriginalsDirHint] = useState('')
@@ -672,11 +674,16 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || '导入失败')
+      const parts: string[] = []
+      if (data.createdCount > 0) parts.push(`新增 ${data.createdCount} 条`)
+      if (data.updatedCount > 0) parts.push(`覆盖更新 ${data.updatedCount} 条`)
+      if (data.skippedCount > 0) parts.push(`跳过已存在 ${data.skippedCount} 条`)
+      const summaryText = parts.length > 0 ? parts.join('，') : '成功导入 0 条'
       const failText =
         data.failed && data.failed.length > 0
           ? `；失败 ${data.failed.length} 条（第 ${data.failed.map((f: { line: number }) => f.line).join(', ')} 行）`
           : ''
-      showMsg('ok', `成功导入 ${data.createdCount} 条视频${failText}`)
+      showMsg('ok', `视频批量导入完成：${summaryText}${failText}`)
       if (!data.failed || data.failed.length === 0) {
         setVideoLines('')
       }
@@ -2376,7 +2383,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-4">
               <label
                 className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
@@ -2429,6 +2436,30 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                   <strong className="block" style={{ color: 'var(--text)' }}>导入后自动删源压缩包</strong>
                   <span style={{ color: 'var(--text-muted)' }}>浏览器上传始终自动删；此项控制服务器 ./imports</span>
                 </span>
+              </label>
+
+              <label
+                className="flex flex-col justify-between gap-1.5 rounded-[6px] border p-3 text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+              >
+                <span>
+                  <strong className="block" style={{ color: 'var(--text)' }}>批量导入去重策略</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>图集/视频重名时跳过或覆盖更新</span>
+                </span>
+                <select
+                  value={imgCfg.bulkImportDuplicateStrategy}
+                  onChange={(e) =>
+                    setImgCfg((prev) => ({
+                      ...prev,
+                      bulkImportDuplicateStrategy: e.target.value === 'overwrite' ? 'overwrite' : 'skip',
+                    }))
+                  }
+                  className="h-8 rounded-[6px] border px-2 text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                >
+                  <option value="skip">跳过已存在（skip）</option>
+                  <option value="overwrite">覆盖更新（overwrite）</option>
+                </select>
               </label>
             </div>
           </div>

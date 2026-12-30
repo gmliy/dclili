@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { resolveValidatedImageMime } from '@/lib/imageOptimizer'
 import { withLock } from '@/lib/lock'
 import { notifyAdmins } from '@/lib/notifications'
-import { getCurrentUser, getDisplayName, getPayloadClient } from '@/lib/payload'
+import { getCurrentUser, getDisplayName, getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isBlockedPrivateHost, isSameOriginRequest } from '@/lib/security'
 import { verifyTurnstileToken } from '@/lib/turnstile'
@@ -70,6 +70,11 @@ export async function POST(request: Request) {
   const user = await getCurrentUser()
   if (!user) {
     return NextResponse.json({ error: '请先登录后再投稿' }, { status: 401 })
+  }
+
+  const settings = await getSiteSettings()
+  if (settings.allowUserSubmissions === false && user.role !== 'admin') {
+    return NextResponse.json({ error: '暂未开放投稿' }, { status: 403 })
   }
 
   const rate = checkRateLimit(request, 'content:submit', {

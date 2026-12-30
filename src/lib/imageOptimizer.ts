@@ -63,6 +63,7 @@ type EffectiveImageSettings = {
   webpQuality: number
   keepOriginal: boolean
   deleteImportArchiveAfterSuccess: boolean
+  bulkImportDuplicateStrategy: 'skip' | 'overwrite'
 }
 
 function getImageMaxDimension(): number {
@@ -115,6 +116,8 @@ export async function getEffectiveImageSettings(
     webpQuality: Number.isFinite(rawQual) ? Math.min(Math.max(Math.floor(rawQual), 50), 95) : 80,
     keepOriginal: settings?.imageKeepOriginal === true,
     deleteImportArchiveAfterSuccess: settings?.deleteImportArchiveAfterSuccess !== false,
+    bulkImportDuplicateStrategy:
+      settings?.bulkImportDuplicateStrategy === 'overwrite' ? 'overwrite' : 'skip',
   }
 }
 

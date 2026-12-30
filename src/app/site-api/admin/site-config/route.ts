@@ -297,6 +297,7 @@ export async function POST(request: Request) {
       }
       const reasonMap: Record<string, string> = {
         localhost: '当前 SERVER_URL 为本机地址，需绑定正式公网域名后方可推送 IndexNow',
+        noindex: '站点已开启「禁止搜索引擎收录」，已自动跳过 IndexNow 推送',
         no_key: '尚未配置有效的 IndexNow 密钥，请先前往站点设置填写（8~128 位字母/数字/连字符）',
         error: '请求 IndexNow 接口失败，请检查服务器外网连通性',
       }
@@ -390,6 +391,7 @@ export async function POST(request: Request) {
       }
       const reasonMap: Record<string, string> = {
         localhost: '当前 SERVER_URL 为本机地址，需绑定正式公网域名后方可推送 IndexNow',
+        noindex: '站点已开启「禁止搜索引擎收录」，已自动跳过 IndexNow 推送',
         no_key: '尚未配置有效的 IndexNow 密钥，请先在下方快捷配置中填写或随机生成',
         error: '请求 IndexNow 接口失败，请检查服务器外网连通性',
       }

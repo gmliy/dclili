@@ -63,7 +63,10 @@ export async function generateMetadata({ params, searchParams }: TagDetailPagePr
     const isEmptyTag = tagStats !== null ? (!matchedStat || matchedStat.total === 0) : false
     return buildPageMetadata({
       title: `# ${tag.name}`,
-      description: tag.description || `浏览标签「${tag.name}」下的全部视频、写真图集与专栏文章`,
+      description:
+        tag.description?.trim() ||
+        settings.seoDefaultDescription?.trim() ||
+        `浏览标签「${tag.name}」下的全部视频、写真图集与专栏文章`,
       path: `/tags/${encodeURIComponent(tag.slug)}`,
       noindex: hasFilterParams || isEmptyTag,
       follow: true,

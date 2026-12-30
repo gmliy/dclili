@@ -43,6 +43,7 @@ type CommentSectionProps = {
   isLoggedIn: boolean
   currentUserId?: number | null
   isAdmin?: boolean
+  commentsEnabled?: boolean
   compact?: boolean
 }
 
@@ -68,6 +69,7 @@ export function CommentSection({
   isLoggedIn,
   currentUserId = null,
   isAdmin = false,
+  commentsEnabled = true,
   compact = false,
 }: CommentSectionProps) {
   const [comments, setComments] = useState<CommentItem[]>(initialComments)
@@ -345,7 +347,7 @@ export function CommentSection({
           {item.content}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-4">
-          {isLoggedIn && (
+          {commentsEnabled && isLoggedIn && (
             <button
               type="button"
               onClick={() => {
@@ -422,7 +424,18 @@ export function CommentSection({
         )}
       </div>
 
-      {isLoggedIn ? (
+      {!commentsEnabled ? (
+        <div
+          className={compact ? 'mt-3 rounded-[10px] border px-3.5 py-2.5 text-[12.5px]' : 'mt-4 rounded-[14px] border px-4 py-3 text-[13px]'}
+          style={{
+            backgroundColor: 'var(--surface-subtle)',
+            borderColor: 'var(--border)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          评论功能已暂时关闭
+        </div>
+      ) : isLoggedIn ? (
         compact && !inputFocused && content.length === 0 && !replyTarget ? (
           <button
             type="button"
@@ -600,7 +613,7 @@ export function CommentSection({
             </div>
           )}
         </div>
-      ) : !compact ? (
+      ) : !compact && commentsEnabled ? (
         <div className="mt-5">
           <div
             className="flex flex-col items-center justify-center rounded-[14px] border border-dashed px-4 py-7 text-center"

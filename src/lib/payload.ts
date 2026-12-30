@@ -87,7 +87,14 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   allowRegistration: true,
   requireEmailVerification: false,
   commentRequireApproval: false,
+  allowUserSubmissions: true,
+  allowComments: true,
+  blockedEmailDomains: '',
+  commentBlockedWords: '',
   seoDefaultImage: null,
+  seoDefaultDescription: '',
+  seoTitleSuffix: '',
+  seoNoindex: false,
   seoDefaultKeywords: '',
   googleSiteVerification: '',
   bingSiteVerification: '',
@@ -109,6 +116,7 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   imageWebpQuality: 80,
   imageKeepOriginal: false,
   deleteImportArchiveAfterSuccess: true,
+  bulkImportDuplicateStrategy: 'skip',
 }
 
 const SITE_SETTINGS_CACHE_TTL_MS = 60_000
@@ -179,6 +187,19 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
       allowRegistration: settings.allowRegistration !== false,
       requireEmailVerification: settings.requireEmailVerification === true,
       commentRequireApproval: settings.commentRequireApproval === true,
+      allowUserSubmissions: settings.allowUserSubmissions !== false,
+      allowComments: settings.allowComments !== false,
+      blockedEmailDomains:
+        typeof settings.blockedEmailDomains === 'string' ? settings.blockedEmailDomains : '',
+      commentBlockedWords:
+        typeof settings.commentBlockedWords === 'string' ? settings.commentBlockedWords : '',
+      seoDefaultDescription:
+        typeof settings.seoDefaultDescription === 'string' ? settings.seoDefaultDescription : '',
+      seoTitleSuffix:
+        typeof settings.seoTitleSuffix === 'string' ? settings.seoTitleSuffix : '',
+      seoNoindex: settings.seoNoindex === true,
+      bulkImportDuplicateStrategy:
+        settings.bulkImportDuplicateStrategy === 'overwrite' ? 'overwrite' : 'skip',
     }
     setSiteSettingsCacheEntry(normalized, SITE_SETTINGS_CACHE_TTL_MS, undefined, epochAtStart)
     return normalized

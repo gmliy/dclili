@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server'
+import type { Where } from 'payload'
 
 import { recordAdminAudit } from '@/lib/auditLog'
 import { notifyIndexNow } from '@/lib/indexNow'
 import { withLock } from '@/lib/lock'
-import { getCurrentUser, getPayloadClient } from '@/lib/payload'
+import { getCurrentUser, getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { invalidateAdminAnalyticsCache } from '@/lib/runtimeCache'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import type { Video } from '@/payload-types'
+import { toSlug } from '@/utils/slugify'
 
 type VideoImportRow = {
   title?: string
@@ -71,7 +74,9 @@ export async function POST(request: Request) {
     const status: 'published' | 'draft' = body.status === 'draft' ? 'draft' : 'published'
     const categoryId = body.categoryId ? Number(body.categoryId) : null
 
-    const payloadClient = await getPayloadClient()
+    const [payloadClient, settings] = await Promise.all([getPayloadClient(), getSiteSettings()])
+    const duplicateStrategy: 'skip' | 'overwrite' =
+      settings.bulkImportDuplicateStrategy === 'overwrite' ? 'overwrite' : 'skip'
     let validCategoryId: number | null = null
     if (categoryId !== null) {
       if (!Number.isInteger(categoryId) || categoryId <= 0) {
@@ -86,10 +91,12 @@ export async function POST(request: Request) {
       validCategoryId = categoryId
     }
 
-    const { createdCount, failed } = await withLock(`admin:bulk-videos:${user.id}`, async () => {
+    const { createdCount, updatedCount, skippedCount, failed } = await withLock(`admin:bulk-videos:${user.id}`, async () => {
       const payload = payloadClient
 
-      let count = 0
+      let created = 0
+      let updated = 0
+      let skipped = 0
       const failedRows: Array<{ line: number; title: string; reason: string }> = []
       const publishedPaths: string[] = []
 
@@ -116,7 +123,60 @@ export async function POST(request: Request) {
         }
 
         try {
-          const created = await payload.create({
+          const candidateSlug = toSlug(title)
+          const duplicateWhere: Where = {
+            or: [
+              { videoUrl: { equals: videoUrl } },
+              { title: { equals: title } },
+              ...(candidateSlug ? [{ slug: { equals: candidateSlug } }] : []),
+            ],
+          }
+          const existingRes = await payload.find({
+            collection: 'videos',
+            where: duplicateWhere,
+            sort: '-createdAt',
+            limit: 1,
+            pagination: false,
+            depth: 0,
+            select: { slug: true, publishedAt: true } as never,
+            overrideAccess: true,
+          })
+          const existingVideo =
+            (existingRes.docs[0] as Pick<Video, 'id' | 'slug' | 'publishedAt'> | undefined) ?? null
+
+          if (existingVideo) {
+            if (duplicateStrategy === 'skip') {
+              skipped += 1
+              continue
+            }
+            const overwritten = await payload.update({
+              collection: 'videos',
+              id: existingVideo.id,
+              data: {
+                title,
+                author: user.id,
+                videoUrl,
+                duration,
+                quality,
+                description,
+                ...(validCategoryId ? { categories: [validCategoryId] } : {}),
+                accessLevel,
+                status,
+                ...(status === 'published' && !existingVideo.publishedAt
+                  ? { publishedAt: new Date().toISOString() }
+                  : {}),
+              },
+              context: { skipIndexNow: true },
+              overrideAccess: true,
+            })
+            if (status === 'published' && overwritten?.slug) {
+              publishedPaths.push(`/videos/${encodeURIComponent(String(overwritten.slug))}`)
+            }
+            updated += 1
+            continue
+          }
+
+          const createdDoc = await payload.create({
             collection: 'videos',
             data: {
               title,
@@ -134,10 +194,10 @@ export async function POST(request: Request) {
             context: { skipIndexNow: true },
             overrideAccess: true,
           })
-          if (status === 'published' && created?.slug) {
-            publishedPaths.push(`/videos/${encodeURIComponent(String(created.slug))}`)
+          if (status === 'published' && createdDoc?.slug) {
+            publishedPaths.push(`/videos/${encodeURIComponent(String(createdDoc.slug))}`)
           }
-          count += 1
+          created += 1
         } catch (err) {
           console.error(`[admin/bulk-videos] row ${i + 1} failed:`, err)
           failedRows.push({
@@ -152,24 +212,27 @@ export async function POST(request: Request) {
         void notifyIndexNow(publishedPaths, payload)
       }
 
-      if (count > 0) {
+      if (created > 0 || updated > 0 || skipped > 0) {
         invalidateAdminAnalyticsCache()
         await recordAdminAudit({
           payload,
           operator: user,
           action: 'bulk_video_import',
           targetType: 'videos',
-          targetCount: count,
-          summary: `批量导入视频 ${count} 条（失败 ${failedRows.length} 条，状态：${status === 'published' ? '已发布' : '草稿'}）`,
+          targetCount: created + updated,
+          summary: `批量导入视频：新增 ${created} 条、覆盖更新 ${updated} 条、跳过重复 ${skipped} 条、失败 ${failedRows.length} 条（去重策略：${duplicateStrategy}，状态：${status === 'published' ? '已发布' : '草稿'}）`,
         })
       }
 
-      return { createdCount: count, failed: failedRows }
+      return { createdCount: created, updatedCount: updated, skippedCount: skipped, failed: failedRows }
     })
 
     return NextResponse.json({
       ok: true,
       createdCount,
+      updatedCount,
+      skippedCount,
+      strategy: duplicateStrategy,
       failed,
     })
   } catch (err) {

@@ -171,7 +171,11 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
   if (!article) notFound()
   if (isDocScheduledForFuture(article)) return { title: '文章未找到', robots: { index: false, follow: false } }
   const seoTitle = article.seoTitle?.trim() || article.title
-  const seoDesc = article.seoDescription?.trim() || article.summary || `阅读文章：${article.title}`
+  const seoDesc =
+    article.seoDescription?.trim() ||
+    article.summary?.trim() ||
+    settings.seoDefaultDescription?.trim() ||
+    `阅读文章：${article.title}`
   const articleAuthor =
     typeof article.author === 'object' && article.author ? getDisplayName(article.author as User) : null
   const metaCategories = extractCategories(article.categories)
@@ -563,6 +567,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
               isLoggedIn={Boolean(user)}
               currentUserId={user?.id ?? null}
               isAdmin={user?.role === 'admin'}
+              commentsEnabled={settings.allowComments !== false}
             />
           </Suspense>
         </article>
@@ -604,11 +609,13 @@ async function StreamedArticleComments({
   isLoggedIn,
   currentUserId,
   isAdmin,
+  commentsEnabled,
 }: {
   articleId: number
   isLoggedIn: boolean
   currentUserId: number | null
   isAdmin: boolean
+  commentsEnabled: boolean
 }) {
   const commentPage = await fetchApprovedCommentsPage('articles', articleId, 1, 30)
   return (
@@ -622,6 +629,7 @@ async function StreamedArticleComments({
       isLoggedIn={isLoggedIn}
       currentUserId={currentUserId}
       isAdmin={isAdmin}
+      commentsEnabled={commentsEnabled}
     />
   )
 }

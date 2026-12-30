@@ -120,7 +120,10 @@ export async function generateMetadata({ params, searchParams }: AuthorPageProps
     const hasFilterOrPage = Boolean((type && type !== 'all') || currentPage > 1)
     return buildPageMetadata({
       title: `${getDisplayName(author)} 的创作者主页`,
-      description: author.bio || `浏览 ${getDisplayName(author)} 在 ${siteName} 发布的影像、写真与文章作品`,
+      description:
+        author.bio?.trim() ||
+        settings.seoDefaultDescription?.trim() ||
+        `浏览 ${getDisplayName(author)} 在 ${siteName} 发布的影像、写真与文章作品`,
       path: `/r/${author.id}`,
       image: author.avatar,
       noindex: hasFilterOrPage || counts.total === 0,

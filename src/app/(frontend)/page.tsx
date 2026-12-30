@@ -47,7 +47,7 @@ export async function generateMetadata({ searchParams }: HomePageProps): Promise
   return buildPageMetadata({
     title: `${siteName} · ${tagline}`,
     absoluteTitle: true,
-    description: settings.heroDescription || tagline,
+    description: settings.seoDefaultDescription?.trim() || settings.heroDescription || tagline,
     path: '/',
     keywords: settings.seoDefaultKeywords,
     image: settings.seoDefaultImage,

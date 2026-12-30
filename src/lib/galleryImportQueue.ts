@@ -4,11 +4,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
+import type { Where } from 'payload'
+
 import { detectImageMimeFromBuffer, getEffectiveImageSettings, optimizeImageBuffer } from '@/lib/imageOptimizer'
 import { createNotification } from '@/lib/notifications'
 import { getPayloadClient } from '@/lib/payload'
 import { sendAdminAlert } from '@/lib/webhook'
-import type { Media } from '@/payload-types'
+import type { Gallery, Media } from '@/payload-types'
+import { toSlug } from '@/utils/slugify'
 
 const execFileAsync = promisify(execFile)
 
@@ -338,6 +341,61 @@ async function processSingleJob(job: InternalJob): Promise<void> {
   let payload: Awaited<ReturnType<typeof getPayloadClient>> | null = null
 
   try {
+    payload = await getPayloadClient()
+    const imgSettings = await getEffectiveImageSettings(payload)
+    const duplicateStrategy = imgSettings.bulkImportDuplicateStrategy
+    const candidateSlug = toSlug(task.title)
+    const duplicateWhere: Where = candidateSlug
+      ? {
+          or: [
+            { title: { equals: task.title } },
+            { slug: { equals: candidateSlug } },
+          ],
+        }
+      : { title: { equals: task.title } }
+
+    const existingRes = await payload.find({
+      collection: 'galleries',
+      where: duplicateWhere,
+      sort: '-createdAt',
+      limit: 1,
+      pagination: false,
+      depth: 0,
+      select: { title: true, slug: true, status: true, publishedAt: true } as never,
+      overrideAccess: true,
+    })
+    const existingGallery = (existingRes.docs[0] as Pick<Gallery, 'id' | 'title' | 'slug' | 'status' | 'publishedAt'> | undefined) ?? null
+
+    if (existingGallery && duplicateStrategy === 'skip') {
+      const adminUrl = `/admin/collections/galleries/${existingGallery.id}`
+      const viewUrl =
+        existingGallery.status === 'published' && existingGallery.slug
+          ? `/galleries/${encodeURIComponent(existingGallery.slug)}`
+          : null
+      job.retryTask = null
+      touchJob(job, {
+        status: 'completed',
+        stageText: `检测到已存在同名图集「${existingGallery.title}」(ID: ${existingGallery.id})，已按「跳过已存在」策略跳过入库`,
+        galleryId: existingGallery.id,
+        gallerySlug: existingGallery.slug,
+        adminUrl,
+        viewUrl,
+        canRetry: false,
+        finishedAt: new Date().toISOString(),
+      })
+
+      await Promise.allSettled([
+        createNotification({
+          recipientId: task.userId,
+          type: 'system',
+          title: `图集导入已跳过（已存在）：${task.title.slice(0, 40)}`,
+          message: `检测到已存在图集「${existingGallery.title}」(ID: ${existingGallery.id})，按去重策略跳过本次导入。`,
+          link: viewUrl || adminUrl,
+        }),
+      ])
+      return
+    }
+
     touchJob(job, {
       status: 'extracting',
       stageText: '正在解压压缩包并扫描有效图片...',
@@ -431,7 +489,6 @@ async function processSingleJob(job: InternalJob): Promise<void> {
       stageText: `已识别 ${imageCandidates.length} 张图片，正在逐张优化入库...`,
     })
 
-    payload = await getPayloadClient()
     let validCategoryId: number | null = null
     if (task.categoryId && Number.isInteger(task.categoryId) && task.categoryId > 0) {
       const cat = await payload
@@ -440,7 +497,6 @@ async function processSingleJob(job: InternalJob): Promise<void> {
       if (cat) validCategoryId = task.categoryId
     }
 
-    const imgSettings = await getEffectiveImageSettings()
     const stamp = Date.now()
     let totalSavedBytes = 0
 
@@ -486,27 +542,54 @@ async function processSingleJob(job: InternalJob): Promise<void> {
       })
     }
 
-    touchJob(job, { stageText: '图片入库完毕，正在创建图集记录...' })
-
-    const createdGallery = await payload.create({
-      collection: 'galleries',
-      data: {
-        title: task.title,
-        slug: '',
-        author: task.userId,
-        coverImage: createdMediaIds[0],
-        description: task.description,
-        galleryType: task.galleryType,
-        images: createdMediaIds.map((mediaId) => ({ image: mediaId })),
-        ...(validCategoryId ? { categories: [validCategoryId] } : {}),
-        accessLevel: task.accessLevel,
-        freePreviewCount: task.freePreviewCount,
-        status: task.status,
-        ...(task.status === 'published' ? { publishedAt: new Date().toISOString() } : {}),
-      },
-      context: { skipMediaAccessSync: true },
-      overrideAccess: true,
+    const isOverwrite = Boolean(existingGallery && duplicateStrategy === 'overwrite')
+    touchJob(job, {
+      stageText: isOverwrite
+        ? `图片入库完毕，正在覆盖更新已有图集 (ID: ${existingGallery!.id})...`
+        : '图片入库完毕，正在创建图集记录...',
     })
+
+    const savedGallery = isOverwrite
+      ? await payload.update({
+          collection: 'galleries',
+          id: existingGallery!.id,
+          data: {
+            title: task.title,
+            author: task.userId,
+            coverImage: createdMediaIds[0],
+            description: task.description,
+            galleryType: task.galleryType,
+            images: createdMediaIds.map((mediaId) => ({ image: mediaId })),
+            ...(validCategoryId ? { categories: [validCategoryId] } : {}),
+            accessLevel: task.accessLevel,
+            freePreviewCount: task.freePreviewCount,
+            status: task.status,
+            ...(task.status === 'published' && !existingGallery!.publishedAt
+              ? { publishedAt: new Date().toISOString() }
+              : {}),
+          },
+          context: { skipMediaAccessSync: true, skipApprovalNotification: true },
+          overrideAccess: true,
+        })
+      : await payload.create({
+          collection: 'galleries',
+          data: {
+            title: task.title,
+            slug: '',
+            author: task.userId,
+            coverImage: createdMediaIds[0],
+            description: task.description,
+            galleryType: task.galleryType,
+            images: createdMediaIds.map((mediaId) => ({ image: mediaId })),
+            ...(validCategoryId ? { categories: [validCategoryId] } : {}),
+            accessLevel: task.accessLevel,
+            freePreviewCount: task.freePreviewCount,
+            status: task.status,
+            ...(task.status === 'published' ? { publishedAt: new Date().toISOString() } : {}),
+          },
+          context: { skipMediaAccessSync: true, skipApprovalNotification: true },
+          overrideAccess: true,
+        })
 
     // 若为服务器本地导入且勾选了“导入完成后删除源文件”，仅清理 IMPORT_ROOT 内的源文件
     if (task.source === 'server' && task.deleteSourceAfterImport) {
@@ -521,16 +604,16 @@ async function processSingleJob(job: InternalJob): Promise<void> {
       }
     }
 
-    const adminUrl = `/admin/collections/galleries/${createdGallery.id}`
+    const adminUrl = `/admin/collections/galleries/${savedGallery.id}`
     const viewUrl =
-      task.status === 'published' ? `/galleries/${encodeURIComponent(createdGallery.slug)}` : null
+      task.status === 'published' ? `/galleries/${encodeURIComponent(savedGallery.slug)}` : null
 
     job.retryTask = null
     touchJob(job, {
       status: 'completed',
-      stageText: `全部完成，共导入 ${createdMediaIds.length} 张图片${totalSavedBytes > 1024 ? `（自动压缩节省 ${(totalSavedBytes / 1024 / 1024).toFixed(1)} MB）` : ''}${task.source === 'upload' || task.deleteSourceAfterImport ? '，已自动清理源压缩包' : ''}`,
-      galleryId: createdGallery.id,
-      gallerySlug: createdGallery.slug,
+      stageText: `${isOverwrite ? `已覆盖更新图集 (ID: ${savedGallery.id})` : '全部完成'}，共导入 ${createdMediaIds.length} 张图片${totalSavedBytes > 1024 ? `（自动压缩节省 ${(totalSavedBytes / 1024 / 1024).toFixed(1)} MB）` : ''}${task.source === 'upload' || task.deleteSourceAfterImport ? '，已自动清理源压缩包' : ''}`,
+      galleryId: savedGallery.id,
+      gallerySlug: savedGallery.slug,
       adminUrl,
       viewUrl,
       canRetry: false,
@@ -541,13 +624,13 @@ async function processSingleJob(job: InternalJob): Promise<void> {
       createNotification({
         recipientId: task.userId,
         type: 'system',
-        title: `图集后台导入完成：${task.title.slice(0, 40)}`,
-        message: `共成功导入 ${createdMediaIds.length} 张图片。`,
+        title: `${isOverwrite ? '图集覆盖更新完成' : '图集后台导入完成'}：${task.title.slice(0, 40)}`,
+        message: `共成功${isOverwrite ? '覆盖替换' : '导入'} ${createdMediaIds.length} 张图片。`,
         link: viewUrl || adminUrl,
       }),
       sendAdminAlert({
-        title: `图集后台导入完成：${task.title}`,
-        message: `共导入 ${createdMediaIds.length} 张图片（来源：${task.source === 'server' ? '服务器本地文件' : '浏览器上传'}）`,
+        title: `${isOverwrite ? '图集覆盖更新完成' : '图集后台导入完成'}：${task.title}`,
+        message: `共${isOverwrite ? '覆盖替换' : '导入'} ${createdMediaIds.length} 张图片（来源：${task.source === 'server' ? '服务器本地文件' : '浏览器上传'}）`,
         link: viewUrl || adminUrl,
       }),
     ])

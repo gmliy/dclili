@@ -3,7 +3,7 @@ import type { FieldHook } from 'payload'
 /**
  * 将标题或名称转换为 URL 友好的 slug，支持中英文混合。
  */
-function toSlug(input: string): string {
+export function toSlug(input: string): string {
   const normalized = input
     .trim()
     .toLowerCase()

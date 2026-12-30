@@ -1,11 +1,11 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Lock } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { SubmitForm } from '@/components/SubmitForm'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { formatDateTime, getCachedCategories, getCurrentUser, getPayloadClient } from '@/lib/payload'
+import { formatDateTime, getCachedCategories, getCurrentUser, getPayloadClient, getSiteSettings } from '@/lib/payload'
 import type { Article, Gallery, Video } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -25,10 +25,44 @@ const GUIDELINES = [
 ]
 
 export default async function SubmitPage() {
-  const [user, payload] = await Promise.all([getCurrentUser(), getPayloadClient()])
+  const [user, settings] = await Promise.all([getCurrentUser(), getSiteSettings()])
+  const submissionsClosed = settings.allowUserSubmissions === false
+
+  if (submissionsClosed && user?.role !== 'admin') {
+    return (
+      <div className="mx-auto max-w-[460px] py-12">
+        <div className="card-surface p-6 text-center sm:p-8">
+          <div
+            className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-[8px]"
+            style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-muted)' }}
+          >
+            <Lock className="h-5 w-5" />
+          </div>
+          <h1 className="text-[20px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
+            暂未开放投稿
+          </h1>
+          <p className="mt-2 text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            站点管理员已暂时关闭前台用户投稿功能，请稍后再试。
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <Link prefetch={false} href="/" className="btn-primary h-10 px-5 text-[14px]">
+              返回首页
+            </Link>
+            {!user && (
+              <Link prefetch={false} href="/login?redirect=/submit" className="btn-outline h-10 px-5 text-[14px]">
+                管理员登录
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (!user) {
     redirect('/login?redirect=/submit')
   }
+  const payload = await getPayloadClient()
   const [cachedCategories, myVideosRes, myGalleriesRes, myArticlesRes] = await Promise.all([
     getCachedCategories(),
     payload.find({
@@ -103,6 +137,19 @@ export default async function SubmitPage() {
         title="投稿"
         description="提交原创视频、写真或文章，审核通过后公开展示"
       />
+
+      {submissionsClosed && (
+        <div
+          className="rounded-[10px] border px-4 py-2.5 text-[12.5px]"
+          style={{
+            borderColor: 'var(--border)',
+            backgroundColor: 'var(--surface-subtle)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          当前已关闭普通用户前台投稿，你正在以管理员身份访问（不受限制）。
+        </div>
+      )}
 
       {/* 默认折叠的投稿须知展开条 */}
       <details

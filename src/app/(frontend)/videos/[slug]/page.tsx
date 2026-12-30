@@ -145,7 +145,11 @@ export async function generateMetadata({ params }: VideoDetailProps): Promise<Me
   if (!video) notFound()
   if (isDocScheduledForFuture(video)) return { title: '视频未找到', robots: { index: false, follow: false } }
   const seoTitle = video.seoTitle?.trim() || video.title
-  const seoDesc = video.seoDescription?.trim() || video.description || `观看视频：${video.title}`
+  const seoDesc =
+    video.seoDescription?.trim() ||
+    video.description?.trim() ||
+    settings.seoDefaultDescription?.trim() ||
+    `观看视频：${video.title}`
   const autoKeywords = [
     ...extractCategories(video.categories).map((c) => c.name),
     ...extractTags(video.tags).map((t) => t.name),
@@ -495,6 +499,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
               isLoggedIn={Boolean(user)}
               currentUserId={user?.id ?? null}
               isAdmin={user?.role === 'admin'}
+              commentsEnabled={settings.allowComments !== false}
             />
           </Suspense>
         </div>
@@ -524,11 +529,13 @@ async function StreamedVideoComments({
   isLoggedIn,
   currentUserId,
   isAdmin,
+  commentsEnabled,
 }: {
   videoId: number
   isLoggedIn: boolean
   currentUserId: number | null
   isAdmin: boolean
+  commentsEnabled: boolean
 }) {
   const commentPage = await fetchApprovedCommentsPage('videos', videoId, 1, 30)
   return (
@@ -542,6 +549,7 @@ async function StreamedVideoComments({
       isLoggedIn={isLoggedIn}
       currentUserId={currentUserId}
       isAdmin={isAdmin}
+      commentsEnabled={commentsEnabled}
       compact
     />
   )

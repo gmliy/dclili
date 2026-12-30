@@ -69,6 +69,7 @@ export async function POST(request: Request) {
     webpQuality?: number
     keepOriginal?: boolean
     deleteImportArchiveAfterSuccess?: boolean
+    bulkImportDuplicateStrategy?: 'skip' | 'overwrite'
   } = {}
   try {
     const raw = await request.json()
@@ -87,15 +88,19 @@ export async function POST(request: Request) {
 
   try {
     const payload = await getPayloadClient()
+    const updateData: Record<string, unknown> = {
+      imageAutoCompress: body.autoCompress !== false,
+      imageMaxDimension: maxDimension,
+      imageWebpQuality: webpQuality,
+      imageKeepOriginal: body.keepOriginal === true,
+      deleteImportArchiveAfterSuccess: body.deleteImportArchiveAfterSuccess !== false,
+    }
+    if (body.bulkImportDuplicateStrategy === 'skip' || body.bulkImportDuplicateStrategy === 'overwrite') {
+      updateData.bulkImportDuplicateStrategy = body.bulkImportDuplicateStrategy
+    }
     await payload.updateGlobal({
       slug: 'site-settings',
-      data: {
-        imageAutoCompress: body.autoCompress !== false,
-        imageMaxDimension: maxDimension,
-        imageWebpQuality: webpQuality,
-        imageKeepOriginal: body.keepOriginal === true,
-        deleteImportArchiveAfterSuccess: body.deleteImportArchiveAfterSuccess !== false,
-      },
+      data: updateData,
       overrideAccess: true,
     })
 

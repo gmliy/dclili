@@ -31,7 +31,10 @@ export async function generateMetadata({ params }: SeriesDetailProps): Promise<M
   if (!data) notFound()
   return buildPageMetadata({
     title: `${data.series.title} · 专题合集`,
-    description: data.series.description || `浏览专题合集「${data.series.title}」收录的全部精选视频、图集与专栏文章。`,
+    description:
+      data.series.description?.trim() ||
+      settings.seoDefaultDescription?.trim() ||
+      `浏览专题合集「${data.series.title}」收录的全部精选视频、图集与专栏文章。`,
     path: `/series/${encodeURIComponent(data.series.slug)}`,
     image: data.series.coverImage,
     settings,

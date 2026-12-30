@@ -142,3 +142,79 @@ export function isBlockedPrivateHost(rawUrl: string): boolean {
     return true
   }
 }
+
+/**
+ * 解析逗号 / 换行分隔的禁用邮箱域名列表（统一小写并去除前导 @ / *. / .）
+ */
+export function parseBlockedEmailDomains(raw: string | null | undefined): string[] {
+  if (!raw || typeof raw !== 'string') return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const part of raw.split(/[,，、;\n\r]+/)) {
+    const cleaned = part
+      .trim()
+      .toLowerCase()
+      .replace(/^@+/, '')
+      .replace(/^\*+\./, '')
+      .replace(/^\.+|\.+$/g, '')
+    if (!cleaned || !cleaned.includes('.') || seen.has(cleaned)) continue
+    seen.add(cleaned)
+    result.push(cleaned)
+  }
+  return result
+}
+
+/**
+ * 检查邮箱是否命中禁用域名列表（忽略大小写，支持精确匹配与子域名匹配）
+ */
+export function findMatchedBlockedEmailDomain(
+  email: string,
+  rawBlockedDomains: string | null | undefined,
+): string | null {
+  const blockedList = parseBlockedEmailDomains(rawBlockedDomains)
+  if (blockedList.length === 0) return null
+  const atIndex = email.lastIndexOf('@')
+  if (atIndex < 0) return null
+  const domain = email.slice(atIndex + 1).trim().toLowerCase().replace(/\.+$/, '')
+  if (!domain) return null
+  for (const blocked of blockedList) {
+    if (domain === blocked || domain.endsWith(`.${blocked}`)) {
+      return blocked
+    }
+  }
+  return null
+}
+
+/**
+ * 解析逗号 / 换行分隔的评论敏感词列表（统一小写）
+ */
+export function parseBlockedWords(raw: string | null | undefined): string[] {
+  if (!raw || typeof raw !== 'string') return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const part of raw.split(/[,，、\n\r]+/)) {
+    const cleaned = part.trim().toLowerCase()
+    if (!cleaned || seen.has(cleaned)) continue
+    seen.add(cleaned)
+    result.push(cleaned)
+  }
+  return result
+}
+
+/**
+ * 检查文本是否命中评论敏感词列表（忽略大小写）
+ */
+export function findMatchedBlockedWord(
+  content: string,
+  rawBlockedWords: string | null | undefined,
+): string | null {
+  const blockedWords = parseBlockedWords(rawBlockedWords)
+  if (blockedWords.length === 0) return null
+  const normalized = content.toLowerCase()
+  for (const word of blockedWords) {
+    if (normalized.includes(word)) {
+      return word
+    }
+  }
+  return null
+}

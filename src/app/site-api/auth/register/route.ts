@@ -6,7 +6,7 @@ import { issueAndSendVerificationEmail } from '@/lib/emailVerification'
 import { withLock } from '@/lib/lock'
 import { getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
-import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import { findMatchedBlockedEmailDomain, forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 import { verifyTurnstileToken } from '@/lib/turnstile'
 import type { User } from '@/payload-types'
 
@@ -61,6 +61,13 @@ export async function POST(request: Request) {
 
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: '请输入有效的邮箱地址' }, { status: 400, headers: NO_STORE_HEADERS })
+    }
+
+    if (findMatchedBlockedEmailDomain(email, settings.blockedEmailDomains)) {
+      return NextResponse.json(
+        { error: '暂不支持使用该邮箱域名注册，请更换常用邮箱后重试' },
+        { status: 403, headers: NO_STORE_HEADERS },
+      )
     }
 
     const emailRate = checkRateLimit(request, 'auth:register:email', {

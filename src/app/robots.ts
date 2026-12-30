@@ -1,11 +1,22 @@
 import type { MetadataRoute } from 'next'
 
-import { getServerUrl } from '@/lib/payload'
+import { getServerUrl, getSiteSettings } from '@/lib/payload'
 
 export const dynamic = 'force-dynamic'
 
-export default function robots(): MetadataRoute.Robots {
-  const baseUrl = getServerUrl()
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const [baseUrl, settings] = [getServerUrl(), await getSiteSettings()]
+
+  if (settings.seoNoindex === true) {
+    return {
+      rules: [
+        {
+          userAgent: '*',
+          disallow: '/',
+        },
+      ],
+    }
+  }
 
   return {
     rules: [

@@ -27,6 +27,28 @@ export function parseSeoKeywords(raw: string | null | undefined): string[] | und
   return list.length > 0 ? Array.from(new Set(list)).slice(0, 20) : undefined
 }
 
+export function resolveSeoDefaultDescription(settings?: SiteSetting | null): string {
+  const custom = settings?.seoDefaultDescription?.trim()
+  if (custom) return custom
+  const tagline = settings?.siteTagline?.trim()
+  if (tagline) return tagline
+  return '视频、高清写真与深度文章综合数字媒体平台'
+}
+
+export function resolveSeoTitleTemplate(settings?: SiteSetting | null): string {
+  const siteName = settings?.siteName?.trim() || 'DCLILI'
+  const rawSuffix = typeof settings?.seoTitleSuffix === 'string' ? settings.seoTitleSuffix : ''
+  if (rawSuffix.trim().length > 0) {
+    const normalized = /^\s/.test(rawSuffix)
+      ? rawSuffix.replace(/\s+$/, '')
+      : /^[-–—|·/\\]/.test(rawSuffix.trim())
+        ? ` ${rawSuffix.trim()}`
+        : rawSuffix.trim()
+    return `%s${normalized}`
+  }
+  return `%s · ${siteName}`
+}
+
 export function normalizeSocialHandle(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null
   const trimmed = raw
@@ -246,7 +268,7 @@ export function formatIsoDuration(raw: string | null | undefined): string | unde
 export async function buildPageMetadata(options: {
   title: string
   absoluteTitle?: boolean
-  description: string
+  description?: string | null
   path: string
   keywords?: string | string[] | null
   image?: number | Media | string | null
@@ -264,6 +286,8 @@ export async function buildPageMetadata(options: {
   const settings = options.settings ?? (await getSiteSettings())
   const baseUrl = getServerUrl()
   const siteName = settings.siteName || 'DCLILI'
+  const description = options.description?.trim() || resolveSeoDefaultDescription(settings)
+  const siteNoindex = settings.seoNoindex === true
   const normalizedPath = options.path.startsWith('/') ? options.path : `/${options.path}`
   const canonicalUrl = `${baseUrl}${normalizedPath === '/' ? '/' : normalizedPath}`
   const ogSection = options.ogSection ?? resolveOgSectionFromPath(normalizedPath)
@@ -277,7 +301,7 @@ export async function buildPageMetadata(options: {
   const openGraphBase = {
     siteName,
     title: options.title,
-    description: options.description,
+    description,
     url: canonicalUrl,
     locale: 'zh_CN',
     images: [
@@ -309,7 +333,7 @@ export async function buildPageMetadata(options: {
 
   return {
     title: options.absoluteTitle ? { absolute: options.title } : options.title,
-    description: options.description,
+    description,
     ...(keywords && keywords.length > 0 ? { keywords } : {}),
     alternates: {
       canonical: canonicalUrl,
@@ -317,19 +341,30 @@ export async function buildPageMetadata(options: {
         'application/rss+xml': `${baseUrl}/feed.xml`,
       },
     },
-    ...(options.noindex
+    ...(siteNoindex
       ? {
           robots: {
             index: false,
-            follow: options.follow ?? false,
+            follow: false,
+            googleBot: {
+              index: false,
+              follow: false,
+            },
           },
         }
-      : {}),
+      : options.noindex
+        ? {
+            robots: {
+              index: false,
+              follow: options.follow ?? false,
+            },
+          }
+        : {}),
     openGraph,
     twitter: {
       card: 'summary_large_image',
       title: options.title,
-      description: options.description,
+      description,
       images: [{ url: ogImage.url, alt: ogImage.alt || options.title }],
       ...(xHandle ? { site: xHandle, creator: xHandle } : {}),
     },
