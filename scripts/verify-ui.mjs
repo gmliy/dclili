@@ -321,8 +321,12 @@ async function checkAdminToolsDrawerClearOfHeader(page, label, checkNavDrawer) {
   if ((await detailBtn.count()) > 0) {
     await detailBtn.click()
     const closeBtn = page.locator('button[aria-label="关闭用户详情抽屉"]').first()
+    const presetBtn = page.locator('[role="dialog"][aria-label="用户详情与账号管控"] button:has-text("365 天")').first()
     try {
       await closeBtn.waitFor({ state: 'visible', timeout: 5000 })
+      await presetBtn.waitFor({ state: 'visible', timeout: 8000 })
+      // Wait for 240ms slide-in animation to settle before elementFromPoint hit-testing
+      await page.waitForTimeout(350)
       const drawerCheck = await page.evaluate(() => {
         const dialog = document.querySelector('[role="dialog"][aria-label="用户详情与账号管控"]')
         const close = document.querySelector('button[aria-label="关闭用户详情抽屉"]')

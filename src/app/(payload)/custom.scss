@@ -120,7 +120,7 @@
     max-width: 100%;
   }
 
-  @media (min-width: 1025px) {
+  @media (min-width: 1024px) {
     .template-default {
       grid-template-columns: 0 minmax(0, 1fr) !important;
     }
@@ -452,7 +452,7 @@
     }
   }
 
-  @media (max-width: 1024px) {
+  @media (max-width: 1023px) {
     .dc-sidebar__head {
       padding-left: 16px;
     }
