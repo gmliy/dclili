@@ -536,7 +536,9 @@ export function SiteHeader({
             </Link>
 
             {/* 浅/深色切换（PC 桌面端顶栏显示，移动端移至抽屉底部栏） */}
-            <ThemeToggle className="hidden md:flex" />
+            <div className="hidden md:flex">
+              <ThemeToggle />
+            </div>
 
             {/* PC 桌面端个人头像 / 登录 */}
             {user ? (

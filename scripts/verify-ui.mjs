@@ -356,7 +356,15 @@ async function checkThreeStateThemeToggle(page, label, options = {}) {
       const menuBtn = page.locator('button[aria-label="打开菜单"]:visible').first()
       if ((await menuBtn.count()) > 0) {
         await menuBtn.click()
-        await page.waitForTimeout(260)
+        const drawerToggle = page
+          .locator('[role="dialog"][aria-label="导航菜单"] [data-theme-toggle="cycle"]')
+          .first()
+        try {
+          await drawerToggle.waitFor({ state: 'visible', timeout: 5000 })
+          return drawerToggle
+        } catch {
+          // fall through to diagnostic check
+        }
       }
     }
     return page.locator('[data-theme-toggle="cycle"]:visible').first()
@@ -364,7 +372,16 @@ async function checkThreeStateThemeToggle(page, label, options = {}) {
 
   let btn = await ensureToggleVisible()
   if ((await btn.count()) === 0) {
-    fail(`${label} theme toggle presence`, 'no visible [data-theme-toggle="cycle"] button found')
+    const diag = await page.evaluate(() => ({
+      menuBtns: document.querySelectorAll('button[aria-label="打开菜单"], button[aria-label="关闭菜单"]').length,
+      menuExpanded:
+        document
+          .querySelector('button[aria-label="打开菜单"], button[aria-label="关闭菜单"]')
+          ?.getAttribute('aria-expanded') ?? null,
+      dialogs: document.querySelectorAll('[role="dialog"]').length,
+      allToggles: document.querySelectorAll('[data-theme-toggle="cycle"]').length,
+    }))
+    fail(`${label} theme toggle presence`, `no visible [data-theme-toggle="cycle"] button found (${JSON.stringify(diag)})`)
     return
   }
 
