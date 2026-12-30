@@ -440,7 +440,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
                   loading="eager"
                   fetchPriority="high"
                   decoding="async"
-                  className="h-auto max-h-[560px] w-full object-cover"
+                  className="h-auto max-h-[560px] w-full object-cover object-top"
                 />
               )
             })()}

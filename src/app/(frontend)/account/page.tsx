@@ -1,4 +1,4 @@
-import { CheckCircle2, Crown, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, Crown, FileText, Film, Images, ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next'
 import nextDynamic from 'next/dynamic'
 import Link from 'next/link'
@@ -375,13 +375,69 @@ export default async function AccountPage({
     }
   }
 
+  const historyVideoMap = new Map(historyContent.videos.map((v) => [v.id, v]))
+  const historyGalleryMap = new Map(historyContent.galleries.map((g) => [g.id, g]))
+  const historyArticleMap = new Map(historyContent.articles.map((a) => [a.id, a]))
+
+  const unifiedHistoryCards: Array<{
+    key: string
+    targetType: TargetCollection
+    title: string
+    href: string
+    coverUrl: string | null
+    badge: string
+    meta: string
+  }> = []
+  const seenHistoryKeys = new Set<string>()
+  for (const h of historyItems) {
+    const dedupKey = `${h.targetType}-${h.targetId}`
+    if (seenHistoryKeys.has(dedupKey)) continue
+    seenHistoryKeys.add(dedupKey)
+    if (h.targetType === 'videos') {
+      const v = historyVideoMap.get(h.targetId)
+      if (!v) continue
+      unifiedHistoryCards.push({
+        key: `hist-v-${v.id}`,
+        targetType: 'videos',
+        title: v.title,
+        href: `/videos/${encodeURIComponent(v.slug)}`,
+        coverUrl: getMediaUrl(v.coverImage, 'card') || getMediaUrl(v.coverImage, 'thumbnail'),
+        badge: v.duration || '视频',
+        meta: formatDate(v.publishedAt || v.createdAt),
+      })
+    } else if (h.targetType === 'galleries') {
+      const g = historyGalleryMap.get(h.targetId)
+      if (!g) continue
+      const imgCount =
+        typeof g.imageCount === 'number' && g.imageCount > 0 ? g.imageCount : (g.images?.length ?? 0)
+      unifiedHistoryCards.push({
+        key: `hist-g-${g.id}`,
+        targetType: 'galleries',
+        title: g.title,
+        href: `/galleries/${encodeURIComponent(g.slug)}`,
+        coverUrl: getMediaUrl(g.coverImage, 'card') || getMediaUrl(g.coverImage, 'thumbnail'),
+        badge: imgCount > 0 ? `${imgCount}P` : '写真',
+        meta: formatDate(g.publishedAt || g.createdAt),
+      })
+    } else if (h.targetType === 'articles') {
+      const a = historyArticleMap.get(h.targetId)
+      if (!a) continue
+      unifiedHistoryCards.push({
+        key: `hist-a-${a.id}`,
+        targetType: 'articles',
+        title: a.title,
+        href: `/articles/${encodeURIComponent(a.slug)}`,
+        coverUrl: getMediaUrl(a.coverImage, 'card') || getMediaUrl(a.coverImage, 'thumbnail'),
+        badge: '文章',
+        meta: formatDate(a.publishedAt || a.createdAt),
+      })
+    }
+  }
+
   const totalBookmarked = bookmarkCardItems.length
   const totalLiked =
     likedContent.videos.length + likedContent.galleries.length + likedContent.articles.length
-  const totalHistory =
-    historyContent.videos.length +
-    historyContent.galleries.length +
-    historyContent.articles.length
+  const totalHistory = unifiedHistoryCards.length
 
   const defaultTab: AccountTabKey =
     rawTab === 'activity' || rawTab === 'history'
@@ -484,10 +540,18 @@ export default async function AccountPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link prefetch={false} href="/vip" className="btn-primary h-9 px-4 text-[13px]">
-              <Crown className="h-3.5 w-3.5" />
-              <span>开通会员</span>
-            </Link>
+            {user.role !== 'admin' && !vipActive && (
+              <Link prefetch={false} href="/vip" className="btn-primary h-9 px-4 text-[13px]">
+                <Crown className="h-3.5 w-3.5" />
+                <span>开通会员</span>
+              </Link>
+            )}
+            {user.role !== 'admin' && vipActive && user.vipExpiresAt && (
+              <Link prefetch={false} href="/vip" className="btn-outline h-9 px-3.5 text-[13px]">
+                <Crown className="h-3.5 w-3.5" />
+                <span>续费会员</span>
+              </Link>
+            )}
             {user.role === 'admin' && (
               <>
                 <Link prefetch={false} href="/admin-tools" className="btn-outline h-9 px-3 text-[13px]">
@@ -593,31 +657,70 @@ export default async function AccountPage({
                   </h2>
                   <ClearHistoryButton />
                 </div>
-                <div className="space-y-6">
-                  {historyContent.videos.length > 0 && (
-                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                      {historyContent.videos.map((video) => (
-                        <VideoCard key={`hist-v-${video.id}`} video={video} />
-                      ))}
-                    </div>
-                  )}
-                  {historyContent.galleries.length > 0 && (
-                    <MasonryGallery galleries={historyContent.galleries} columns="compact" keyPrefix="hist-g" />
-                  )}
-                  {historyContent.articles.length > 0 && (
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                      {historyContent.articles.map((article) => (
-                        <ArticleCard key={`hist-a-${article.id}`} article={article} />
-                      ))}
-                    </div>
-                  )}
+                <div
+                  data-testid="account-history-grid"
+                  className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"
+                >
+                  {unifiedHistoryCards.map((item) => {
+                    const FallbackIcon =
+                      item.targetType === 'videos'
+                        ? Film
+                        : item.targetType === 'galleries'
+                          ? Images
+                          : FileText
+                    return (
+                      <Link
+                        key={item.key}
+                        prefetch={false}
+                        href={item.href}
+                        className="group block min-w-0"
+                      >
+                        <div
+                          className="relative aspect-[4/3] w-full overflow-hidden rounded-[10px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08]"
+                          style={{ backgroundColor: 'var(--surface-muted)' }}
+                        >
+                          {item.coverUrl ? (
+                            <img
+                              src={item.coverUrl}
+                              alt={item.title}
+                              loading="lazy"
+                              decoding="async"
+                              className="media-zoom h-full w-full object-cover object-top"
+                            />
+                          ) : (
+                            <div
+                              className="flex h-full w-full items-center justify-center"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <FallbackIcon className="h-7 w-7 opacity-35" />
+                            </div>
+                          )}
+                          <span className="tabular-nums absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-white">
+                            {item.badge}
+                          </span>
+                        </div>
+                        <div className="pt-2 space-y-0.5">
+                          <h3
+                            className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-75"
+                            style={{ color: 'var(--text)' }}
+                          >
+                            {item.title}
+                          </h3>
+                          <p className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            {item.meta}
+                          </p>
+                        </div>
+                      </Link>
+                    )
+                  })}
                 </div>
               </section>
             )}
 
             {/* 我的收藏 */}
             <section
-              className={`cv-auto space-y-4 ${totalHistory > 0 ? 'border-t pt-8' : ''}`}
+              id="bookmarks"
+              className={`cv-auto scroll-mt-24 space-y-4 ${totalHistory > 0 ? 'border-t pt-8' : ''}`}
               style={totalHistory > 0 ? { borderColor: 'var(--border)' } : undefined}
             >
               <h2 className="flex items-baseline gap-2 text-[16px] font-semibold" style={{ color: 'var(--text)' }}>

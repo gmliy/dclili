@@ -6,11 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { AuthPromptReason } from '@/components/AuthPromptModal'
 import { ReportButton } from '@/components/ReportButton'
+import { ShareModal } from '@/components/ShareModal'
 
-const ShareModal = dynamic(
-  () => import('@/components/ShareModal').then((m) => m.ShareModal),
-  { ssr: false },
-)
 const AuthPromptModal = dynamic(
   () => import('@/components/AuthPromptModal').then((m) => m.AuthPromptModal),
   { ssr: false },
@@ -263,6 +260,7 @@ export function EngagementBar({
 
       <button
         type="button"
+        data-share-trigger="true"
         onClick={() => setShareOpen(true)}
         className={
           isMinimal

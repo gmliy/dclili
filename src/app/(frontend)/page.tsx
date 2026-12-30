@@ -611,7 +611,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                               alt={getMediaAlt(banner.image, banner.title)}
                               loading="lazy"
                               decoding="async"
-                              className="media-zoom h-full w-full object-cover"
+                              className="media-zoom h-full w-full object-cover object-top"
                             />
                           </div>
                         )}

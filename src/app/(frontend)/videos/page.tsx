@@ -139,7 +139,6 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
       />
-      <h1 className="sr-only">视频频道</h1>
 
       <VideoFilterHeader
         totalDocs={videosRes.totalDocs}

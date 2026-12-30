@@ -28,12 +28,22 @@ export function AccountTabs({
   }, [defaultTab])
 
   useEffect(() => {
-    if (window.location.hash !== '#vip') return
-    setActiveTab('profile')
-    const timer = window.setTimeout(() => {
-      document.getElementById('vip')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 60)
-    return () => window.clearTimeout(timer)
+    const hash = window.location.hash
+    if (hash === '#vip') {
+      setActiveTab('profile')
+      const timer = window.setTimeout(() => {
+        document.getElementById('vip')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 60)
+      return () => window.clearTimeout(timer)
+    }
+    if (hash === '#bookmarks' || hash === '#history') {
+      setActiveTab('activity')
+      const targetId = hash.slice(1)
+      const timer = window.setTimeout(() => {
+        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 80)
+      return () => window.clearTimeout(timer)
+    }
   }, [])
 
   const tabs: {

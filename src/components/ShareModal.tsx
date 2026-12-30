@@ -421,10 +421,10 @@ export function ShareModal({
   }, [shortUrl, siteName, title, targetType, authorName, coverUrl])
 
   useEffect(() => {
-    if (open && shortUrl && !posterDataUrl && !generating) {
+    if (open && activeTab === 'poster' && shortUrl && !posterDataUrl && !generating) {
       void buildPoster()
     }
-  }, [open, shortUrl, posterDataUrl, generating, buildPoster])
+  }, [open, activeTab, shortUrl, posterDataUrl, generating, buildPoster])
 
   const copyText = async (text: string, mode: 'short' | 'full' | 'caption') => {
     try {

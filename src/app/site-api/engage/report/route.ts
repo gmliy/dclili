@@ -80,7 +80,14 @@ export async function POST(request: Request) {
         depth: 0,
         overrideAccess: true,
       })
-      .catch(() => null)) as { status?: string; approved?: boolean; publishedAt?: string | null } | null
+      .catch(() => null)) as {
+      status?: string
+      approved?: boolean
+      publishedAt?: string | null
+      title?: string | null
+      slug?: string | null
+      content?: string | null
+    } | null
 
     const isVisibleTarget =
       Boolean(targetDoc) &&
@@ -142,13 +149,29 @@ export async function POST(request: Request) {
       )
     }
 
-    // 自动通知管理员有新举报待处理
+    // 自动通知管理员有新举报待处理（展示真实作品标题并支持直达作品页）
+    const targetLabel =
+      targetType === 'comments'
+        ? `评论「${(targetDoc?.content || '').trim().slice(0, 36) || '内容评论'}」`
+        : targetDoc?.title?.trim()
+          ? `《${targetDoc.title.trim()}》`
+          : targetType === 'videos'
+            ? '视频作品'
+            : targetType === 'galleries'
+              ? '写真/图集作品'
+              : '专栏文章'
+
+    const targetLink =
+      targetType !== 'comments' && targetDoc?.slug?.trim()
+        ? `/${targetType}/${encodeURIComponent(targetDoc.slug.trim())}`
+        : '/admin/collections/reports'
+
     await notifyAdmins({
       actorId: user?.id ?? null,
       type: 'system',
       title: `收到新反馈举报：${REASON_LABEL[reason]}`,
-      message: `${user ? getDisplayName(user) : '访客'} 举报了 ${targetType}#${targetId}${details ? `：${details.slice(0, 80)}` : ''}`,
-      link: '/admin/collections/reports',
+      message: `${user ? getDisplayName(user) : '访客'} 举报了 ${targetLabel}${details ? `：${details.slice(0, 80)}` : ''}`,
+      link: targetLink,
     })
 
     return NextResponse.json({ ok: true })

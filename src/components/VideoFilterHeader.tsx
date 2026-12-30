@@ -61,39 +61,75 @@ export function VideoFilterHeader({
   }
 
   return (
-    <div className="mb-5 space-y-3">
+    <div className="mb-6 space-y-3">
       <Suspense fallback={null}>
         <SortPreferenceSync channelKey="/videos" activeSort={activeSort} />
       </Suspense>
 
-      {/* Row 1: 极简底线分类导航 + 轻量化模特入口 */}
-      <div
-        className="flex items-center justify-between gap-4 border-b"
+      {/* 频道头：与 /photosets 保持一致的视觉层级与高度节奏 */}
+      <header
+        className="flex flex-col justify-between gap-3.5 border-b pb-4 sm:flex-row sm:items-end"
         style={{ borderColor: 'var(--border)' }}
       >
-        <div className="scroll-hint-x flex min-w-0 items-center gap-5 overflow-x-auto" aria-label="视频分类">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            <h1 className="page-title">视频频道</h1>
+            {totalDocs > 0 && (
+              <span
+                className="tabular-nums inline-flex h-6 items-center rounded-full px-2.5 text-[11.5px] font-medium"
+                style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+              >
+                {totalDocs} 部
+              </span>
+            )}
+          </div>
+          <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+            精选高清视频与独家影像，支持按分类、标签与权限筛选
+          </p>
+        </div>
+
+        <nav className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto" aria-label="视频频道切换">
+          <Link
+            prefetch={false}
+            href="/videos"
+            aria-current="page"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--text)',
+              color: 'var(--text)',
+            }}
+          >
+            <span>全部视频</span>
+          </Link>
+          <Link
+            prefetch={false}
+            href="/videos/models"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>模特专栏</span>
+          </Link>
+        </nav>
+      </header>
+
+      {/* 统一分段筛选栏：与 /photosets FilterBar 一致的分类胶囊 + 柔和浮起分段切换器 */}
+      <div className="flex flex-col justify-between gap-2.5 md:flex-row md:items-center">
+        <div
+          className="scroll-hint-x flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5 pr-2"
+          aria-label="视频分类"
+        >
           <Link
             prefetch={false}
             href={buildHref(undefined, activeTag, activeSort, activeAccess)}
             aria-current={!activeCategory ? 'true' : undefined}
-            className="relative inline-flex h-11 shrink-0 items-center gap-1.5 text-[14px] transition-colors"
-            style={{
-              color: !activeCategory ? 'var(--text)' : 'var(--text-muted)',
-              fontWeight: !activeCategory ? 600 : 400,
-            }}
+            className={`inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-[12.5px] transition-colors ${
+              !activeCategory
+                ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
+                : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+            }`}
           >
-            <span>全部视频</span>
-            {!activeCategory && totalDocs > 0 && (
-              <span className="tabular-nums text-[11.5px] font-normal" style={{ color: 'var(--text-muted)' }}>
-                {totalDocs}
-              </span>
-            )}
-            {!activeCategory && (
-              <span
-                className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
-                style={{ backgroundColor: 'var(--text)' }}
-              />
-            )}
+            全部
           </Link>
 
           {categories.map((cat) => {
@@ -104,39 +140,24 @@ export function VideoFilterHeader({
                 key={cat.id}
                 href={buildHref(cat.slug, activeTag, activeSort, activeAccess)}
                 aria-current={active ? 'true' : undefined}
-                className="relative inline-flex h-11 shrink-0 items-center text-[14px] transition-colors hover:text-[var(--text)]"
-                style={{
-                  color: active ? 'var(--text)' : 'var(--text-muted)',
-                  fontWeight: active ? 600 : 400,
-                }}
+                className={`inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-[12.5px] transition-colors ${
+                  active
+                    ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+                }`}
               >
-                <span>{cat.name}</span>
-                {active && (
-                  <span
-                    className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
-                    style={{ backgroundColor: 'var(--text)' }}
-                  />
-                )}
+                {cat.name}
               </Link>
             )
           })}
         </div>
 
-        <Link
-          prefetch={false}
-          href="/videos/models"
-          className="inline-flex h-8 shrink-0 items-center gap-1 text-[12.5px] font-medium transition-colors hover:text-[var(--text)]"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <Users className="h-3.5 w-3.5" />
-          <span>模特</span>
-        </Link>
-      </div>
-
-      {/* Row 2: 轻排版排序 + 权限 + 按需展开标签筛选（告别多层灰色药丸墙） */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="scroll-hint-x flex min-w-0 items-center gap-3 overflow-x-auto">
-          <div className="flex shrink-0 items-center gap-3" aria-label="排序方式">
+        <div className="scroll-hint-x flex shrink-0 items-center justify-between gap-2 overflow-x-auto sm:justify-start md:justify-end">
+          <div
+            className="inline-flex shrink-0 items-center rounded-full border p-[2px]"
+            style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+            aria-label="排序方式"
+          >
             {SORT_OPTIONS.map((opt) => {
               const active = activeSort === opt.value
               return (
@@ -151,11 +172,14 @@ export function VideoFilterHeader({
                     opt.value === 'latest' && activeSort !== 'latest',
                   )}
                   aria-current={active ? 'true' : undefined}
-                  className="text-[12.5px] transition-colors hover:text-[var(--text)]"
-                  style={{
-                    color: active ? 'var(--text)' : 'var(--text-muted)',
-                    fontWeight: active ? 600 : 400,
-                  }}
+                  className={`inline-flex h-7 shrink-0 items-center rounded-full px-3 text-[12px] font-medium transition-all ${
+                    active ? 'shadow-xs' : 'hover:text-[var(--text)]'
+                  }`}
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                      : { color: 'var(--text-muted)' }
+                  }
                 >
                   {opt.label}
                 </Link>
@@ -163,9 +187,11 @@ export function VideoFilterHeader({
             })}
           </div>
 
-          <span className="h-3 w-px shrink-0" style={{ backgroundColor: 'var(--border-strong)' }} aria-hidden="true" />
-
-          <div className="flex shrink-0 items-center gap-2.5" aria-label="权限筛选">
+          <div
+            className="inline-flex shrink-0 items-center rounded-full border p-[2px]"
+            style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+            aria-label="权限筛选"
+          >
             {ACCESS_OPTIONS.map((opt) => {
               const active = activeAccess === opt.value
               return (
@@ -174,49 +200,52 @@ export function VideoFilterHeader({
                   key={opt.value}
                   href={buildHref(activeCategory, activeTag, activeSort, opt.value)}
                   aria-current={active ? 'true' : undefined}
-                  className="text-[12.5px] transition-colors hover:text-[var(--text)]"
-                  style={{
-                    color: active ? 'var(--text)' : 'var(--text-muted)',
-                    fontWeight: active ? 600 : 400,
-                  }}
+                  className={`inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[12px] font-medium transition-all ${
+                    active ? 'shadow-xs' : 'hover:text-[var(--text)]'
+                  }`}
+                  style={
+                    active
+                      ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                      : { color: 'var(--text-muted)' }
+                  }
                 >
                   {opt.label}
                 </Link>
               )
             })}
           </div>
-        </div>
 
-        {tags.length > 0 && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            {matchedTag && (
-              <Link
-                prefetch={false}
-                href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition-opacity hover:opacity-80"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-                title="清除标签筛选"
+          {tags.length > 0 && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {matchedTag && (
+                <Link
+                  prefetch={false}
+                  href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
+                  className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-opacity hover:opacity-80"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                  title="清除标签筛选"
+                >
+                  <span>{matchedTag.name}</span>
+                  <X className="h-3 w-3" />
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setTagsOpen((prev) => !prev)}
+                aria-expanded={tagsOpen}
+                className="inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[12px] font-medium transition-colors hover:border-[var(--text)] hover:text-[var(--text)]"
+                style={{
+                  borderColor: tagsOpen ? 'var(--text)' : 'var(--border)',
+                  color: tagsOpen ? 'var(--text)' : 'var(--text-secondary)',
+                  backgroundColor: 'var(--surface)',
+                }}
               >
-                <span>{matchedTag.name}</span>
-                <X className="h-3 w-3" />
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => setTagsOpen((prev) => !prev)}
-              aria-expanded={tagsOpen}
-              className="inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[12px] font-medium transition-colors hover:border-[var(--text)] hover:text-[var(--text)]"
-              style={{
-                borderColor: tagsOpen ? 'var(--text)' : 'var(--border)',
-                color: tagsOpen ? 'var(--text)' : 'var(--text-secondary)',
-                backgroundColor: 'var(--surface)',
-              }}
-            >
-              <SlidersHorizontal className="h-3 w-3" />
-              <span>标签</span>
-            </button>
-          </div>
-        )}
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>标签</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 按需展开的干净标签托盘 */}

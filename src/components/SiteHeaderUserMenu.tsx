@@ -91,7 +91,7 @@ export function SiteHeaderUserMenu({
       </Link>
       <Link
         prefetch={false}
-        href="/account?tab=activity"
+        href="/account?tab=activity#bookmarks"
         role="menuitem"
         onClick={onClose}
         className="flex h-9 items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] transition-colors duration-200 hover:bg-[var(--surface-subtle)]"

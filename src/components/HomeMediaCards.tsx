@@ -167,15 +167,15 @@ export function HomeHeroSection({
   return (
     <section
       aria-label="精选内容"
-      className="grid grid-cols-1 gap-2.5 sm:gap-3.5 md:grid-cols-12 md:gap-4"
+      className="grid grid-cols-1 gap-2.5 sm:gap-3.5 lg:grid-cols-12 lg:gap-4"
     >
-      {/* 主推视觉：桌面/平板左 7 列，严格与右侧共享固定高度基准，零高度错位 */}
-      <div className={hasCompanions ? 'md:col-span-7' : 'md:col-span-12'}>
+      {/* 主推视觉：桌面左 7 列与右侧共享固定高度；平板 768–1023px 全宽 16:9 展示，避免右侧双联竖卡被压窄 */}
+      <div className={hasCompanions ? 'lg:col-span-7' : 'lg:col-span-12'}>
         {leadVideo ? (
           <Link
             prefetch={false}
             href={`/videos/${encodeURIComponent(leadVideo.slug)}`}
-            className="group relative block aspect-[16/10] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[380px] lg:h-[480px] xl:h-[510px]"
+            className="group relative block aspect-[16/10] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[16/9] lg:aspect-auto lg:h-[480px] xl:h-[510px]"
             style={{ backgroundColor: 'var(--surface-muted)' }}
           >
             {(() => {
@@ -202,7 +202,7 @@ export function HomeHeroSection({
                   loading="eager"
                   fetchPriority="high"
                   decoding="async"
-                  className="media-zoom h-full w-full object-cover object-[50%_20%]"
+                  className="media-zoom h-full w-full object-cover object-top"
                 />
               )
             })()}
@@ -246,7 +246,7 @@ export function HomeHeroSection({
           <Link
             prefetch={false}
             href={`/galleries/${encodeURIComponent(fallbackLeadGallery.slug)}`}
-            className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[380px] lg:h-[480px] xl:h-[510px]"
+            className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[16/10] lg:aspect-auto lg:h-[480px] xl:h-[510px]"
             style={{ backgroundColor: 'var(--surface-muted)' }}
           >
             {(() => {
@@ -303,10 +303,10 @@ export function HomeHeroSection({
         ) : null}
       </div>
 
-      {/* 右侧双联精选：桌面/平板右 5 列，高度与左侧严格齐平；手机双列紧凑展示 */}
+      {/* 右侧双联精选：桌面右 5 列高度与左侧齐平；平板/手机双列 3:4/4:5 自然铺排不被压窄 */}
       {hasCompanions && (
         <div
-          className={`grid gap-2.5 sm:gap-3.5 md:col-span-5 md:gap-3 ${
+          className={`grid gap-2.5 sm:gap-3.5 lg:col-span-5 lg:gap-3 ${
             companions.length >= 2 ? 'grid-cols-2' : 'grid-cols-1'
           }`}
         >
@@ -315,7 +315,7 @@ export function HomeHeroSection({
               key={item.key}
               prefetch={false}
               href={item.href}
-              className="group relative block aspect-[3/4] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[380px] lg:h-[480px] xl:h-[510px]"
+              className="group relative block aspect-[3/4] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[4/5] lg:aspect-auto lg:h-[480px] xl:h-[510px]"
               style={{ backgroundColor: 'var(--surface-muted)' }}
             >
               {item.imageUrl ? (
@@ -419,7 +419,7 @@ export function HomeVideoCard({
               alt={getMediaAlt(video.coverImage, video.title)}
               loading="lazy"
               decoding="async"
-              className="media-zoom h-full w-full object-cover"
+              className="media-zoom h-full w-full object-cover object-top"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>

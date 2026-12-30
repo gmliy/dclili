@@ -751,7 +751,8 @@ export function GalleryLightbox({
           role="dialog"
           aria-modal="true"
           aria-label="图集全屏预览"
-          className="animate-fade-in fixed inset-0 z-50 flex flex-col bg-[#080808]/96 text-white backdrop-blur-md"
+          className="animate-fade-in overscroll-contain fixed inset-0 z-50 flex flex-col bg-[#050505]/[0.98] text-white backdrop-blur-md"
+          style={{ overscrollBehavior: 'contain' }}
           onTouchStart={(e) => {
             if (zoomed) {
               touchStartX.current = null

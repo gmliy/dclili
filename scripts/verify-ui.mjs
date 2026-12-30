@@ -1092,6 +1092,295 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   await authCtx.close()
 }
 
+async function runFrontendPolishSuite(browser, token) {
+  console.log('\n=== Running Frontend Polish & Responsive Assertions (375/768/1024/1440 Light & Dark) ===')
+  const urlObj = new URL(BASE_URL)
+  const cookieHeader = `payload-token=${token}`
+  const createdGalleryIds = []
+
+  // Ensure at least 2 published galleries exist so we can verify /galleries/[slug] share & /account?tab=activity multi-column history grid
+  let gallerySlugs = []
+  try {
+    const existingRes = await fetch(
+      `${BASE_URL}/api/galleries?limit=2&where[status][equals]=published`,
+      { headers: { Cookie: cookieHeader } },
+    )
+    if (existingRes.ok) {
+      const existingJson = await existingRes.json()
+      const docs = Array.isArray(existingJson.docs) ? existingJson.docs : []
+      gallerySlugs = docs.map((d) => ({ id: d.id, slug: d.slug })).filter((d) => d.slug)
+    }
+    while (gallerySlugs.length < 2) {
+      const idx = gallerySlugs.length + 1
+      const slug = `ci-verify-gallery-${Date.now()}-${idx}`
+      const createRes = await fetch(`${BASE_URL}/api/galleries`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookieHeader,
+          'Content-Type': 'application/json',
+          Origin: BASE_URL,
+        },
+        body: JSON.stringify({
+          title: `CI Verify Portrait Set ${idx}`,
+          slug,
+          galleryType: 'portrait',
+          status: 'published',
+          accessLevel: 'public',
+        }),
+      })
+      if (!createRes.ok) break
+      const created = await createRes.json()
+      const doc = created?.doc || created
+      if (doc?.id && doc?.slug) {
+        createdGalleryIds.push(doc.id)
+        gallerySlugs.push({ id: doc.id, slug: doc.slug })
+      } else {
+        break
+      }
+    }
+
+    // Record view history for the seeded/existing galleries so /account?tab=activity renders the history grid
+    for (const g of gallerySlugs) {
+      await fetch(`${BASE_URL}/site-api/engage/view`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookieHeader,
+          'Content-Type': 'application/json',
+          Origin: BASE_URL,
+        },
+        body: JSON.stringify({ targetType: 'galleries', targetId: g.id }),
+      }).catch(() => {})
+    }
+  } catch {
+    // non-fatal, assertions below will report accurately
+  }
+
+  try {
+    // 1. Desktop-1440 & Desktop-1024: Header core channels (no wrap), PC inline search (single clear button & no dropdown overflow), /account?tab=activity multi-column grid, gallery share feedback
+    const pcCtx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1,
+    })
+    await pcCtx.addCookies([
+      {
+        name: 'payload-token',
+        value: token,
+        domain: urlObj.hostname,
+        path: '/',
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ])
+    const page = await pcCtx.newPage()
+    const jsErrors = []
+    page.on('pageerror', (err) => jsErrors.push(err.message))
+
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
+
+    // Assert PC header has core channels (写真 / 视频 / 文章 / 会员) and zero line wrapping
+    const headerCheck = await page.evaluate(() => {
+      const nav = document.querySelector('header nav[aria-label="主导航"]')
+      if (!nav) return { ok: false, reason: 'missing desktop nav' }
+      const links = Array.from(nav.querySelectorAll('a'))
+      const texts = links.map((a) => (a.textContent || '').trim())
+      const required = ['写真', '视频', '文章', '会员']
+      const missing = required.filter((label) => !texts.includes(label))
+      const wrapped = links
+        .filter((a) => {
+          const r = a.getBoundingClientRect()
+          return r.width > 0 && r.height > 44
+        })
+        .map((a) => (a.textContent || '').trim())
+      const tops = links
+        .map((a) => Math.round(a.getBoundingClientRect().top))
+        .filter((t) => t > 0)
+      const rowSpread = tops.length > 0 ? Math.max(...tops) - Math.min(...tops) : 0
+      return {
+        ok: missing.length === 0 && wrapped.length === 0 && rowSpread <= 6,
+        texts,
+        missing,
+        wrapped,
+        rowSpread,
+      }
+    })
+    if (headerCheck.ok) {
+      pass(
+        '[Desktop-1440] PC header core channels & single-line nav',
+        `items=${headerCheck.texts.join(',')}, rowSpread=${headerCheck.rowSpread}px`,
+      )
+    } else {
+      fail('[Desktop-1440] PC header core channels & single-line nav', JSON.stringify(headerCheck))
+    }
+
+    // Assert PC inline search input: typing shows only 1 clear button and dropdown does not overflow viewport
+    const searchInput = page.locator('header form[role="search"] input[type="search"]').first()
+    if (await searchInput.isVisible()) {
+      await searchInput.click()
+      await searchInput.fill('写真')
+      await page.waitForTimeout(350)
+      const searchCheck = await page.evaluate(() => {
+        const form = document.querySelector('header form[role="search"]')
+        const clearBtns = form
+          ? Array.from(form.querySelectorAll('button[aria-label="清空输入"]')).filter(
+              (b) => b.getBoundingClientRect().width > 0,
+            )
+          : []
+        const dropdown = document.getElementById('header-inline-search-dropdown')
+        const rect = dropdown ? dropdown.getBoundingClientRect() : null
+        const vw = window.innerWidth
+        const noOverflow = rect ? rect.left >= 0 && rect.right <= vw + 1 : false
+        return {
+          clearCount: clearBtns.length,
+          dropdownVisible: Boolean(rect && rect.width > 0 && rect.height > 0),
+          noOverflow,
+          rectRight: rect ? Math.round(rect.right) : null,
+          vw,
+        }
+      })
+      if (searchCheck.clearCount === 1 && searchCheck.dropdownVisible && searchCheck.noOverflow) {
+        pass(
+          '[Desktop-1440] PC inline search single clear button & dropdown within viewport',
+          `clearButtons=${searchCheck.clearCount}, dropdownRight=${searchCheck.rectRight}/${searchCheck.vw}`,
+        )
+      } else {
+        fail(
+          '[Desktop-1440] PC inline search single clear button & dropdown within viewport',
+          JSON.stringify(searchCheck),
+        )
+      }
+      await page.keyboard.press('Escape')
+    } else {
+      fail('[Desktop-1440] PC inline search input visible', 'input[type="search"] not visible in header')
+    }
+
+    // Assert /account?tab=activity renders multi-column grid for history
+    await page.goto(`${BASE_URL}/account?tab=activity`, { waitUntil: 'networkidle' })
+    const accountCheck = await page.evaluate(() => {
+      const grid = document.querySelector('[data-testid="account-history-grid"]')
+      const openVipPrimary = Array.from(document.querySelectorAll('a.btn-primary')).some((a) =>
+        (a.textContent || '').includes('开通会员'),
+      )
+      if (!grid) {
+        return { hasGrid: false, colCount: 0, openVipPrimary }
+      }
+      const cols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean)
+      return { hasGrid: true, colCount: cols.length, openVipPrimary }
+    })
+    if (accountCheck.hasGrid && accountCheck.colCount >= 2 && !accountCheck.openVipPrimary) {
+      pass(
+        '[Desktop-1440] /account?tab=activity multi-column grid & admin hides VIP CTA',
+        `gridColumns=${accountCheck.colCount}, adminVipCtaHidden=true`,
+      )
+    } else {
+      fail(
+        '[Desktop-1440] /account?tab=activity multi-column grid & admin hides VIP CTA',
+        JSON.stringify(accountCheck),
+      )
+    }
+
+    // Assert gallery detail page Share button opens visible Share dialog with feedback
+    if (gallerySlugs.length > 0) {
+      const targetSlug = gallerySlugs[0].slug
+      await page.goto(`${BASE_URL}/galleries/${encodeURIComponent(targetSlug)}`, {
+        waitUntil: 'networkidle',
+      })
+      const shareBtn = page.locator('button[data-share-trigger="true"]').first()
+      await shareBtn.waitFor({ state: 'visible', timeout: 8000 })
+      await shareBtn.click()
+      const shareDialog = page.locator('[role="dialog"][aria-label="分享内容与海报"]')
+      await shareDialog.waitFor({ state: 'visible', timeout: 5000 })
+      const dialogVisible = await shareDialog.isVisible()
+      if (dialogVisible) {
+        pass(
+          '[Desktop-1440] /galleries/[slug] Share button visible feedback',
+          `slug=${targetSlug}, dialog=visible`,
+        )
+      } else {
+        fail('[Desktop-1440] /galleries/[slug] Share button visible feedback', 'dialog did not appear')
+      }
+      await page.keyboard.press('Escape')
+    } else {
+      fail('[Desktop-1440] /galleries/[slug] Share button visible feedback', 'no gallery available to test')
+    }
+
+    if (jsErrors.length === 0) {
+      pass('[Frontend Polish] Desktop-1440 JS errors', '0 pageerrors')
+    } else {
+      fail('[Frontend Polish] Desktop-1440 JS errors', jsErrors.join(' | '))
+    }
+    await pcCtx.close()
+
+    // 2. Zero horizontal overflow across 375 / 768 / 1024 / 1440 in both Light & Dark themes
+    const viewports = [
+      { name: '375', width: 375, height: 812, isMobile: true, hasTouch: true },
+      { name: '768', width: 768, height: 1024, isMobile: false, hasTouch: true },
+      { name: '1024', width: 1024, height: 768, isMobile: false, hasTouch: false },
+      { name: '1440', width: 1440, height: 900, isMobile: false, hasTouch: false },
+    ]
+    const routes = ['/', '/photosets', '/videos', '/articles', '/account?tab=activity', '/notifications']
+
+    for (const vp of viewports) {
+      const ctx = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        deviceScaleFactor: vp.isMobile ? 2 : 1,
+        isMobile: vp.isMobile,
+        hasTouch: vp.hasTouch,
+      })
+      await ctx.addCookies([
+        {
+          name: 'payload-token',
+          value: token,
+          domain: urlObj.hostname,
+          path: '/',
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ])
+      const vpPage = await ctx.newPage()
+      const overflowIssues = []
+
+      for (const theme of ['light', 'dark']) {
+        for (const route of routes) {
+          await vpPage.goto(`${BASE_URL}${route}`, { waitUntil: 'networkidle' })
+          await vpPage.evaluate((t) => {
+            document.documentElement.setAttribute('data-theme', t)
+            document.documentElement.setAttribute('data-theme-pref', t)
+          }, theme)
+          await vpPage.waitForTimeout(80)
+          const overflow = await vpPage.evaluate(() => {
+            const diff = document.documentElement.scrollWidth - window.innerWidth
+            return diff > 2 ? diff : 0
+          })
+          if (overflow > 0) {
+            overflowIssues.push(`${theme}:${route}(+${overflow}px)`)
+          }
+        }
+      }
+
+      if (overflowIssues.length === 0) {
+        pass(
+          `[Frontend ${vp.name}px] light & dark zero horizontal overflow`,
+          `${routes.length} routes x 2 themes = 0 overflow`,
+        )
+      } else {
+        fail(
+          `[Frontend ${vp.name}px] light & dark zero horizontal overflow`,
+          overflowIssues.join(', '),
+        )
+      }
+      await ctx.close()
+    }
+  } finally {
+    // Cleanup temporary CI-seeded galleries
+    for (const id of createdGalleryIds) {
+      await fetch(`${BASE_URL}/api/galleries/${id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+  }
+}
+
 async function main() {
   console.log(`Waiting for ${BASE_URL}/site-api/health ...`)
   await waitForServer()
@@ -1130,6 +1419,8 @@ async function main() {
       },
       false,
     )
+
+    await runFrontendPolishSuite(browser, token)
   } finally {
     await browser.close()
   }

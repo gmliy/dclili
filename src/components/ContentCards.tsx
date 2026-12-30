@@ -102,7 +102,7 @@ export function VideoCard({
               alt={getMediaAlt(video.coverImage, video.title)}
               loading="lazy"
               decoding="async"
-              className="media-zoom h-full w-full object-cover"
+              className="media-zoom h-full w-full object-cover object-top"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
@@ -161,7 +161,7 @@ export function VideoCard({
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}
               decoding="async"
-              className="media-zoom h-full w-full object-cover"
+              className="media-zoom h-full w-full object-cover object-top"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
@@ -233,7 +233,7 @@ export function VideoCard({
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}
               decoding="async"
-              className="media-zoom h-full w-full object-cover"
+              className="media-zoom h-full w-full object-cover object-top"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
@@ -346,7 +346,7 @@ export function GalleryCard({
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}
               decoding="async"
-              className={`media-zoom block w-full ${isMasonry ? 'h-auto object-cover' : 'h-full object-cover object-top'}`}
+              className={`media-zoom block w-full ${isMasonry ? 'h-auto object-cover object-top' : 'h-full object-cover object-top'}`}
             />
           ) : (
             <div
@@ -437,7 +437,7 @@ export function ArticleCard({
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}
               decoding="async"
-              className="media-zoom h-full w-full object-cover"
+              className="media-zoom h-full w-full object-cover object-top"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
@@ -498,7 +498,7 @@ export function ArticleCard({
               loading={priority || eager ? 'eager' : 'lazy'}
               fetchPriority={priority ? 'high' : undefined}
               decoding="async"
-              className="media-zoom h-full w-full object-cover"
+              className="media-zoom h-full w-full object-cover object-top"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
