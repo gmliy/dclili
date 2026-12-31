@@ -207,7 +207,11 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
       if (!targetBtn) return false
       settled = true
       if (!targetBtn.classList.contains('tabs-field__tab-button--active')) {
-        targetBtn.click()
+        window.requestAnimationFrame(() => {
+          if (!targetBtn.classList.contains('tabs-field__tab-button--active')) {
+            targetBtn.click()
+          }
+        })
       }
       return true
     }

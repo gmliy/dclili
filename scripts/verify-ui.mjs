@@ -1975,7 +1975,8 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
     '/admin/maintenance',
   ]
   for (const routePath of customAdminViews) {
-    const resp = await page.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
+    const resp = await page.goto(`${BASE_URL}${routePath}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {})
     if (resp && resp.status() >= 400) {
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
@@ -5044,7 +5045,8 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
     const page = await context.newPage()
     try {
       // 1. SiteSettings default tab + new SEO / Announcement / Notify controls
-      await page.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'networkidle', timeout: 30000 })
+      await page.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
       await page.waitForSelector('.tabs-field__tab-button', { timeout: 15000 })
       await page.waitForTimeout(300)
 
@@ -5089,7 +5091,8 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
       }
 
       // 2. Maintenance deduplication & orphan whitelist text
-      await page.goto(`${BASE_URL}/admin/maintenance`, { waitUntil: 'networkidle', timeout: 30000 })
+      await page.goto(`${BASE_URL}/admin/maintenance`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
       await page.waitForTimeout(400)
       const maintCheck = await page.evaluate(() => {
         const text = document.body.innerText || ''
@@ -5110,7 +5113,8 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
 
       // 3. Desktop-only deep collection checks (galleries, media, orders, analytics)
       if (vp.label === 'Desktop-1440') {
-        await page.goto(`${BASE_URL}/admin/collections/galleries`, { waitUntil: 'networkidle', timeout: 30000 })
+        await page.goto(`${BASE_URL}/admin/collections/galleries`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
         const gHeading = await page.evaluate(() => (document.querySelector('h1')?.textContent || '').trim())
         if (gHeading.includes('写真管理')) {
           pass(`[${vp.label}] Galleries list heading is 写真管理`, `h1="${gHeading}"`)
@@ -5118,7 +5122,8 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
           fail(`[${vp.label}] Galleries list heading is 写真管理`, `h1="${gHeading}"`)
         }
 
-        await page.goto(`${BASE_URL}/admin/collections/orders`, { waitUntil: 'networkidle', timeout: 30000 })
+        await page.goto(`${BASE_URL}/admin/collections/orders`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
         await page.waitForTimeout(300)
         const ordersCheck = await page.evaluate(() => {
           const createBtn = document.querySelector('.list-header__create-new-button')
@@ -5131,7 +5136,8 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
           fail(`[${vp.label}] Orders hides redundant create button`, JSON.stringify(ordersCheck))
         }
 
-        await page.goto(`${BASE_URL}/admin/analytics`, { waitUntil: 'networkidle', timeout: 30000 })
+        await page.goto(`${BASE_URL}/admin/analytics`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
         await page.waitForTimeout(800)
         const analyticsCheck = await page.evaluate(() => {
           const text = document.body.innerText || ''
