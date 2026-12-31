@@ -1076,6 +1076,8 @@ type RecentHistoryItem = {
   targetType: TargetCollection
   title: string
   href: string
+  /** 优先显示所属分类栏目名，无分类时回退为内容类型（写真 / 视频 / 文章） */
+  categoryName?: string
   badge: string
   coverUrl: string | null
   lastViewedAt: string
@@ -1155,36 +1157,42 @@ export async function getRecentViewHistoryItems(
       if (r.targetType === 'videos') {
         const v = videoMap.get(r.targetId)
         if (!v) continue
+        const categoryName = extractCategories(v.categories)[0]?.name?.trim() || undefined
         items.push({
           key: `videos:${v.id}`,
           targetType: 'videos',
           title: v.title,
           href: `/videos/${encodeURIComponent(v.slug)}`,
-          badge: '视频',
+          categoryName,
+          badge: categoryName || '视频',
           coverUrl: getMediaUrl(v.coverImage, 'thumbnail'),
           lastViewedAt: r.lastViewedAt,
         })
       } else if (r.targetType === 'galleries') {
         const g = galleryMap.get(r.targetId)
         if (!g) continue
+        const categoryName = extractCategories(g.categories)[0]?.name?.trim() || undefined
         items.push({
           key: `galleries:${g.id}`,
           targetType: 'galleries',
           title: g.title,
           href: `/galleries/${encodeURIComponent(g.slug)}`,
-          badge: g.galleryType === 'portrait' ? '写真' : '图集',
+          categoryName,
+          badge: categoryName || (g.galleryType === 'portrait' ? '写真' : '图集'),
           coverUrl: getMediaUrl(g.coverImage, 'thumbnail'),
           lastViewedAt: r.lastViewedAt,
         })
       } else if (r.targetType === 'articles') {
         const a = articleMap.get(r.targetId)
         if (!a) continue
+        const categoryName = extractCategories(a.categories)[0]?.name?.trim() || undefined
         items.push({
           key: `articles:${a.id}`,
           targetType: 'articles',
           title: a.title,
           href: `/articles/${encodeURIComponent(a.slug)}`,
-          badge: '文章',
+          categoryName,
+          badge: categoryName || '文章',
           coverUrl: getMediaUrl(a.coverImage, 'thumbnail'),
           lastViewedAt: r.lastViewedAt,
         })

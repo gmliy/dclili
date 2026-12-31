@@ -743,6 +743,7 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
     return (
       <section
         aria-label="继续浏览"
+        data-testid="continue-viewing-strip"
         className="flex flex-col gap-2.5 rounded-[10px] border px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
         style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
       >
@@ -770,6 +771,7 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
               prefetch={false}
               key={item.key}
               href={item.href}
+              data-testid="continue-viewing-card"
               className="group flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[7px] border px-2 py-1.5 transition-colors hover:border-[var(--border-strong)] sm:max-w-[340px]"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
             >
@@ -788,15 +790,19 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
                 ) : null}
               </div>
               <div className="min-w-0 flex-1">
+                <span
+                  data-testid="continue-viewing-label"
+                  className="block truncate text-[10.5px] leading-tight"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {item.categoryName || item.badge}
+                </span>
                 <p
                   className="truncate text-[12.5px] font-medium leading-snug group-hover:opacity-75"
                   style={{ color: 'var(--text)' }}
                 >
                   {item.title}
                 </p>
-                <span className="block truncate text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                  {item.badge}
-                </span>
               </div>
             </Link>
           ))}
@@ -817,6 +823,7 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
   return (
     <section
       aria-label="继续浏览"
+      data-testid="continue-viewing-strip"
       className="space-y-3 border-t pt-6"
       style={{ borderColor: 'var(--border)' }}
     >
@@ -847,7 +854,8 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
             prefetch={false}
             key={item.key}
             href={item.href}
-            className="group flex min-h-[60px] items-center gap-3 rounded-[8px] border p-2 transition-colors hover:border-[var(--border-strong)]"
+            data-testid="continue-viewing-card"
+            className="group flex min-h-[60px] min-w-0 items-center gap-3 rounded-[8px] border p-2 transition-colors hover:border-[var(--border-strong)]"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
             <div
@@ -865,8 +873,12 @@ async function ContinueViewingStrip({ userId }: { userId: number }) {
               ) : null}
             </div>
             <div className="min-w-0 flex-1">
-              <span className="inline-block text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                {item.badge}
+              <span
+                data-testid="continue-viewing-label"
+                className="block truncate text-[10.5px] leading-tight"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {item.categoryName || item.badge}
               </span>
               <p
                 className="truncate text-[12.5px] font-medium leading-snug group-hover:opacity-75"

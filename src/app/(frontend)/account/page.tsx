@@ -23,6 +23,7 @@ import { ClearHistoryButton } from '@/components/ClearHistoryButton'
 import { CreatorCard } from '@/components/CreatorCard'
 import { formatPrice } from '@/lib/payment'
 import {
+  extractCategories,
   fetchArticlesForList,
   fetchGalleriesForList,
   fetchVideosForList,
@@ -262,7 +263,7 @@ function AccountUnifiedMediaGrid({
               >
                 {item.title}
               </h3>
-              <p className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <p className="tabular-nums truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {item.meta}
               </p>
             </div>
@@ -542,6 +543,8 @@ export default async function AccountPage({
       if (entry.targetType === 'videos') {
         const v = vMap.get(entry.targetId)
         if (!v) continue
+        const catName = extractCategories(v.categories)[0]?.name?.trim() || '视频'
+        const dateStr = formatDate(v.publishedAt || v.createdAt)
         cards.push({
           key: `${prefix}-v-${v.id}`,
           targetType: 'videos',
@@ -549,13 +552,17 @@ export default async function AccountPage({
           href: `/videos/${encodeURIComponent(v.slug)}`,
           coverUrl: getMediaUrl(v.coverImage, 'card') || getMediaUrl(v.coverImage, 'thumbnail'),
           badge: v.duration || '视频',
-          meta: formatDate(v.publishedAt || v.createdAt),
+          meta: dateStr ? `${catName} · ${dateStr}` : catName,
         })
       } else if (entry.targetType === 'galleries') {
         const g = gMap.get(entry.targetId)
         if (!g) continue
         const imgCount =
           typeof g.imageCount === 'number' && g.imageCount > 0 ? g.imageCount : (g.images?.length ?? 0)
+        const catName =
+          extractCategories(g.categories)[0]?.name?.trim() ||
+          (g.galleryType === 'portrait' ? '写真' : '图集')
+        const dateStr = formatDate(g.publishedAt || g.createdAt)
         cards.push({
           key: `${prefix}-g-${g.id}`,
           targetType: 'galleries',
@@ -563,11 +570,13 @@ export default async function AccountPage({
           href: `/galleries/${encodeURIComponent(g.slug)}`,
           coverUrl: getMediaUrl(g.coverImage, 'card') || getMediaUrl(g.coverImage, 'thumbnail'),
           badge: imgCount > 0 ? `${imgCount}P` : '写真',
-          meta: formatDate(g.publishedAt || g.createdAt),
+          meta: dateStr ? `${catName} · ${dateStr}` : catName,
         })
       } else if (entry.targetType === 'articles') {
         const a = aMap.get(entry.targetId)
         if (!a) continue
+        const catName = extractCategories(a.categories)[0]?.name?.trim() || '文章'
+        const dateStr = formatDate(a.publishedAt || a.createdAt)
         cards.push({
           key: `${prefix}-a-${a.id}`,
           targetType: 'articles',
@@ -575,7 +584,7 @@ export default async function AccountPage({
           href: `/articles/${encodeURIComponent(a.slug)}`,
           coverUrl: getMediaUrl(a.coverImage, 'card') || getMediaUrl(a.coverImage, 'thumbnail'),
           badge: '文章',
-          meta: formatDate(a.publishedAt || a.createdAt),
+          meta: dateStr ? `${catName} · ${dateStr}` : catName,
         })
       }
     }
