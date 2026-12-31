@@ -19,6 +19,9 @@ export interface User {
   emailVerified?: boolean | null
   emailVerifiedAt?: string | null
   sessionVersion?: number | null
+  bannedUntil?: string | null
+  commentBannedUntil?: string | null
+  submitBannedUntil?: string | null
   email: string
   updatedAt: string
   createdAt: string

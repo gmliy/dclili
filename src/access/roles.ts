@@ -5,6 +5,7 @@ type AuthUser = {
   role?: 'admin' | 'vip' | 'member' | null
   vipExpiresAt?: string | null
   sessionVersion?: number | null
+  bannedUntil?: string | null
 }
 
 function decodeJwtSessionVersion(token: string | null | undefined): number | null {
@@ -70,6 +71,10 @@ export const getVerifiedReqUser = (
 ): AuthUser | null => {
   const user = req.user as AuthUser | null | undefined
   if (!user) return null
+  if (user.bannedUntil) {
+    const ms = Date.parse(user.bannedUntil)
+    if (Number.isFinite(ms) && ms > Date.now()) return null
+  }
   if (!hasValidSessionVersion(req)) return null
   return user
 }

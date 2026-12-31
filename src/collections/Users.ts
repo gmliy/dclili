@@ -325,5 +325,53 @@ export const Users: CollectionConfig = {
         description: '修改或重置密码时自动递增，使其他设备上的旧登录态立即失效',
       },
     },
+    {
+      name: 'bannedUntil',
+      label: '账号封禁到期时间',
+      type: 'date',
+      access: {
+        update: isAdminField,
+      },
+      admin: {
+        position: 'sidebar',
+        description: '为空表示未封禁；设置为远期时间（如 2099 年）表示永久封禁，到期后自动恢复登录',
+        date: {
+          pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
+        },
+      },
+    },
+    {
+      name: 'commentBannedUntil',
+      label: '禁止评论到期时间',
+      type: 'date',
+      access: {
+        update: isAdminField,
+      },
+      admin: {
+        position: 'sidebar',
+        description: '在到期时间前禁止发表评论；设置为 2099 年表示永久禁言',
+        date: {
+          pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
+        },
+      },
+    },
+    {
+      name: 'submitBannedUntil',
+      label: '禁止投稿到期时间',
+      type: 'date',
+      access: {
+        update: isAdminField,
+      },
+      admin: {
+        position: 'sidebar',
+        description: '在到期时间前禁止前台投稿；设置为 2099 年表示永久禁投',
+        date: {
+          pickerAppearance: 'dayAndTime',
+          displayFormat: 'yyyy-MM-dd HH:mm',
+        },
+      },
+    },
   ],
 }

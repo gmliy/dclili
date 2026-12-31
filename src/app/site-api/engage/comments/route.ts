@@ -16,6 +16,7 @@ import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/ra
 import { invalidateCommentsCache } from '@/lib/runtimeCache'
 import { findMatchedBlockedWord, forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 import { verifyTurnstileToken } from '@/lib/turnstile'
+import { formatCommentBanError, getCommentRestrictionStatus } from '@/lib/userRestrictions'
 import type { Comment, TargetCollection } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -99,6 +100,16 @@ export async function POST(request: Request) {
   const user = await getCurrentUser()
   if (!user) {
     return NextResponse.json({ error: '请先登录后再发表评论' }, { status: 401, headers: privateHeaders })
+  }
+
+  if (user.role !== 'admin') {
+    const commentBan = getCommentRestrictionStatus(user)
+    if (commentBan.active) {
+      return NextResponse.json(
+        { error: formatCommentBanError(commentBan) },
+        { status: 403, headers: privateHeaders },
+      )
+    }
   }
 
   const rate = checkRateLimit(request, 'engage:comments', {

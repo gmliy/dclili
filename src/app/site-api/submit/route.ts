@@ -7,6 +7,7 @@ import { getCurrentUser, getDisplayName, getPayloadClient, getSiteSettings } fro
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isBlockedPrivateHost, isSameOriginRequest } from '@/lib/security'
 import { verifyTurnstileToken } from '@/lib/turnstile'
+import { formatSubmitBanError, getSubmitRestrictionStatus } from '@/lib/userRestrictions'
 import type { Media } from '@/payload-types'
 
 const MAX_GALLERY_IMAGES = 20
@@ -70,6 +71,13 @@ export async function POST(request: Request) {
   const user = await getCurrentUser()
   if (!user) {
     return NextResponse.json({ error: '请先登录后再投稿' }, { status: 401 })
+  }
+
+  if (user.role !== 'admin') {
+    const submitBan = getSubmitRestrictionStatus(user)
+    if (submitBan.active) {
+      return NextResponse.json({ error: formatSubmitBanError(submitBan) }, { status: 403 })
+    }
   }
 
   const settings = await getSiteSettings()

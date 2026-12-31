@@ -313,7 +313,7 @@ export async function AdminDashboardOverview(props: ServerProps) {
               <span className="dc-dash__quick-icon">
                 <BarChart3 size={16} strokeWidth={1.75} />
               </span>
-              <span className="dc-dash__quick-label">数据排期</span>
+              <span className="dc-dash__quick-label">运营数据</span>
             </Link>
 
             <Link href="/admin/collections/redeem-codes" prefetch={false} className="dc-dash__quick-tile">

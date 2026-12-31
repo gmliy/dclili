@@ -85,7 +85,7 @@ export default buildConfig({
         analytics: {
           Component: '/components/payload/views/AnalyticsView#AnalyticsView',
           path: '/analytics',
-          meta: { title: '数据排期' },
+          meta: { title: '运营数据' },
         },
         maintenance: {
           Component: '/components/payload/views/MaintenanceView#MaintenanceView',

@@ -1060,6 +1060,10 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       await checkBatchResponsive(authPage, vpName, isMobile)
     }
 
+    if (routePath === '/admin/analytics') {
+      await checkAnalyticsRefactor(authPage, vpName)
+    }
+
     if (routePath === '/admin/maintenance') {
       await checkMaintenanceRefactor(authPage, vpName)
     }
@@ -1289,6 +1293,77 @@ async function checkBatchResponsive(page, vpName, isMobile) {
   }
 }
 
+async function checkAnalyticsRefactor(page, vpName) {
+  await page.locator('[data-testid="analytics-tab-nav"]').waitFor({ state: 'visible', timeout: 15000 })
+
+  const metrics = await page.evaluate(() => {
+    const vw = window.innerWidth
+    const titleEl = document.querySelector('.dc-admin-view__title')
+    const titleText = (titleEl?.textContent || '').trim()
+    const stepNavText = (document.querySelector('.step-nav')?.textContent || '').trim()
+    const bodyText = document.body.innerText || ''
+    const hasLegacyTitle = bodyText.includes('数据排期')
+
+    const tabNav = document.querySelector('[data-testid="analytics-tab-nav"]')
+    const tabNavPosition = tabNav ? getComputedStyle(tabNav).position : 'missing'
+
+    const todayGrid = document.querySelector('[data-testid="analytics-today-grid"]')
+    const todayCards = todayGrid ? Array.from(todayGrid.querySelectorAll('button')) : []
+    const todayRects = todayCards.map((c) => {
+      const r = c.getBoundingClientRect()
+      return {
+        top: Math.round(r.top),
+        width: Math.round(r.width),
+      }
+    })
+
+    let fiveColSymmetric = true
+    if (vw >= 1024 && todayRects.length === 5) {
+      const tops = todayRects.map((r) => r.top)
+      const widths = todayRects.map((r) => r.width)
+      const topSpread = Math.max(...tops) - Math.min(...tops)
+      const widthSpread = Math.max(...widths) - Math.min(...widths)
+      fiveColSymmetric = topSpread <= 4 && widthSpread <= 4 && Math.min(...widths) > 0
+    } else if (vw >= 1024 && todayRects.length !== 5) {
+      fiveColSymmetric = false
+    }
+
+    const overflow = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+
+    return {
+      vw,
+      titleText,
+      stepNavText,
+      hasLegacyTitle,
+      tabNavPosition,
+      todayCardCount: todayRects.length,
+      todayRects,
+      fiveColSymmetric,
+      overflow,
+    }
+  })
+
+  if (metrics.titleText === '运营数据' && metrics.stepNavText.includes('运营数据') && !metrics.hasLegacyTitle) {
+    pass(`[${vpName}] /admin/analytics renamed to 运营数据`, `title="${metrics.titleText}"`)
+  } else {
+    fail(`[${vpName}] /admin/analytics renamed to 运营数据`, JSON.stringify(metrics))
+  }
+
+  if (metrics.tabNavPosition !== 'sticky' && metrics.tabNavPosition !== 'fixed' && metrics.tabNavPosition !== 'missing') {
+    pass(`[${vpName}] /admin/analytics tab nav non-sticky`, `position=${metrics.tabNavPosition}`)
+  } else {
+    fail(`[${vpName}] /admin/analytics tab nav non-sticky`, JSON.stringify(metrics))
+  }
+
+  if (metrics.vw >= 1024) {
+    if (metrics.fiveColSymmetric && metrics.overflow === 0) {
+      pass(`[${vpName}] /admin/analytics today 5-col symmetric`, JSON.stringify(metrics.todayRects))
+    } else {
+      fail(`[${vpName}] /admin/analytics today 5-col symmetric`, JSON.stringify(metrics))
+    }
+  }
+}
+
 async function checkUsersAdminRefactor(page, vpName) {
   const toolbarInfo = await page.evaluate(() => {
     const btns = Array.from(document.querySelectorAll('.dc-list-toolbar button')).map((el) =>
@@ -1355,7 +1430,18 @@ async function checkUsersAdminRefactor(page, vpName) {
     const hasRoleSelect = Boolean(document.querySelector('[data-testid="drawer-role-select"]'))
     const hasRoleSave = Boolean(document.querySelector('[data-testid="drawer-role-save-btn"]'))
     const hasRevokeVip = Boolean(document.querySelector('[data-testid="drawer-revoke-vip-btn"]'))
+    const banDurationBtns = document.querySelectorAll('[data-testid="drawer-ban-duration"] button').length
+    const hasBanOrUnban = Boolean(
+      document.querySelector('[data-testid="drawer-ban-btn"], [data-testid="drawer-unban-btn"]'),
+    )
+    const hasCommentRestrict = Boolean(document.querySelector('[data-testid="drawer-comment-restriction"]'))
+    const hasSubmitRestrict = Boolean(document.querySelector('[data-testid="drawer-submit-restriction"]'))
+    const mobileToastRegion = document.querySelector('[data-testid="drawer-mobile-toast-region"]')
+    const mobileToastDisplay = mobileToastRegion ? getComputedStyle(mobileToastRegion).display : 'missing'
+    const vw = window.innerWidth
+    const mobileToastOk = vw < 768 ? mobileToastDisplay !== 'none' && mobileToastDisplay !== 'missing' : mobileToastDisplay === 'none'
     return {
+      vw,
       panelBg,
       isOpaque,
       activeBg,
@@ -1364,6 +1450,12 @@ async function checkUsersAdminRefactor(page, vpName) {
       hasRoleSelect,
       hasRoleSave,
       hasRevokeVip,
+      banDurationBtns,
+      hasBanOrUnban,
+      hasCommentRestrict,
+      hasSubmitRestrict,
+      mobileToastDisplay,
+      mobileToastOk,
     }
   })
 
@@ -1372,11 +1464,16 @@ async function checkUsersAdminRefactor(page, vpName) {
     drawerMetrics.tabDistinct &&
     drawerMetrics.hasRoleSelect &&
     drawerMetrics.hasRoleSave &&
-    drawerMetrics.hasRevokeVip
+    drawerMetrics.hasRevokeVip &&
+    drawerMetrics.banDurationBtns === 5 &&
+    drawerMetrics.hasBanOrUnban &&
+    drawerMetrics.hasCommentRestrict &&
+    drawerMetrics.hasSubmitRestrict &&
+    drawerMetrics.mobileToastOk
   ) {
-    pass(`[${vpName}] /admin/collections/users drawer opaque bg, tabs & controls`, JSON.stringify(drawerMetrics))
+    pass(`[${vpName}] /admin/collections/users drawer opaque bg, risk controls & mobile toast`, JSON.stringify(drawerMetrics))
   } else {
-    fail(`[${vpName}] /admin/collections/users drawer opaque bg, tabs & controls`, JSON.stringify(drawerMetrics))
+    fail(`[${vpName}] /admin/collections/users drawer opaque bg, risk controls & mobile toast`, JSON.stringify(drawerMetrics))
   }
 
   await page.keyboard.press('Escape')
@@ -1699,6 +1796,10 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
 
     if (routePath === '/admin/collections/likes' || routePath === '/admin/collections/bookmarks') {
       await checkEngagementCollectionRefactor(page, vpName, routePath)
+    }
+
+    if (routePath === '/admin/analytics') {
+      await checkAnalyticsRefactor(page, vpName)
     }
 
     if (routePath === '/admin/maintenance') {

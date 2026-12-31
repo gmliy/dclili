@@ -136,7 +136,7 @@ export async function AdminSidebarNav(props: CustomNavProps) {
       defaultCollapsed: true,
       items: [
         ...pickGlobals(['site-settings', 'system-integrations']),
-        { key: 'view-analytics', label: '数据排期', href: '/admin/analytics', iconKey: 'analytics' },
+        { key: 'view-analytics', label: '运营数据', href: '/admin/analytics', iconKey: 'analytics' },
         { key: 'view-maintenance', label: '维护巡检', href: '/admin/maintenance', iconKey: 'maintenance' },
       ],
     },

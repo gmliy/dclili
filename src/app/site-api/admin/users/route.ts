@@ -15,17 +15,54 @@ import {
 import { computeNextVipState } from '@/lib/payment'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import {
+  computeRestrictionUntilIso,
+  formatRestrictionTime,
+  getAccountBanStatus,
+  getCommentRestrictionStatus,
+  getSubmitRestrictionStatus,
+  parseRestrictionDurationDays,
+} from '@/lib/userRestrictions'
 import type { Comment, Order, RedeemCode, User } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
 
 const PRIVATE_NO_STORE = { 'Cache-Control': 'private, no-store' }
-const BAN_UNTIL_ISO = '2099-12-31T23:59:59.000Z'
 
-function isUserBanned(u: User & { lockUntil?: string | null }): boolean {
-  if (!u.lockUntil) return false
-  const ms = Date.parse(u.lockUntil)
-  return Number.isFinite(ms) && ms > Date.now()
+type ExtendedUser = User & { lockUntil?: string | null; sessionVersion?: number | null }
+
+function serializeAdminUser(u: ExtendedUser, currentAdminId: number) {
+  const ban = getAccountBanStatus(u)
+  const commentBan = getCommentRestrictionStatus(u)
+  const submitBan = getSubmitRestrictionStatus(u)
+  return {
+    id: u.id,
+    email: u.email,
+    nickname: u.nickname || '',
+    displayName: getDisplayName(u),
+    role: u.role,
+    isSelf: u.id === currentAdminId,
+    isVipActive: hasVipAccess(u),
+    vipExpiresAt: u.vipExpiresAt || null,
+    vipDaysLeft: getVipRemainingDays(u),
+    emailVerified: u.emailVerified !== false,
+    isBanned: ban.active,
+    bannedUntil: ban.until,
+    isPermanentBan: ban.active && ban.isPermanent,
+    isCommentBanned: commentBan.active,
+    commentBannedUntil: commentBan.until,
+    isPermanentCommentBan: commentBan.active && commentBan.isPermanent,
+    isSubmitBanned: submitBan.active,
+    submitBannedUntil: submitBan.until,
+    isPermanentSubmitBan: submitBan.active && submitBan.isPermanent,
+    lockUntil: u.lockUntil || null,
+    createdAt: u.createdAt,
+    adminUrl: `/admin/collections/users/${u.id}`,
+  }
+}
+
+function formatDurationLabel(days: number): string {
+  return days === 0 ? '永久' : `${days} 天`
 }
 
 export async function GET(request: Request) {
@@ -139,22 +176,7 @@ export async function GET(request: Request) {
         {
           ok: true,
           currentAdminId: admin.id,
-          user: {
-            id: target.id,
-            email: target.email,
-            nickname: target.nickname || '',
-            displayName: getDisplayName(target),
-            role: target.role,
-            isSelf: target.id === admin.id,
-            isVipActive: hasVipAccess(target),
-            vipExpiresAt: target.vipExpiresAt || null,
-            vipDaysLeft: getVipRemainingDays(target),
-            emailVerified: target.emailVerified !== false,
-            isBanned: isUserBanned(target),
-            lockUntil: target.lockUntil || null,
-            createdAt: target.createdAt,
-            adminUrl: `/admin/collections/users/${target.id}`,
-          },
+          user: serializeAdminUser(target, admin.id),
           orders: (ordersRes.docs as Order[]).map((o) => ({
             id: o.id,
             orderNo: o.orderNo,
@@ -209,10 +231,19 @@ export async function GET(request: Request) {
       conditions.push({ role: { equals: roleFilter } })
     }
     if (statusFilter === 'banned') {
-      conditions.push({ lockUntil: { greater_than: nowIso } })
+      conditions.push({
+        or: [{ bannedUntil: { greater_than: nowIso } }, { lockUntil: { greater_than: nowIso } }],
+      })
     } else if (statusFilter === 'active') {
       conditions.push({
-        or: [{ lockUntil: { exists: false } }, { lockUntil: { less_than_equal: nowIso } }],
+        and: [
+          { or: [{ bannedUntil: { exists: false } }, { bannedUntil: { less_than_equal: nowIso } }] },
+          { or: [{ lockUntil: { exists: false } }, { lockUntil: { less_than_equal: nowIso } }] },
+        ],
+      })
+    } else if (statusFilter === 'restricted') {
+      conditions.push({
+        or: [{ commentBannedUntil: { greater_than: nowIso } }, { submitBannedUntil: { greater_than: nowIso } }],
       })
     } else if (statusFilter === 'unverified') {
       conditions.push({ emailVerified: { equals: false } })
@@ -241,21 +272,7 @@ export async function GET(request: Request) {
       overrideAccess: true,
     })
 
-    const items = (res.docs as Array<User & { lockUntil?: string | null }>).map((u) => ({
-      id: u.id,
-      email: u.email,
-      nickname: u.nickname || '',
-      displayName: getDisplayName(u),
-      role: u.role,
-      isVipActive: hasVipAccess(u),
-      vipExpiresAt: u.vipExpiresAt || null,
-      vipDaysLeft: getVipRemainingDays(u),
-      emailVerified: u.emailVerified !== false,
-      isBanned: isUserBanned(u),
-      lockUntil: u.lockUntil || null,
-      createdAt: u.createdAt,
-      adminUrl: `/admin/collections/users/${u.id}`,
-    }))
+    const items = (res.docs as ExtendedUser[]).map((u) => serializeAdminUser(u, admin.id))
 
     return NextResponse.json(
       {
@@ -298,7 +315,17 @@ export async function POST(request: Request) {
   try {
     const rawBody = await request.json().catch(() => null)
     const body = (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {}) as {
-      action?: 'ban' | 'unban' | 'reset_password' | 'grant_vip' | 'set_role' | 'revoke_vip'
+      action?:
+        | 'ban'
+        | 'unban'
+        | 'restrict_comment'
+        | 'unrestrict_comment'
+        | 'restrict_submit'
+        | 'unrestrict_submit'
+        | 'reset_password'
+        | 'grant_vip'
+        | 'set_role'
+        | 'revoke_vip'
       userId?: number
       role?: 'member' | 'vip' | 'admin'
       reason?: string
@@ -330,17 +357,27 @@ export async function POST(request: Request) {
       if (target.id === admin.id || target.role === 'admin') {
         return NextResponse.json({ error: '禁止封禁管理员账号' }, { status: 400, headers: PRIVATE_NO_STORE })
       }
+      const durationDays =
+        body.durationDays === undefined ? 0 : parseRestrictionDurationDays(body.durationDays)
+      if (durationDays === null) {
+        return NextResponse.json(
+          { error: '封禁时长仅支持 1 天、3 天、7 天、30 天或永久（0）' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
       const reason = (typeof body.reason === 'string' ? body.reason : '').trim().slice(0, 200)
+      const bannedUntil = computeRestrictionUntilIso(durationDays)
       const nextSessionVersion = (Number(target.sessionVersion ?? 0) || 0) + 1
-      await payload.update({
+      const updated = (await payload.update({
         collection: 'users',
         id: target.id,
         data: {
-          lockUntil: BAN_UNTIL_ISO,
+          bannedUntil,
+          lockUntil: null,
           sessionVersion: nextSessionVersion,
         } as never,
         overrideAccess: true,
-      })
+      })) as ExtendedUser
 
       await recordAdminAudit({
         payload,
@@ -348,26 +385,34 @@ export async function POST(request: Request) {
         action: 'user_ban',
         targetType: 'users',
         targetCount: 1,
-        summary: `封禁用户 ${target.email}${reason ? ` · 原因：${reason}` : ''}`,
-        details: { userId: target.id, email: target.email, reason },
+        summary: `封禁用户 ${target.email}（${formatDurationLabel(durationDays)}）${reason ? ` · 原因：${reason}` : ''}`,
+        details: { userId: target.id, email: target.email, durationDays, bannedUntil, reason },
       })
 
       return NextResponse.json(
-        { ok: true, message: `已封禁用户 ${target.email}，其现有登录态已立即失效` },
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message:
+            durationDays === 0
+              ? `已永久封禁用户 ${target.email}，其现有登录态已立即失效`
+              : `已封禁用户 ${target.email}（${durationDays} 天，至 ${formatRestrictionTime(bannedUntil)}），其现有登录态已立即失效`,
+        },
         { headers: PRIVATE_NO_STORE },
       )
     }
 
     if (body.action === 'unban') {
-      await payload.update({
+      const updated = (await payload.update({
         collection: 'users',
         id: target.id,
         data: {
+          bannedUntil: null,
           lockUntil: null,
           loginAttempts: 0,
         } as never,
         overrideAccess: true,
-      })
+      })) as ExtendedUser
 
       await recordAdminAudit({
         payload,
@@ -380,7 +425,153 @@ export async function POST(request: Request) {
       })
 
       return NextResponse.json(
-        { ok: true, message: `已解除封禁用户 ${target.email}` },
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message: `已解除封禁用户 ${target.email}`,
+        },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'restrict_comment') {
+      if (target.id === admin.id || target.role === 'admin') {
+        return NextResponse.json({ error: '禁止限制管理员账号' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+      const durationDays =
+        body.durationDays === undefined ? 0 : parseRestrictionDurationDays(body.durationDays)
+      if (durationDays === null) {
+        return NextResponse.json(
+          { error: '禁评时长仅支持 1 天、3 天、7 天、30 天或永久（0）' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
+      const commentBannedUntil = computeRestrictionUntilIso(durationDays)
+      const updated = (await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: { commentBannedUntil } as never,
+        overrideAccess: true,
+      })) as ExtendedUser
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_restrict_comment',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `禁止用户 ${target.email} 评论（${formatDurationLabel(durationDays)}）`,
+        details: { userId: target.id, email: target.email, durationDays, commentBannedUntil },
+      })
+
+      return NextResponse.json(
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message:
+            durationDays === 0
+              ? `已永久禁止 ${target.email} 发表评论`
+              : `已禁止 ${target.email} 发表评论（${durationDays} 天，至 ${formatRestrictionTime(commentBannedUntil)}）`,
+        },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'unrestrict_comment') {
+      const updated = (await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: { commentBannedUntil: null } as never,
+        overrideAccess: true,
+      })) as ExtendedUser
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_unrestrict_comment',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `解除用户 ${target.email} 禁止评论限制`,
+        details: { userId: target.id, email: target.email },
+      })
+
+      return NextResponse.json(
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message: `已解除 ${target.email} 的禁止评论限制`,
+        },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'restrict_submit') {
+      if (target.id === admin.id || target.role === 'admin') {
+        return NextResponse.json({ error: '禁止限制管理员账号' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+      const durationDays =
+        body.durationDays === undefined ? 0 : parseRestrictionDurationDays(body.durationDays)
+      if (durationDays === null) {
+        return NextResponse.json(
+          { error: '禁投时长仅支持 1 天、3 天、7 天、30 天或永久（0）' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
+      const submitBannedUntil = computeRestrictionUntilIso(durationDays)
+      const updated = (await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: { submitBannedUntil } as never,
+        overrideAccess: true,
+      })) as ExtendedUser
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_restrict_submit',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `禁止用户 ${target.email} 投稿（${formatDurationLabel(durationDays)}）`,
+        details: { userId: target.id, email: target.email, durationDays, submitBannedUntil },
+      })
+
+      return NextResponse.json(
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message:
+            durationDays === 0
+              ? `已永久禁止 ${target.email} 提交投稿`
+              : `已禁止 ${target.email} 提交投稿（${durationDays} 天，至 ${formatRestrictionTime(submitBannedUntil)}）`,
+        },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'unrestrict_submit') {
+      const updated = (await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: { submitBannedUntil: null } as never,
+        overrideAccess: true,
+      })) as ExtendedUser
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_unrestrict_submit',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `解除用户 ${target.email} 禁止投稿限制`,
+        details: { userId: target.id, email: target.email },
+      })
+
+      return NextResponse.json(
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message: `已解除 ${target.email} 的禁止投稿限制`,
+        },
         { headers: PRIVATE_NO_STORE },
       )
     }
@@ -424,7 +615,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: '有效天数需在 0（永久）到 3650 之间' }, { status: 400, headers: PRIVATE_NO_STORE })
       }
 
-      const { nextExpiry } = await withLock(`user:vip:${target.id}`, async () => {
+      const { nextExpiry, updated } = await withLock(`user:vip:${target.id}`, async () => {
         const fresh = (await payload.findByID({
           collection: 'users',
           id: target.id,
@@ -432,7 +623,7 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })) as User
         const nextState = computeNextVipState(fresh, durationDays)
-        await payload.update({
+        const updatedDoc = (await payload.update({
           collection: 'users',
           id: target.id,
           data: {
@@ -440,8 +631,8 @@ export async function POST(request: Request) {
             vipExpiresAt: nextState.nextExpiry,
           },
           overrideAccess: true,
-        })
-        return nextState
+        })) as ExtendedUser
+        return { ...nextState, updated: updatedDoc }
       })
 
       await createNotification({
@@ -474,6 +665,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: true,
+          user: serializeAdminUser(updated, admin.id),
           message: nextExpiry
             ? `已为 ${target.email} 延期 VIP，当前有效期至 ${formatDate(nextExpiry)}`
             : `已为 ${target.email} 开通永久 VIP`,
@@ -494,7 +686,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true, message: '用户角色未发生变化' }, { headers: PRIVATE_NO_STORE })
       }
 
-      await payload.update({
+      const updated = (await payload.update({
         collection: 'users',
         id: target.id,
         data: {
@@ -502,7 +694,7 @@ export async function POST(request: Request) {
           ...(nextRole === 'member' ? { vipExpiresAt: null } : {}),
         },
         overrideAccess: true,
-      })
+      })) as ExtendedUser
 
       const roleNameMap: Record<'member' | 'vip' | 'admin', string> = {
         member: '普通用户',
@@ -520,7 +712,11 @@ export async function POST(request: Request) {
       })
 
       return NextResponse.json(
-        { ok: true, message: `已将 ${target.email} 的角色更新为「${roleNameMap[nextRole]}」` },
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message: `已将 ${target.email} 的角色更新为「${roleNameMap[nextRole]}」`,
+        },
         { headers: PRIVATE_NO_STORE },
       )
     }
@@ -533,8 +729,8 @@ export async function POST(request: Request) {
         )
       }
 
-      await withLock(`user:vip:${target.id}`, async () => {
-        await payload.update({
+      const updated = await withLock(`user:vip:${target.id}`, async () => {
+        return (await payload.update({
           collection: 'users',
           id: target.id,
           data: {
@@ -542,7 +738,7 @@ export async function POST(request: Request) {
             vipExpiresAt: null,
           },
           overrideAccess: true,
-        })
+        })) as ExtendedUser
       })
 
       await createNotification({
@@ -565,7 +761,11 @@ export async function POST(request: Request) {
       })
 
       return NextResponse.json(
-        { ok: true, message: `已取消并清零 ${target.email} 的 VIP 权益` },
+        {
+          ok: true,
+          user: serializeAdminUser(updated, admin.id),
+          message: `已取消并清零 ${target.email} 的 VIP 权益`,
+        },
         { headers: PRIVATE_NO_STORE },
       )
     }

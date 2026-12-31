@@ -8,10 +8,13 @@ import {
   Copy,
   Crown,
   ExternalLink,
+  FileX2,
   KeyRound,
   Loader2,
+  MessageSquareOff,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   Unlock,
@@ -36,10 +39,28 @@ type UserRow = {
   vipDaysLeft: number | null
   emailVerified: boolean
   isBanned: boolean
+  bannedUntil: string | null
+  isPermanentBan: boolean
+  isCommentBanned: boolean
+  commentBannedUntil: string | null
+  isPermanentCommentBan: boolean
+  isSubmitBanned: boolean
+  submitBannedUntil: string | null
+  isPermanentSubmitBan: boolean
   lockUntil: string | null
   createdAt: string
   adminUrl: string
 }
+
+const RESTRICTION_DURATION_OPTIONS = [
+  { label: '1 天', days: 1 },
+  { label: '3 天', days: 3 },
+  { label: '7 天', days: 7 },
+  { label: '30 天', days: 30 },
+  { label: '永久', days: 0 },
+] as const
+
+type RestrictionDays = (typeof RESTRICTION_DURATION_OPTIONS)[number]['days']
 
 type UserDetail = {
   user: UserRow
@@ -91,14 +112,22 @@ function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
   const d = new Date(iso)
   if (!Number.isFinite(d.getTime())) return iso
-  return d.toLocaleString('zh-CN', {
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-  })
+  }).formatToParts(d)
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || ''
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`
+}
+
+function formatBanDetailLabel(isPermanent: boolean, until: string | null): string {
+  if (isPermanent || !until) return '永久'
+  return `至 ${formatDateTime(until)}`
 }
 
 function generateStrongPassword(): string {
@@ -134,11 +163,14 @@ export function AdminUsersPanel({
   const [detailTab, setDetailTab] = useState<'orders' | 'comments' | 'codes'>('orders')
   const [busyAction, setBusyAction] = useState<string | null>(null)
 
-  // 角色 / 回收 VIP / 封禁 / 重置密码 / 延期 VIP / 删评状态
+  // 角色 / 回收 VIP / 封禁 / 功能限制 / 重置密码 / 延期 VIP / 删评状态
   const [selectedRole, setSelectedRole] = useState<UserRow['role']>('member')
   const [confirmRevokeVip, setConfirmRevokeVip] = useState(false)
   const [confirmBan, setConfirmBan] = useState(false)
+  const [banDays, setBanDays] = useState<RestrictionDays>(0)
   const [banReason, setBanReason] = useState('')
+  const [commentBanDays, setCommentBanDays] = useState<RestrictionDays>(7)
+  const [submitBanDays, setSubmitBanDays] = useState<RestrictionDays>(7)
   const [resetOpen, setResetOpen] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [copiedPwd, setCopiedPwd] = useState(false)
@@ -146,8 +178,44 @@ export function AdminUsersPanel({
   const [vipNote, setVipNote] = useState('')
   const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState<number | null>(null)
 
+  // 仅手机端（< 768px）抽屉内轻量 Toast
+  const [isMobileViewport, setIsMobileViewport] = useState(false)
+  const [drawerToast, setDrawerToast] = useState<{ id: number; type: 'ok' | 'err'; text: string } | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+
   const reqIdRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const mq = window.matchMedia('(max-width: 767px)')
+    const sync = () => setIsMobileViewport(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => {
+      mq.removeEventListener('change', sync)
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  const notifyInDrawer = useCallback(
+    (type: 'ok' | 'err', text: string) => {
+      const mobileNow =
+        typeof window !== 'undefined' ? window.innerWidth < 768 : isMobileViewport
+      if (detailUserId !== null && mobileNow) {
+        if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+        const id = Date.now()
+        setDrawerToast({ id, type, text })
+        toastTimerRef.current = window.setTimeout(() => {
+          setDrawerToast((prev) => (prev && prev.id === id ? null : prev))
+          toastTimerRef.current = null
+        }, 3000)
+        return
+      }
+      onMessage(type, text)
+    },
+    [detailUserId, isMobileViewport, onMessage],
+  )
 
   const loadList = useCallback(
     async (targetPage = page, qVal = appliedQ, roleVal = roleFilter, statusVal = statusFilter) => {
@@ -202,9 +270,12 @@ export function AdminUsersPanel({
   }, [appliedQ, roleFilter, statusFilter])
 
   const loadDetail = useCallback(
-    async (userId: number) => {
+    async (userId: number, silent = false) => {
       setDetailUserId(userId)
-      setLoadingDetail(true)
+      if (!silent) {
+        setLoadingDetail(true)
+        setDrawerToast(null)
+      }
       setConfirmBan(false)
       setConfirmRevokeVip(false)
       setConfirmDeleteCommentId(null)
@@ -216,7 +287,7 @@ export function AdminUsersPanel({
         const res = await fetch(`/site-api/admin/users?userId=${userId}`, { cache: 'no-store' })
         const json = (await res.json().catch(() => ({}))) as UserDetail & { ok?: boolean; error?: string }
         if (!res.ok || !json.ok) {
-          onMessage('err', json.error || '读取用户详情失败')
+          notifyInDrawer('err', json.error || '读取用户详情失败')
           return
         }
         setDetail({
@@ -226,13 +297,15 @@ export function AdminUsersPanel({
           redeemCodes: json.redeemCodes || [],
         })
         setSelectedRole(json.user.role)
+        // 同步更新外层列表对应卡片
+        setItems((prev) => prev.map((u) => (u.id === json.user.id ? json.user : u)))
       } catch {
-        onMessage('err', '网络异常，读取用户详情失败')
+        notifyInDrawer('err', '网络异常，读取用户详情失败')
       } finally {
-        setLoadingDetail(false)
+        if (!silent) setLoadingDetail(false)
       }
     },
-    [onMessage],
+    [notifyInDrawer],
   )
 
   useEffect(() => {
@@ -258,15 +331,30 @@ export function AdminUsersPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: detailUserId, ...payload }),
       })
-      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        message?: string
+        error?: string
+        user?: UserRow
+      }
       if (!res.ok || !json.ok) {
-        onMessage('err', json.error || '操作失败')
+        notifyInDrawer('err', json.error || '操作失败')
         return
       }
-      onMessage('ok', json.message || '操作成功')
-      await Promise.all([loadDetail(detailUserId), loadList(page, appliedQ, roleFilter, statusFilter)])
+      // 立即用返回的用户对象同步更新抽屉顶部状态与外层列表卡片
+      if (json.user) {
+        const updatedUser = json.user
+        setDetail((prev) => (prev ? { ...prev, user: updatedUser } : prev))
+        setSelectedRole(updatedUser.role)
+        setItems((prev) => prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)))
+      }
+      notifyInDrawer('ok', json.message || '操作成功')
+      await Promise.all([
+        loadDetail(detailUserId, true),
+        loadList(page, appliedQ, roleFilter, statusFilter),
+      ])
     } catch {
-      onMessage('err', '网络异常，操作失败')
+      notifyInDrawer('err', '网络异常，操作失败')
     } finally {
       setBusyAction(null)
     }
@@ -283,14 +371,14 @@ export function AdminUsersPanel({
       })
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string }
       if (!res.ok || !json.ok) {
-        onMessage('err', json.error || '删除评论失败')
+        notifyInDrawer('err', json.error || '删除评论失败')
         return
       }
-      onMessage('ok', json.message || '评论已删除')
+      notifyInDrawer('ok', json.message || '评论已删除')
       setConfirmDeleteCommentId(null)
-      await loadDetail(detailUserId)
+      await loadDetail(detailUserId, true)
     } catch {
-      onMessage('err', '网络异常，删除评论失败')
+      notifyInDrawer('err', '网络异常，删除评论失败')
     } finally {
       setBusyAction(null)
     }
@@ -314,12 +402,14 @@ export function AdminUsersPanel({
       setCopiedPwd(true)
       setTimeout(() => setCopiedPwd(false), 1800)
     } catch {
-      onMessage('err', '复制失败，请手动选中复制')
+      notifyInDrawer('err', '复制失败，请手动选中复制')
     }
   }
 
   const inputClass =
     'rounded-[6px] border border-neutral-200 bg-white text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:outline-none dark:border-neutral-800 dark:bg-[#1a1a1d] dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-600'
+
+  const isProtectedAccount = Boolean(detail && (detail.user.isSelf || detail.user.role === 'admin'))
 
   const canRevokeVip =
     Boolean(detail) &&
@@ -392,6 +482,7 @@ export function AdminUsersPanel({
               <option value="all">全部状态</option>
               <option value="active">正常可用</option>
               <option value="banned">已封禁/锁定</option>
+              <option value="restricted">已受限（禁评/禁投）</option>
               <option value="unverified">邮箱未验证</option>
             </select>
 
@@ -476,6 +567,16 @@ export function AdminUsersPanel({
                       未验邮箱
                     </span>
                   ) : null}
+                  {u.isCommentBanned && (
+                    <span className="rounded-[4px] bg-orange-50 px-1.5 py-0.5 text-[10.5px] font-medium text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
+                      禁评论
+                    </span>
+                  )}
+                  {u.isSubmitBanned && (
+                    <span className="rounded-[4px] bg-orange-50 px-1.5 py-0.5 text-[10.5px] font-medium text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
+                      禁投稿
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -585,7 +686,7 @@ export function AdminUsersPanel({
                         text={detail.user.email}
                         title="复制用户邮箱"
                         ariaLabel="复制用户邮箱"
-                        onError={(msg) => onMessage('err', msg)}
+                        onError={(msg) => notifyInDrawer('err', msg)}
                       />
                     )}
                   </div>
@@ -600,6 +701,35 @@ export function AdminUsersPanel({
                 </button>
               </div>
 
+              {/* 仅手机端（< 768px）抽屉内部顶部浮动 Toast 容器，3 秒后自动消失 */}
+              <div
+                data-testid="drawer-mobile-toast-region"
+                aria-live="polite"
+                className="pointer-events-none absolute inset-x-3 top-[68px] z-30 md:hidden"
+              >
+                {drawerToast && (
+                  <div
+                    role="status"
+                    data-testid="drawer-mobile-toast"
+                    className={`pointer-events-auto flex items-center justify-between gap-2 rounded-[8px] border px-3 py-2 text-xs font-medium shadow-lg transition-opacity duration-200 ${
+                      drawerToast.type === 'ok'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/95 dark:text-emerald-200'
+                        : 'border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/95 dark:text-red-200'
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1 break-words leading-snug">{drawerToast.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setDrawerToast(null)}
+                      aria-label="关闭提示"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-0 bg-transparent text-current opacity-80 hover:opacity-100"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {loadingDetail || !detail ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-white p-6 text-xs text-neutral-500 dark:bg-[#141414] dark:text-neutral-400">
                   <Loader2 className="h-5 w-5 animate-spin" />
@@ -609,7 +739,10 @@ export function AdminUsersPanel({
                 <div className="flex-1 space-y-4 overflow-y-auto bg-white p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] dark:bg-[#141414]">
                   {/* 基础概览卡 */}
                   <div className="grid grid-cols-2 gap-2.5 text-xs">
-                    <div className="rounded-[8px] border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-[#1a1a1d]">
+                    <div
+                      data-testid="drawer-account-status-card"
+                      className="rounded-[8px] border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-[#1a1a1d]"
+                    >
                       <p className="text-[11px] text-neutral-500 dark:text-neutral-400">账号角色与状态</p>
                       <p
                         className={`mt-1 font-semibold ${
@@ -618,8 +751,25 @@ export function AdminUsersPanel({
                             : 'text-neutral-900 dark:text-neutral-100'
                         }`}
                       >
-                        {ROLE_LABELS[detail.user.role]} · {detail.user.isBanned ? '已封禁' : '正常'}
+                        {ROLE_LABELS[detail.user.role]} ·{' '}
+                        {detail.user.isBanned
+                          ? `已封禁（${formatBanDetailLabel(detail.user.isPermanentBan, detail.user.bannedUntil)}）`
+                          : '正常'}
                       </p>
+                      {(detail.user.isCommentBanned || detail.user.isSubmitBanned) && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {detail.user.isCommentBanned && (
+                            <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
+                              禁评论（{formatBanDetailLabel(detail.user.isPermanentCommentBan, detail.user.commentBannedUntil)}）
+                            </span>
+                          )}
+                          {detail.user.isSubmitBanned && (
+                            <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
+                              禁投稿（{formatBanDetailLabel(detail.user.isPermanentSubmitBan, detail.user.submitBannedUntil)}）
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="rounded-[8px] border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-[#1a1a1d]">
                       <p className="text-[11px] text-neutral-500 dark:text-neutral-400">VIP 权益状态</p>
@@ -671,19 +821,50 @@ export function AdminUsersPanel({
                     )}
                   </div>
 
-                  {/* 账号安全管控：封禁/解封 + 重置密码 */}
-                  <div className="space-y-3 rounded-[8px] border border-neutral-200 bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-[#1a1a1d]">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      <span>账号风控与安全操作</span>
-                    </p>
+                  {/* 账号安全管控：封禁时长/解封 + 重置密码 */}
+                  <div
+                    data-testid="drawer-security-panel"
+                    className="space-y-3 rounded-[8px] border border-neutral-200 bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-[#1a1a1d]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>账号风控与安全操作</span>
+                      </p>
+                      {detail.user.isBanned && (
+                        <span className="rounded bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-950/60 dark:text-red-300">
+                          已封禁（{formatBanDetailLabel(detail.user.isPermanentBan, detail.user.bannedUntil)}）
+                        </span>
+                      )}
+                    </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {detail.user.role !== 'admin' && !detail.user.isSelf && (
-                        detail.user.isBanned ? (
+                    {/* 封禁时长选择（始终可见，管理员/本人账号自动禁用防自锁） */}
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5" data-testid="drawer-ban-duration">
+                        <span className="text-[11px] text-neutral-500 dark:text-neutral-400">封禁时长：</span>
+                        {RESTRICTION_DURATION_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.days}
+                            type="button"
+                            disabled={isProtectedAccount || busyAction !== null}
+                            onClick={() => setBanDays(opt.days)}
+                            className={`touch-manipulation h-7 rounded-[5px] border px-2 text-[11px] font-medium transition-colors disabled:opacity-45 ${
+                              banDays === opt.days
+                                ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-950'
+                                : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-300 dark:hover:bg-neutral-800'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {detail.user.isBanned ? (
                           <button
                             type="button"
-                            disabled={busyAction !== null}
+                            data-testid="drawer-unban-btn"
+                            disabled={isProtectedAccount || busyAction !== null}
                             onClick={() => void runUserAction({ action: 'unban' }, 'unban')}
                             className="touch-manipulation inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
                           >
@@ -693,33 +874,41 @@ export function AdminUsersPanel({
                         ) : (
                           <button
                             type="button"
-                            disabled={busyAction !== null}
+                            data-testid="drawer-ban-btn"
+                            disabled={isProtectedAccount || busyAction !== null}
+                            title={isProtectedAccount ? '管理员或本人账号禁止封禁' : '封禁该账号并踢出登录态'}
                             onClick={() => setConfirmBan((v) => !v)}
-                            className="touch-manipulation inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-red-200 bg-white px-3 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:bg-[#141414] dark:text-red-400 dark:hover:bg-red-950/40"
+                            className="touch-manipulation inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-red-200 bg-white px-3 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-900/60 dark:bg-[#141414] dark:text-red-400 dark:hover:bg-red-950/40"
                           >
                             <Ban className="h-3.5 w-3.5" />
                             <span>封禁账号</span>
                           </button>
-                        )
-                      )}
+                        )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetOpen((v) => !v)
-                          if (!newPassword) setNewPassword(generateStrongPassword())
-                        }}
-                        className="touch-manipulation inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
-                      >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        <span>重置登录密码</span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetOpen((v) => !v)
+                            if (!newPassword) setNewPassword(generateStrongPassword())
+                          }}
+                          className="touch-manipulation inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>重置登录密码</span>
+                        </button>
+                      </div>
                     </div>
 
-                    {confirmBan && !detail.user.isBanned && (
+                    {isProtectedAccount && (
+                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                        防自锁保护已生效：管理员账号与当前登录账号不可执行封禁或功能限制。
+                      </p>
+                    )}
+
+                    {confirmBan && !detail.user.isBanned && !isProtectedAccount && (
                       <div className="space-y-2 rounded-[6px] border border-red-200 bg-red-50/80 p-3 dark:border-red-900/60 dark:bg-red-950/30">
                         <p className="text-xs font-medium text-red-700 dark:text-red-300">
-                          确认封禁该账号？封禁后将立即踢出其所有设备登录态且禁止再次登录。
+                          确认{banDays === 0 ? '永久封禁' : `封禁 ${banDays} 天`}该账号？封禁后将立即踢出其所有设备登录态，{banDays === 0 ? '需管理员手动解除封禁' : '到期后将自动恢复正常登录'}。
                         </p>
                         <input
                           type="text"
@@ -732,10 +921,19 @@ export function AdminUsersPanel({
                           <button
                             type="button"
                             disabled={busyAction !== null}
-                            onClick={() => void runUserAction({ action: 'ban', reason: banReason }, 'ban')}
+                            onClick={() =>
+                              void runUserAction(
+                                { action: 'ban', durationDays: banDays, reason: banReason },
+                                'ban',
+                              )
+                            }
                             className="touch-manipulation h-9 rounded-[6px] bg-red-600 px-3 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
                           >
-                            {busyAction === 'ban' ? '封禁中...' : '确认永久封禁'}
+                            {busyAction === 'ban'
+                              ? '封禁中...'
+                              : banDays === 0
+                                ? '确认永久封禁'
+                                : `确认封禁 ${banDays} 天`}
                           </button>
                           <button
                             type="button"
@@ -801,6 +999,161 @@ export function AdminUsersPanel({
                         </div>
                       </div>
                     )}
+                  </div>
+
+                  {/* 独立功能限制区：禁止评论 / 禁止投稿（支持限时/永久与一键解除） */}
+                  <div
+                    data-testid="drawer-feature-restrictions"
+                    className="space-y-3 rounded-[8px] border border-neutral-200 bg-neutral-50/60 p-4 dark:border-neutral-800 dark:bg-[#1a1a1d]"
+                  >
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      <span>功能限制（评论 / 投稿）</span>
+                    </p>
+
+                    {/* 禁止评论 */}
+                    <div
+                      data-testid="drawer-comment-restriction"
+                      className="space-y-2 rounded-[6px] border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-[#141414]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100">
+                          <MessageSquareOff className="h-3.5 w-3.5 text-neutral-500" />
+                          <span>禁止评论</span>
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                            detail.user.isCommentBanned
+                              ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300'
+                              : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
+                          }`}
+                        >
+                          {detail.user.isCommentBanned
+                            ? `已禁评（${formatBanDetailLabel(detail.user.isPermanentCommentBan, detail.user.commentBannedUntil)}）`
+                            : '正常可评论'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {RESTRICTION_DURATION_OPTIONS.map((opt) => (
+                          <button
+                            key={`comment-${opt.days}`}
+                            type="button"
+                            disabled={isProtectedAccount || busyAction !== null}
+                            onClick={() => setCommentBanDays(opt.days)}
+                            className={`touch-manipulation h-7 rounded-[5px] border px-2 text-[11px] font-medium transition-colors disabled:opacity-45 ${
+                              commentBanDays === opt.days
+                                ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-950'
+                                : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#1a1a1d] dark:text-neutral-300 dark:hover:bg-neutral-800'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          disabled={isProtectedAccount || busyAction !== null}
+                          onClick={() =>
+                            void runUserAction(
+                              { action: 'restrict_comment', durationDays: commentBanDays },
+                              'restrict_comment',
+                            )
+                          }
+                          className="touch-manipulation inline-flex h-8 items-center justify-center rounded-[6px] border border-orange-200 bg-orange-50 px-3 text-[11.5px] font-medium text-orange-800 hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-orange-900/60 dark:bg-orange-950/40 dark:text-orange-300"
+                        >
+                          {busyAction === 'restrict_comment'
+                            ? '处理中...'
+                            : commentBanDays === 0
+                              ? '永久禁评论'
+                              : `禁评论 ${commentBanDays} 天`}
+                        </button>
+                        {detail.user.isCommentBanned && (
+                          <button
+                            type="button"
+                            disabled={isProtectedAccount || busyAction !== null}
+                            onClick={() =>
+                              void runUserAction({ action: 'unrestrict_comment' }, 'unrestrict_comment')
+                            }
+                            className="touch-manipulation inline-flex h-8 items-center justify-center rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-45 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                          >
+                            {busyAction === 'unrestrict_comment' ? '解除中...' : '解除禁评'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 禁止投稿 */}
+                    <div
+                      data-testid="drawer-submit-restriction"
+                      className="space-y-2 rounded-[6px] border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-[#141414]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100">
+                          <FileX2 className="h-3.5 w-3.5 text-neutral-500" />
+                          <span>禁止投稿</span>
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                            detail.user.isSubmitBanned
+                              ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300'
+                              : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
+                          }`}
+                        >
+                          {detail.user.isSubmitBanned
+                            ? `已禁投（${formatBanDetailLabel(detail.user.isPermanentSubmitBan, detail.user.submitBannedUntil)}）`
+                            : '正常可投稿'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {RESTRICTION_DURATION_OPTIONS.map((opt) => (
+                          <button
+                            key={`submit-${opt.days}`}
+                            type="button"
+                            disabled={isProtectedAccount || busyAction !== null}
+                            onClick={() => setSubmitBanDays(opt.days)}
+                            className={`touch-manipulation h-7 rounded-[5px] border px-2 text-[11px] font-medium transition-colors disabled:opacity-45 ${
+                              submitBanDays === opt.days
+                                ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-950'
+                                : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#1a1a1d] dark:text-neutral-300 dark:hover:bg-neutral-800'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          disabled={isProtectedAccount || busyAction !== null}
+                          onClick={() =>
+                            void runUserAction(
+                              { action: 'restrict_submit', durationDays: submitBanDays },
+                              'restrict_submit',
+                            )
+                          }
+                          className="touch-manipulation inline-flex h-8 items-center justify-center rounded-[6px] border border-orange-200 bg-orange-50 px-3 text-[11.5px] font-medium text-orange-800 hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-orange-900/60 dark:bg-orange-950/40 dark:text-orange-300"
+                        >
+                          {busyAction === 'restrict_submit'
+                            ? '处理中...'
+                            : submitBanDays === 0
+                              ? '永久禁投稿'
+                              : `禁投稿 ${submitBanDays} 天`}
+                        </button>
+                        {detail.user.isSubmitBanned && (
+                          <button
+                            type="button"
+                            disabled={isProtectedAccount || busyAction !== null}
+                            onClick={() =>
+                              void runUserAction({ action: 'unrestrict_submit' }, 'unrestrict_submit')
+                            }
+                            className="touch-manipulation inline-flex h-8 items-center justify-center rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-45 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                          >
+                            {busyAction === 'unrestrict_submit' ? '解除中...' : '解除禁投'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   {/* 快捷 VIP 延期 + 取消/回收 VIP */}

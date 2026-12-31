@@ -5,6 +5,7 @@ import { getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 import { verifyTurnstileToken } from '@/lib/turnstile'
+import { formatAccountBanError, getAccountBanStatus } from '@/lib/userRestrictions'
 import type { User } from '@/payload-types'
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
@@ -64,9 +65,26 @@ export async function POST(request: Request) {
       data: { email, password },
     })
 
-    const loggedUser = loginResult.user as User | undefined
+    const loggedUser = loginResult.user as (User & { lockUntil?: string | null }) | undefined
     if (!loginResult.token || !loggedUser) {
       return NextResponse.json({ error: '邮箱或密码不正确' }, { status: 401, headers: NO_STORE_HEADERS })
+    }
+
+    // 校验账号封禁状态（到期后自动恢复登录）
+    if (loggedUser.role !== 'admin') {
+      const banStatus = getAccountBanStatus(loggedUser)
+      if (banStatus.active) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: 'ACCOUNT_BANNED',
+            bannedUntil: banStatus.until,
+            isPermanent: banStatus.isPermanent,
+            error: formatAccountBanError(banStatus),
+          },
+          { status: 403, headers: NO_STORE_HEADERS },
+        )
+      }
     }
 
     // 开启「注册需验证邮箱」时拦截未验证的非管理员账号（管理员不受影响，防止锁死后台）

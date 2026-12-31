@@ -203,7 +203,7 @@ const SEG_ACTIVE_STYLE: React.CSSProperties = {
   color: 'var(--text)',
   fontWeight: 600,
   boxShadow: 'var(--shadow-xs)',
-  border: '1px solid var(--border-strong)',
+  border: '1px solid var(--border)',
 }
 
 const SEG_IDLE_STYLE: React.CSSProperties = {
@@ -1042,11 +1042,12 @@ export function AdminAnalyticsPanel({
         </div>
       </div>
 
-      {/* 看板分区视图切换 + 快捷锚点导航（动态避让顶部吸顶导航栏，折行展示杜绝盲滑） */}
+      {/* 看板分区视图切换 + 快捷锚点导航（普通文档流自然随页面滚动，杜绝吸顶遮挡） */}
       <div
-        className="sticky top-[calc(var(--site-header-height,106px)+8px)] z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2 backdrop-blur-md"
+        data-testid="analytics-tab-nav"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-2.5 py-2"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--bg) 96%, transparent)',
+          backgroundColor: 'var(--surface)',
           borderColor: 'var(--border)',
         }}
       >
@@ -1123,11 +1124,12 @@ export function AdminAnalyticsPanel({
         )}
       </div>
 
-      {/* 今日实时运营速览（5 卡按容器宽度齐整排布，杜绝孤卡错位） */}
+      {/* 今日实时运营速览（PC >= 1024px 5 列等宽单行，统一柔和浅灰细边框） */}
       {data.todaySummary && (
         <div
           id="analytics-today"
-          className="scroll-mt-40 grid grid-cols-2 gap-2.5 rounded-[10px] border p-2.5 @2xl:grid-cols-3 @4xl:grid-cols-5"
+          data-testid="analytics-today-grid"
+          className="scroll-mt-20 grid grid-cols-2 gap-2.5 rounded-[10px] border p-2.5 sm:grid-cols-3 lg:grid-cols-5"
           style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
         >
           <button
@@ -1139,7 +1141,8 @@ export function AdminAnalyticsPanel({
               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
               jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-trend'); jumpTimerRef.current = null }, 60)
             }}
-            className="rounded-[6px] p-2 text-left transition-colors hover:bg-[var(--surface)]"
+            className="rounded-[8px] border p-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               今日新增用户（{data.todaySummary.date.slice(5)}）
@@ -1169,7 +1172,8 @@ export function AdminAnalyticsPanel({
               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
               jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-orders'); jumpTimerRef.current = null }, 60)
             }}
-            className="rounded-[6px] p-2 text-left transition-colors hover:bg-[var(--surface)]"
+            className="rounded-[8px] border p-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               今日成交订单
@@ -1200,7 +1204,8 @@ export function AdminAnalyticsPanel({
               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
               jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-trend'); jumpTimerRef.current = null }, 60)
             }}
-            className="rounded-[6px] p-2 text-left transition-colors hover:bg-[var(--surface)]"
+            className="rounded-[8px] border p-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               今日实收营收
@@ -1221,7 +1226,8 @@ export function AdminAnalyticsPanel({
               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
               jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-trend'); jumpTimerRef.current = null }, 60)
             }}
-            className="rounded-[6px] p-2 text-left transition-colors hover:bg-[var(--surface)]"
+            className="rounded-[8px] border p-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               今日新发布内容
@@ -1242,7 +1248,8 @@ export function AdminAnalyticsPanel({
               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
               jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-trend'); jumpTimerRef.current = null }, 60)
             }}
-            className="col-span-2 rounded-[6px] p-2 text-left transition-colors hover:bg-[var(--surface)] @2xl:col-span-1"
+            className="col-span-2 rounded-[8px] border p-3 text-left transition-colors hover:bg-[var(--surface-hover)] sm:col-span-1"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
           >
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               今日全站访问
@@ -1468,7 +1475,7 @@ export function AdminAnalyticsPanel({
                         setTrendView('chart')
                         setSelectedTrendIdx(peakTrendIdx)
                       }}
-                      className="font-medium underline decoration-dotted underline-offset-2 hover:opacity-80"
+                      className="border-0 bg-transparent p-0 font-medium underline decoration-dotted underline-offset-2 hover:opacity-80"
                       style={{ color: 'var(--text)' }}
                     >
                       峰值 {peakTrendPt.date.slice(5)}（{peakTrendVal} {trendUnit}）
@@ -1625,6 +1632,7 @@ export function AdminAnalyticsPanel({
                 const val = trendValues[idx] || 0
                 const pct = val > 0 ? Math.max(8, Math.round((val / maxTrendVal) * 100)) : 4
                 const isSelected = activeTrendIdx === idx
+                const isPeak = idx === peakTrendIdx && peakTrendVal > 0
                 const tickStep =
                   dailyTrend.length <= 7
                     ? 1
@@ -1634,9 +1642,9 @@ export function AdminAnalyticsPanel({
                         ? 5
                         : 10
                 const showDateLabel =
-                  idx === 0 || idx === dailyTrend.length - 1 || idx % tickStep === 0 || isSelected
+                  idx === 0 || idx === dailyTrend.length - 1 || idx % tickStep === 0 || isSelected || isPeak
                 const showValLabel =
-                  (val > 0 && (dailyTrend.length <= 30 || isSelected)) || isSelected
+                  (val > 0 && (dailyTrend.length <= 30 || isSelected || isPeak)) || isSelected
                 const tooltip = `${pt.date}：新增 ${pt.newUsers} 人 · 成交 ${pt.paidOrders} 单 · ${formatRevenue(pt.cnyCents, pt.usdCents)} · 发布 ${pt.publishedTotal ?? 0} 条`
                 return (
                   <button
@@ -1644,8 +1652,10 @@ export function AdminAnalyticsPanel({
                     type="button"
                     title={tooltip}
                     aria-pressed={isSelected}
+                    data-trend-date={pt.date}
+                    data-trend-peak={isPeak ? 'true' : undefined}
                     onClick={() => setSelectedTrendIdx(idx)}
-                    className="touch-manipulation group flex flex-col items-center gap-1 rounded-[5px] p-0.5 transition-colors"
+                    className="touch-manipulation group flex flex-col items-center gap-1 rounded-[5px] border-0 bg-transparent p-0.5 transition-colors"
                     style={isSelected ? { backgroundColor: 'var(--surface-subtle)' } : undefined}
                   >
                     <span
@@ -1662,20 +1672,16 @@ export function AdminAnalyticsPanel({
                         className="w-full rounded-[3px] transition-opacity duration-200 group-hover:opacity-80"
                         style={{
                           height: `${pct}%`,
-                          backgroundColor: isSelected
-                            ? 'var(--vip-text)'
-                            : val > 0
-                              ? 'var(--accent)'
-                              : 'var(--border-strong)',
-                          opacity: val > 0 || isSelected ? 1 : 0.45,
+                          backgroundColor: val > 0 ? 'var(--accent)' : 'var(--border)',
+                          opacity: val > 0 ? 1 : isSelected ? 0.8 : 0.45,
                         }}
                       />
                     </div>
                     <span
                       className="tabular-nums h-4 whitespace-nowrap text-[10.5px] leading-4"
                       style={{
-                        color: isSelected ? 'var(--text)' : 'var(--text-muted)',
-                        fontWeight: isSelected ? 600 : 400,
+                        color: isSelected || isPeak ? 'var(--text)' : 'var(--text-muted)',
+                        fontWeight: isSelected || isPeak ? 600 : 400,
                       }}
                     >
                       {showDateLabel ? pt.label : '\u00A0'}
@@ -1806,7 +1812,7 @@ export function AdminAnalyticsPanel({
                               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current); jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-orders'); jumpTimerRef.current = null }, 60)
                             }}
                             title="点击筛选该支付渠道的成交订单"
-                            className="block w-full space-y-1 rounded-[5px] p-1.5 text-left text-xs transition-colors hover:bg-[var(--surface-subtle)]"
+                            className="block w-full space-y-1 rounded-[5px] border-0 bg-transparent p-1.5 text-left text-xs transition-colors hover:bg-[var(--surface-subtle)]"
                           >
                             <div className="flex items-center justify-between gap-2 tabular-nums">
                               <span className="font-medium" style={{ color: 'var(--text)' }}>{providerLabel}</span>
@@ -1844,7 +1850,7 @@ export function AdminAnalyticsPanel({
                               if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current); jumpTimerRef.current = window.setTimeout(() => { jumpToSection('analytics-orders'); jumpTimerRef.current = null }, 60)
                             }}
                             title="点击筛选该 VIP 套餐的成交订单"
-                            className="block w-full space-y-1 rounded-[5px] p-1.5 text-left text-xs transition-colors hover:bg-[var(--surface-subtle)]"
+                            className="block w-full space-y-1 rounded-[5px] border-0 bg-transparent p-1.5 text-left text-xs transition-colors hover:bg-[var(--surface-subtle)]"
                           >
                             <div className="flex items-center justify-between gap-2 tabular-nums">
                               <span className="truncate font-medium" style={{ color: 'var(--text)' }}>{item.planName}</span>
@@ -1887,8 +1893,8 @@ export function AdminAnalyticsPanel({
             {scheduledQueue.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <div
-                  className="inline-flex rounded-[6px] p-0.5"
-                  style={{ backgroundColor: 'var(--surface-subtle)' }}
+                  className="inline-flex rounded-[6px] border p-0.5"
+                  style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
                 >
                   {(
                     [
@@ -1902,11 +1908,11 @@ export function AdminAnalyticsPanel({
                       key={tab.key}
                       type="button"
                       onClick={() => setSchedFilter(tab.key)}
-                      className="min-h-7 rounded-[5px] px-2 text-[11px] font-medium transition-colors"
+                      className="min-h-7 rounded-[5px] border-0 px-2 text-[11px] font-medium transition-colors"
                       style={
                         schedFilter === tab.key
                           ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                          : { color: 'var(--text-secondary)' }
+                          : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                       }
                     >
                       {tab.label}
@@ -1925,7 +1931,7 @@ export function AdminAnalyticsPanel({
                           : Array.from(new Set([...prev, ...visibleKeys])),
                       )
                     }}
-                    className="text-[11px] font-medium hover:underline"
+                    className="border-0 bg-transparent p-0 text-[11px] font-medium hover:underline"
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     {filteredScheduledQueue.every((it) => selectedSched.includes(`${it.type}:${it.id}`))
@@ -2020,11 +2026,11 @@ export function AdminAnalyticsPanel({
                     key={key}
                     className="flex items-center justify-between gap-2.5 py-2.5 text-xs"
                   >
-                    <button
+                      <button
                       type="button"
                       aria-label={`选择 ${item.title}`}
                       onClick={() => toggleSchedKey(key)}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px]"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent"
                       style={{ color: checked ? 'var(--text)' : 'var(--text-muted)' }}
                     >
                       {checked ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
@@ -2043,7 +2049,7 @@ export function AdminAnalyticsPanel({
                         disabled={schedBusy}
                         onClick={() => void runScheduleAction('publish_now', [{ type: item.type, id: item.id }])}
                         className="min-h-8 rounded-[5px] border px-2 text-[11px] font-medium disabled:opacity-50"
-                        style={{ borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
                       >
                         立即发
                       </button>
@@ -2054,7 +2060,7 @@ export function AdminAnalyticsPanel({
                           void runScheduleAction('shift_days', [{ type: item.type, id: item.id }], { days: 1 })
                         }
                         className="min-h-8 rounded-[5px] border px-2 text-[11px] disabled:opacity-50"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                       >
                         +1天
                       </button>
@@ -2124,7 +2130,7 @@ export function AdminAnalyticsPanel({
                       disabled={reminding}
                       onClick={() => void handleSendVipReminders([u.id])}
                       className="min-h-8 rounded-[5px] border px-2.5 text-[11px] font-medium disabled:opacity-50"
-                      style={{ borderColor: 'var(--border-strong)', color: 'var(--text)' }}
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
                     >
                       提醒续费
                     </button>
@@ -2159,7 +2165,10 @@ export function AdminAnalyticsPanel({
             <span>全站热门内容 Top 10</span>
           </h3>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-[6px] p-0.5" style={{ backgroundColor: 'var(--surface-subtle)' }}>
+            <div
+              className="inline-flex rounded-[6px] border p-0.5"
+              style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+            >
               {(
                 [
                   { key: 'all', label: '全部' },
@@ -2172,26 +2181,29 @@ export function AdminAnalyticsPanel({
                   key={tab.key}
                   type="button"
                   onClick={() => setTopFilter(tab.key)}
-                  className="min-h-9 rounded-[4px] px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
+                  className="min-h-9 rounded-[4px] border-0 px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
                   style={
                     topFilter === tab.key
                       ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                      : { color: 'var(--text-secondary)' }
+                      : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                   }
                 >
                   {tab.label}
                 </button>
               ))}
             </div>
-            <div className="inline-flex rounded-[6px] p-0.5" style={{ backgroundColor: 'var(--surface-subtle)' }}>
+            <div
+              className="inline-flex rounded-[6px] border p-0.5"
+              style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
+            >
               <button
                 type="button"
                 onClick={() => setTopSort('views')}
-                className="min-h-9 rounded-[4px] px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
+                className="min-h-9 rounded-[4px] border-0 px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
                 style={
                   topSort === 'views'
                     ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { color: 'var(--text-secondary)' }
+                    : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                 }
               >
                 按浏览
@@ -2199,11 +2211,11 @@ export function AdminAnalyticsPanel({
               <button
                 type="button"
                 onClick={() => setTopSort('likes')}
-                className="min-h-9 rounded-[4px] px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
+                className="min-h-9 rounded-[4px] border-0 px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
                 style={
                   topSort === 'likes'
                     ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { color: 'var(--text-secondary)' }
+                    : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                 }
               >
                 按点赞
@@ -2211,11 +2223,11 @@ export function AdminAnalyticsPanel({
               <button
                 type="button"
                 onClick={() => setTopSort('bookmarks')}
-                className="min-h-9 rounded-[4px] px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
+                className="min-h-9 rounded-[4px] border-0 px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
                 style={
                   topSort === 'bookmarks'
                     ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { color: 'var(--text-secondary)' }
+                    : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                 }
               >
                 按收藏
@@ -2223,11 +2235,11 @@ export function AdminAnalyticsPanel({
               <button
                 type="button"
                 onClick={() => setTopSort('engagement')}
-                className="min-h-9 rounded-[4px] px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
+                className="min-h-9 rounded-[4px] border-0 px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 sm:px-2"
                 style={
                   topSort === 'engagement'
                     ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { color: 'var(--text-secondary)' }
+                    : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                 }
               >
                 按互动率
@@ -2239,7 +2251,8 @@ export function AdminAnalyticsPanel({
               onChange={(e) => setTopKeyword(e.target.value)}
               placeholder="筛标题..."
               aria-label="筛选热门榜单标题"
-              className="input-editorial h-9 w-full px-2.5 text-base sm:h-7 sm:w-36 sm:text-xs"
+              className="h-9 w-full rounded-[6px] border px-2.5 text-base sm:h-8 sm:w-36 sm:text-xs"
+              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
           </div>
         </div>
@@ -2380,7 +2393,8 @@ export function AdminAnalyticsPanel({
             type="button"
             disabled={clearingSearch}
             onClick={handleClearOldSearchLogs}
-            className="btn-ghost inline-flex min-h-8 items-center gap-1 px-2.5 text-xs disabled:opacity-50"
+            className="inline-flex min-h-8 items-center gap-1 rounded-[6px] border px-2.5 text-xs transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
           >
             <Trash2 className="h-3.5 w-3.5" />
             {clearingSearch ? '清理中...' : '清理 90 天前日志'}
@@ -2398,7 +2412,7 @@ export function AdminAnalyticsPanel({
                 暂无搜索记录（用户在前台使用搜索后将自动汇聚）
               </p>
             ) : (
-              <div className="max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
+              <div className="max-h-[348px] space-y-1.5 overflow-y-auto pb-1 pr-0.5">
                 {searchStats.topKeywords.map((item, idx) => {
                   const displayKw = safeTruncateChars(item.keyword, 24)
                   return (
@@ -2439,7 +2453,8 @@ export function AdminAnalyticsPanel({
                             disabled={promotingKw === item.keyword}
                             onClick={() => void handlePromoteHotKeyword(item.keyword)}
                             title="设为前台推荐热词"
-                            className="touch-manipulation btn-ghost inline-flex min-h-8 shrink-0 items-center gap-1 px-2 text-[11px] disabled:opacity-50"
+                            className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[5px] border px-2 text-[11px] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
                           >
                             <Plus className="h-3 w-3" />
                             <span>{promotingKw === item.keyword ? '设置中' : '热词'}</span>
@@ -2487,7 +2502,7 @@ export function AdminAnalyticsPanel({
                 太棒了，当前时间段暂无 0 结果搜索词
               </p>
             ) : (
-              <div className="max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
+              <div className="max-h-[348px] space-y-1.5 overflow-y-auto pb-1 pr-0.5">
                 {searchStats.zeroResultKeywords.map((item, idx) => {
                   const displayKw = safeTruncateChars(item.keyword, 24)
                   return (
@@ -2519,7 +2534,8 @@ export function AdminAnalyticsPanel({
                           target="_blank"
                           rel="noopener noreferrer"
                           title="在前台核验该搜索词"
-                          className="touch-manipulation btn-ghost inline-flex min-h-8 items-center gap-1 px-2 text-[11px]"
+                          className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-[5px] border px-2 text-[11px] transition-colors hover:bg-[var(--surface-hover)]"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
                         >
                           <ExternalLink className="h-3 w-3" />
                           <span>核验</span>
@@ -2593,7 +2609,7 @@ export function AdminAnalyticsPanel({
                 type="submit"
                 disabled={busySearchKw !== null || !newBlacklistKw.trim()}
                 className="touch-manipulation inline-flex min-h-9 shrink-0 items-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-45"
-                style={{ borderColor: 'var(--border-strong)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
+                style={{ borderColor: 'var(--border)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
               >
                 <Ban className="h-3.5 w-3.5" />
                 <span>加入黑名单</span>
@@ -2614,7 +2630,7 @@ export function AdminAnalyticsPanel({
                     aria-label={`移出黑名单 ${kw}`}
                     disabled={busySearchKw !== null}
                     onClick={() => void handleUnblacklistKeyword(kw)}
-                    className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-[var(--surface-hover)]"
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full border-0 bg-transparent hover:bg-[var(--surface-hover)]"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -2645,11 +2661,11 @@ export function AdminAnalyticsPanel({
                   type="button"
                   onClick={() => setOrderFilter(isSelectedProv ? '' : provider)}
                   title={isSelectedProv ? '点击取消筛选' : `仅看 ${provider} 渠道订单`}
-                  className="tabular-nums min-h-8 rounded-[4px] px-2 py-0.5 text-[11px] font-medium transition-colors sm:min-h-6"
+                  className="tabular-nums min-h-8 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors sm:min-h-6"
                   style={
                     isSelectedProv
-                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                      : { backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }
+                      ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                      : { backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
                   }
                 >
                   {provider} · {cnt}单
@@ -2733,7 +2749,7 @@ export function AdminAnalyticsPanel({
                           onClick={() => void handleCopyOrderNo(order.orderNo)}
                           aria-label={`复制订单号 ${order.orderNo}`}
                           title={copiedOrderNo === order.orderNo ? '已复制' : '复制订单号'}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--surface-hover)]"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent transition-colors hover:bg-[var(--surface-hover)]"
                           style={{ color: copiedOrderNo === order.orderNo ? 'var(--success)' : 'var(--text-muted)' }}
                         >
                           {copiedOrderNo === order.orderNo ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3 w-3" />}

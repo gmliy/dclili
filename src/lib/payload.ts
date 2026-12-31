@@ -25,6 +25,7 @@ import {
   type NavItem,
 } from '@/lib/navigation'
 import { sanitizeHref } from '@/lib/url'
+import { getAccountBanStatus } from '@/lib/userRestrictions'
 import type {
   AccessLevel,
   Article,
@@ -368,7 +369,10 @@ const getCurrentUserCached = cache(async (): Promise<User | null> => {
     const typedUser = (user as User | null) ?? null
     if (!typedUser) return null
 
-    // 已封禁/锁定的账号立即失效会话
+    // 已封禁/锁定的账号立即失效会话（支持 bannedUntil 与旧版 lockUntil）
+    if (getAccountBanStatus(typedUser as User & { lockUntil?: string | null }).active) {
+      return null
+    }
     const lockUntilRaw = (typedUser as { lockUntil?: string | null }).lockUntil
     if (lockUntilRaw) {
       const lockMs = Date.parse(lockUntilRaw)
