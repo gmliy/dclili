@@ -3187,8 +3187,20 @@ async function runFrontendPolishSuite(browser, token) {
             const linkTexts = Array.from(nav.querySelectorAll('a')).map((el) =>
               (el.textContent || '').replace(/\d+\+?$/, '').trim(),
             )
+            const catToggle = nav.querySelector('[data-testid="drawer-categories-toggle"]')
+            const catToggleText = (catToggle?.textContent || '').trim()
+            const catCollapsedByDefault =
+              catToggle?.getAttribute('aria-expanded') === 'false' &&
+              !nav.querySelector('[data-testid="drawer-categories-panel"]')
+            const modelLink = Array.from(nav.querySelectorAll('a')).find(
+              (a) => (a.textContent || '').trim() === '模特',
+            )
+            const modelHref = modelLink?.getAttribute('href') || ''
             const footerText = (aside.lastElementChild?.textContent || '').trim()
-            const hasExpectedUpper = ['栏目', '标签', '模特', '合集'].every((lbl) => linkTexts.includes(lbl))
+            const hasExpectedUpper =
+              catToggleText === '分类' &&
+              ['标签', '模特', '合集'].every((lbl) => linkTexts.includes(lbl)) &&
+              !linkTexts.includes('栏目')
             const hasExpectedLower = ['关注', '收藏', '消息'].every((lbl) => linkTexts.includes(lbl))
             const hasNoGroupTitles =
               navHeadings.length === 0 &&
@@ -3204,6 +3216,8 @@ async function runFrontendPolishSuite(browser, token) {
                 !hasDuplicateChannelLinks &&
                 hasNoGroupTitles &&
                 hasExpectedUpper &&
+                catCollapsedByDefault &&
+                modelHref === '/galleries/models' &&
                 hasExpectedLower &&
                 hasFooterSetting,
               left: Math.round(r.left),
@@ -3213,26 +3227,94 @@ async function runFrontendPolishSuite(browser, token) {
               has2x2Grid,
               hasDuplicateChannelLinks,
               navHeadings,
+              catToggleText,
+              catCollapsedByDefault,
+              modelHref,
               linkTexts,
               footerText,
             }
           })
           if (drawerMetrics.ok) {
-            pass(`[Frontend ${vp.name}px] left drawer (no 2x2 grid, no group titles, 2-char menu items)`, JSON.stringify(drawerMetrics))
+            pass(`[Frontend ${vp.name}px] left drawer (分类 default collapsed, 模特->/galleries/models, 2-char items)`, JSON.stringify(drawerMetrics))
           } else {
-            fail(`[Frontend ${vp.name}px] left drawer (no 2x2 grid, no group titles, 2-char menu items)`, JSON.stringify(drawerMetrics))
+            fail(`[Frontend ${vp.name}px] left drawer (分类 default collapsed, 模特->/galleries/models, 2-char items)`, JSON.stringify(drawerMetrics))
           }
-          await vpPage.locator('[role="dialog"][aria-label="导航菜单"] button[aria-label="关闭菜单"]').first().click()
-          await vpPage.waitForTimeout(200)
-          const afterCloseCheck = await vpPage.evaluate(() => ({
-            drawerStillOpen: Boolean(document.querySelector('[data-testid="mobile-nav-drawer"]')),
+
+          // Click 「分类」 to expand real category tree & navigate to a category
+          await vpPage.locator('[data-testid="drawer-categories-toggle"]').click()
+          await vpPage.locator('[data-testid="drawer-categories-panel"]').waitFor({ state: 'visible', timeout: 3000 })
+          const expandedCatCheck = await vpPage.evaluate(() => {
+            const toggle = document.querySelector('[data-testid="drawer-categories-toggle"]')
+            const panel = document.querySelector('[data-testid="drawer-categories-panel"]')
+            const catItems = Array.from(panel?.querySelectorAll('[data-testid="drawer-category-item"]') || [])
+            const allLink = panel?.querySelector('[data-testid="drawer-all-categories-link"]')
+            const firstHref = catItems[0]?.getAttribute('href') || ''
+            return {
+              ok:
+                toggle?.getAttribute('aria-expanded') === 'true' &&
+                catItems.length > 0 &&
+                firstHref.startsWith('/categories/') &&
+                allLink?.getAttribute('href') === '/categories' &&
+                (allLink?.textContent || '').includes('查看全部分类'),
+              count: catItems.length,
+              firstHref,
+              allLinkText: (allLink?.textContent || '').trim(),
+            }
+          })
+          if (expandedCatCheck.ok) {
+            pass(`[Frontend ${vp.name}px] left drawer expands real categories list`, JSON.stringify(expandedCatCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] left drawer expands real categories list`, JSON.stringify(expandedCatCheck))
+          }
+
+          // Click first real category -> navigates to /categories/[slug] and closes drawer
+          await vpPage.locator('[data-testid="drawer-category-item"]').first().click()
+          await vpPage.waitForURL(/\/categories\/.+/, { timeout: 10000 })
+          await vpPage.waitForLoadState('networkidle')
+          const catNavCheck = await vpPage.evaluate(() => ({
+            pathname: window.location.pathname,
+            drawerClosed: !document.querySelector('[data-testid="mobile-nav-drawer"]'),
             overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
           }))
-          if (!afterCloseCheck.drawerStillOpen && afterCloseCheck.overflowPx === 0) {
-            pass(`[Frontend ${vp.name}px] left drawer closes cleanly with no horizontal overflow`, JSON.stringify(afterCloseCheck))
+          if (catNavCheck.pathname.startsWith('/categories/') && catNavCheck.drawerClosed && catNavCheck.overflowPx === 0) {
+            pass(`[Frontend ${vp.name}px] drawer category click navigates & auto-closes`, JSON.stringify(catNavCheck))
           } else {
-            fail(`[Frontend ${vp.name}px] left drawer closes cleanly with no horizontal overflow`, JSON.stringify(afterCloseCheck))
+            fail(`[Frontend ${vp.name}px] drawer category click navigates & auto-closes`, JSON.stringify(catNavCheck))
           }
+
+          // Re-open drawer and click 「模特」 -> navigates to /galleries/models (not /creators), zero overflow
+          await vpPage.locator('[data-testid="mobile-menu-trigger"]:visible').first().click()
+          await vpPage.locator('[data-testid="mobile-nav-drawer"]').waitFor({ state: 'visible', timeout: 5000 })
+          await vpPage.locator('[data-testid="mobile-nav-drawer"] nav a[href="/galleries/models"]').first().click()
+          await vpPage.waitForURL(/\/galleries\/models/, { timeout: 10000 })
+          await vpPage.waitForLoadState('networkidle')
+          const modelNavCheck = await vpPage.evaluate(() => {
+            const switcher = document.querySelector('[data-testid="models-channel-switcher"]')
+            const videoTab = switcher?.querySelector('a[href="/videos/models"]')
+            const rect = videoTab?.getBoundingClientRect()
+            return {
+              pathname: window.location.pathname,
+              notCreators: !window.location.pathname.startsWith('/creators'),
+              drawerClosed: !document.querySelector('[data-testid="mobile-nav-drawer"]'),
+              overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+              hasVideoSwitch: Boolean(videoTab && rect && rect.height >= 30 && rect.width >= 44),
+              switchSize: rect ? { w: Math.round(rect.width), h: Math.round(rect.height) } : null,
+            }
+          })
+          if (
+            modelNavCheck.pathname === '/galleries/models' &&
+            modelNavCheck.notCreators &&
+            modelNavCheck.drawerClosed &&
+            modelNavCheck.overflowPx === 0 &&
+            modelNavCheck.hasVideoSwitch
+          ) {
+            pass(`[Frontend ${vp.name}px] drawer 模特 navigates to /galleries/models with clean mobile switcher`, JSON.stringify(modelNavCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] drawer 模特 navigates to /galleries/models with clean mobile switcher`, JSON.stringify(modelNavCheck))
+          }
+
+          // Return to homepage for subsequent search overlay checks
+          await vpPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
         }
 
         // Mobile (375px): fullscreen minimal search overlay (strictly mutually exclusive empty vs typing states, no redundant shortcut boxes, zero overflow)

@@ -14,6 +14,7 @@ import { getResolvedHotKeywords } from '@/lib/hotKeywords'
 import { getUnreadNotificationCount } from '@/lib/notifications'
 import { getRuntimeS3Config } from '@/lib/s3Presign'
 import {
+  getCachedCategories,
   getCurrentUser,
   getServerUrl,
   getSiteSettings,
@@ -183,11 +184,35 @@ export default async function FrontendLayout({ children }: { children: React.Rea
     cookies(),
     getEffectiveTurnstileConfig(),
   ])
-  const [unreadCount, avatarUrl, hotKeywords] = await Promise.all([
+  const [unreadCount, avatarUrl, hotKeywords, allCategories] = await Promise.all([
     user ? getUnreadNotificationCount(user.id) : Promise.resolve(0),
     user ? resolveMediaUrl(user.avatar, 'thumbnail') : Promise.resolve(null),
     getResolvedHotKeywords(settings),
+    getCachedCategories(),
   ])
+  const drawerCategories = allCategories
+    .filter(
+      (c) =>
+        typeof c.slug === 'string' &&
+        c.slug.trim().length > 0 &&
+        typeof c.name === 'string' &&
+        c.name.trim().length > 0,
+    )
+    .map((c) => {
+      const rawParent = (c as { parent?: number | string | { id?: number | string } | null }).parent
+      const parentId =
+        typeof rawParent === 'number' || typeof rawParent === 'string'
+          ? rawParent
+          : rawParent && typeof rawParent === 'object' && rawParent.id != null
+            ? rawParent.id
+            : null
+      return {
+        id: c.id,
+        name: c.name.trim(),
+        slug: c.slug.trim(),
+        ...(parentId != null ? { parentId } : {}),
+      }
+    })
   const dismissedAnnToken = cookieStore.get(ANN_DISMISS_COOKIE)?.value || ''
   const hideVipBanner = cookieStore.get(VIP_DISMISS_COOKIE)?.value === '1'
 
@@ -310,6 +335,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
           allowRegistration={settings.allowRegistration !== false}
           hotKeywords={hotKeywords}
           navItems={resolveHeaderNavItems(settings)}
+          categories={drawerCategories}
           user={
             user
               ? {

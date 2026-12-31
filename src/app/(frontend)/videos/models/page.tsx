@@ -71,7 +71,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
           <div className="flex flex-wrap items-center gap-2">
             <div
               data-testid="models-channel-switcher"
-              className="inline-flex items-center rounded-full border p-[2px] text-[12px]"
+              className="inline-flex items-center rounded-full border p-[2px] text-[13px] sm:text-[12px]"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
               role="group"
               aria-label="模特频道切换"
@@ -79,7 +79,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
               <Link
                 prefetch={false}
                 href="/galleries/models"
-                className="inline-flex h-7 items-center rounded-full px-3 font-medium transition-all hover:text-[var(--text)]"
+                className="inline-flex h-8 items-center whitespace-nowrap rounded-full px-3.5 font-medium transition-all hover:text-[var(--text)] sm:h-7 sm:px-3"
                 style={{ color: 'var(--text-muted)' }}
               >
                 写真
@@ -88,7 +88,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
                 prefetch={false}
                 href="/videos/models"
                 aria-current="page"
-                className="inline-flex h-7 items-center rounded-full px-3 font-medium transition-all shadow-xs"
+                className="inline-flex h-8 items-center whitespace-nowrap rounded-full px-3.5 font-medium transition-all shadow-xs sm:h-7 sm:px-3"
                 style={{ backgroundColor: 'var(--surface)', color: 'var(--text)' }}
               >
                 视频
@@ -96,7 +96,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
             </div>
             <div
               data-testid="models-sort-switcher"
-              className="inline-flex items-center rounded-full border p-[2px] text-[12px]"
+              className="inline-flex items-center rounded-full border p-[2px] text-[13px] sm:text-[12px]"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
               role="group"
               aria-label="模特排序"
@@ -105,7 +105,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
                 prefetch={false}
                 href="/videos/models?sort=videos"
                 aria-current={sortBy === 'videos' ? 'true' : undefined}
-                className={`inline-flex h-7 items-center rounded-full px-3 font-medium transition-all ${
+                className={`inline-flex h-8 items-center whitespace-nowrap rounded-full px-3.5 font-medium transition-all sm:h-7 sm:px-3 ${
                   sortBy === 'videos' ? 'shadow-xs' : 'hover:text-[var(--text)]'
                 }`}
                 style={
@@ -120,7 +120,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
                 prefetch={false}
                 href="/videos/models?sort=views"
                 aria-current={sortBy === 'views' ? 'true' : undefined}
-                className={`inline-flex h-7 items-center rounded-full px-3 font-medium transition-all ${
+                className={`inline-flex h-8 items-center whitespace-nowrap rounded-full px-3.5 font-medium transition-all sm:h-7 sm:px-3 ${
                   sortBy === 'views' ? 'shadow-xs' : 'hover:text-[var(--text)]'
                 }`}
                 style={

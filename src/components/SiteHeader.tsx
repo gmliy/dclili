@@ -20,6 +20,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { FOLLOWING_SEEN_EVENT, FOLLOWING_SEEN_STORAGE_KEY } from '@/components/FollowingFeedVisitedMarker'
 import { HeaderInlineSearch } from '@/components/HeaderInlineSearch'
+import type { DrawerCategoryItem } from '@/components/SiteHeaderMobileDrawer'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import {
   isExternalNavHref,
@@ -69,6 +70,7 @@ type SiteHeaderProps = {
   allowRegistration?: boolean
   hotKeywords?: string[]
   navItems?: NavItem[]
+  categories?: DrawerCategoryItem[]
 }
 
 const DISCOVER_DROPDOWN_ITEMS = [
@@ -89,6 +91,7 @@ export function SiteHeader({
   allowRegistration = true,
   hotKeywords,
   navItems: propNavItems,
+  categories = [],
 }: SiteHeaderProps) {
   const sanitizedPropNav = sanitizeNavItems(propNavItems)
   const navItems = mergeHeaderNavItems(sanitizedPropNav)
@@ -653,6 +656,7 @@ export function SiteHeader({
           <SiteHeaderMobileDrawer
             siteName={siteName}
             navItems={navItems}
+            categories={categories}
             pathname={pathname}
             user={user ? { role: user.role } : null}
             unreadCount={unreadCount}
