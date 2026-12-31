@@ -4201,16 +4201,33 @@ async function main() {
 
   // Seed a temporary pending report so all 4 viewports verify the refactored report card + reply flow
   const cookieHeader = `payload-token=${token}`
+  const apiAuthHeaders = {
+    Cookie: cookieHeader,
+    Authorization: `JWT ${token}`,
+    'Content-Type': 'application/json',
+    Origin: BASE_URL,
+  }
   let seededReportId = null
   let seededNotifyReportId = null
   try {
-    const meRes = await fetch(`${BASE_URL}/api/users/me`, { headers: { Cookie: cookieHeader } })
-    const meJson = await meRes.json().catch(() => ({}))
-    const adminId = meJson?.user?.id
+    let adminId = null
+    try {
+      const jwtPayload = JSON.parse(Buffer.from(token.split('.')[1] || '', 'base64url').toString('utf8'))
+      if (jwtPayload && typeof jwtPayload.id === 'number') adminId = jwtPayload.id
+    } catch {
+      // fallback to /api/users/me
+    }
+    if (!adminId) {
+      const meRes = await fetch(`${BASE_URL}/api/users/me`, {
+        headers: { Cookie: cookieHeader, Authorization: `JWT ${token}` },
+      })
+      const meJson = await meRes.json().catch(() => ({}))
+      adminId = meJson?.user?.id ?? null
+    }
     if (adminId) {
       const createRep = await fetch(`${BASE_URL}/api/reports`, {
         method: 'POST',
-        headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
+        headers: apiAuthHeaders,
         body: JSON.stringify({
           reporter: adminId,
           targetType: 'videos',
@@ -4222,11 +4239,14 @@ async function main() {
       })
       const repJson = await createRep.json().catch(() => ({}))
       seededReportId = repJson?.doc?.id ?? null
+      if (!seededReportId) {
+        fail('Seed test report for moderation UI check', `status=${createRep.status}, body=${JSON.stringify(repJson)}`)
+      }
 
       // Also verify backend resolve + notifyReporter creates a notification
       const createRep2 = await fetch(`${BASE_URL}/api/reports`, {
         method: 'POST',
-        headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
+        headers: apiAuthHeaders,
         body: JSON.stringify({
           reporter: adminId,
           targetType: 'galleries',
@@ -4241,7 +4261,7 @@ async function main() {
       if (seededNotifyReportId) {
         const modRes = await fetch(`${BASE_URL}/site-api/admin/moderate`, {
           method: 'POST',
-          headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
+          headers: apiAuthHeaders,
           body: JSON.stringify({
             type: 'reports',
             id: seededNotifyReportId,
@@ -4257,6 +4277,8 @@ async function main() {
           fail('API /site-api/admin/moderate report reply notification', `status=${modRes.status}, body=${JSON.stringify(modJson)}`)
         }
       }
+    } else {
+      fail('Seed test report for moderation UI check', 'could not resolve adminId')
     }
   } catch (err) {
     fail('Seed test report for moderation UI check', err instanceof Error ? err.message : String(err))
@@ -4301,7 +4323,7 @@ async function main() {
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {
       await fetch(`${BASE_URL}/api/reports/${rid}`, {
         method: 'DELETE',
-        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+        headers: { Cookie: cookieHeader, Authorization: `JWT ${token}`, Origin: BASE_URL },
       }).catch(() => {})
     }
   }
