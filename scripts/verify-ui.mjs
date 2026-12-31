@@ -1331,6 +1331,11 @@ async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
   await page.waitForTimeout(120)
 
   if (!isMobile) {
+    const emailTab = page.locator('.tabs-field__tab-button', { hasText: '邮件发信' }).first()
+    if ((await emailTab.count()) > 0) {
+      await emailTab.click()
+      await page.waitForTimeout(200)
+    }
     const desktopMetrics = await page.evaluate(() => {
       const fromInput = document.querySelector('#field-smtpFrom')
       const resendInput = document.querySelector('#field-resendApiKey')
@@ -1382,6 +1387,10 @@ async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
         pass(`[${vpName}] /admin/globals/system-integrations 对象存储 checkbox vertically aligned`, JSON.stringify(s3Align))
       } else {
         fail(`[${vpName}] /admin/globals/system-integrations 对象存储 checkbox vertically aligned`, JSON.stringify(s3Align))
+      }
+      if ((await emailTab.count()) > 0) {
+        await emailTab.click()
+        await page.waitForTimeout(150)
       }
     }
   }
