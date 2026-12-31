@@ -2726,6 +2726,12 @@ async function runFrontendPolishSuite(browser, token) {
             const dialog = document.querySelector('[data-testid="channel-mobile-filter-sheet"]')
             const panel = dialog?.lastElementChild
             const closeBtn = dialog?.querySelector('button[aria-label="关闭筛选弹窗"]')
+            const inputCount = dialog ? dialog.querySelectorAll('input').length : -1
+            const hasApplyBtn = Boolean(
+              dialog?.querySelector('[data-testid="channel-mobile-sheet-apply"]') ||
+                dialog?.textContent?.includes('查看结果'),
+            )
+            const hasResetWhenEmpty = Boolean(dialog?.querySelector('[data-testid="channel-mobile-sheet-reset"]'))
             const pRect = panel ? panel.getBoundingClientRect() : null
             const cRect = closeBtn ? closeBtn.getBoundingClientRect() : null
             const overflow = document.documentElement.scrollWidth - window.innerWidth
@@ -2737,6 +2743,9 @@ async function runFrontendPolishSuite(browser, token) {
                   cRect &&
                   cRect.width >= 44 &&
                   cRect.height >= 44 &&
+                  inputCount === 0 &&
+                  !hasApplyBtn &&
+                  !hasResetWhenEmpty &&
                   overflow <= 2,
               ),
               panelW: pRect ? Math.round(pRect.width) : 0,
@@ -2745,40 +2754,105 @@ async function runFrontendPolishSuite(browser, token) {
               vh: window.innerHeight,
               closeW: cRect ? Math.round(cRect.width) : 0,
               closeH: cRect ? Math.round(cRect.height) : 0,
+              inputCount,
+              hasApplyBtn,
+              hasResetWhenEmpty,
               overflow,
             }
           })
 
-          // Select VIP, apply, verify URL + chip, then reopen, reset, apply, verify cleared
-          await sheet.locator('[data-testid="channel-mobile-sheet-access"] button', { hasText: 'VIP' }).click()
+          // Instant-apply access (VIP), then instant-apply + auto-close category (or tag), then reopen & top-bar reset
           await Promise.all([
             vpPage.waitForURL((u) => u.pathname === chPath && u.searchParams.get('access') === 'vip', { timeout: 8000 }),
-            sheet.locator('[data-testid="channel-mobile-sheet-apply"]').click(),
+            sheet.locator('[data-testid="channel-mobile-sheet-access"] button', { hasText: 'VIP' }).click(),
           ])
           await vpPage.waitForLoadState('networkidle')
-          const appliedTriggerText = (await vpPage.locator('[data-testid="channel-mobile-filter-trigger"]').innerText()).trim()
-          const vipChipVisible = await vpPage.locator('[data-testid="channel-active-chip-access"]').isVisible().catch(() => false)
+          const resetVisibleAfterAccess = await sheet
+            .locator('[data-testid="channel-mobile-sheet-reset"]')
+            .isVisible()
+            .catch(() => false)
 
+          const catBtn = sheet.locator('[data-testid="channel-mobile-sheet-categories"] .grid button').first()
+          const tagBtn = sheet
+            .locator('[data-testid="channel-mobile-sheet-tags"] button:not([data-testid="channel-mobile-sheet-tags-toggle"])')
+            .first()
+          let instantTarget = 'none'
+          let sheetClosedAfterPick = false
+          if ((await catBtn.count()) > 0) {
+            instantTarget = 'category'
+            await Promise.all([
+              vpPage.waitForURL((u) => u.pathname === chPath && Boolean(u.searchParams.get('category')), { timeout: 8000 }),
+              catBtn.click(),
+            ])
+            await sheet.waitFor({ state: 'hidden', timeout: 5000 })
+            sheetClosedAfterPick = true
+          } else if ((await tagBtn.count()) > 0) {
+            instantTarget = 'tag'
+            await Promise.all([
+              vpPage.waitForURL((u) => u.pathname === chPath && Boolean(u.searchParams.get('tag')), { timeout: 8000 }),
+              tagBtn.click(),
+            ])
+            await sheet.waitFor({ state: 'hidden', timeout: 5000 })
+            sheetClosedAfterPick = true
+          } else {
+            await sheet.locator('button[aria-label="关闭筛选弹窗"]').click()
+            await sheet.waitFor({ state: 'hidden', timeout: 5000 })
+            sheetClosedAfterPick = true
+          }
+          await vpPage.waitForLoadState('networkidle')
+          const appliedTriggerText = (await vpPage.locator('[data-testid="channel-mobile-filter-trigger"]').innerText()).trim()
+
+          // Reopen sheet, click top-bar reset, verify URL cleared & sheet auto-closed
           await vpPage.locator('[data-testid="channel-mobile-filter-trigger"]').click()
           await sheet.waitFor({ state: 'visible', timeout: 5000 })
-          await sheet.locator('[data-testid="channel-mobile-sheet-reset"]').click()
           await Promise.all([
-            vpPage.waitForURL((u) => u.pathname === chPath && !u.searchParams.get('access'), { timeout: 8000 }),
-            sheet.locator('[data-testid="channel-mobile-sheet-apply"]').click(),
+            vpPage.waitForURL(
+              (u) =>
+                u.pathname === chPath &&
+                !u.searchParams.get('access') &&
+                !u.searchParams.get('category') &&
+                !u.searchParams.get('tag'),
+              { timeout: 8000 },
+            ),
+            sheet.locator('[data-testid="channel-mobile-sheet-reset"]').click(),
           ])
+          await sheet.waitFor({ state: 'hidden', timeout: 5000 })
           await vpPage.waitForLoadState('networkidle')
           const resetChipCount = await vpPage.locator('[data-testid="channel-active-chip-access"]').count()
           const afterOverflow = await vpPage.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth))
 
-          if (sheetMetrics.ok && appliedTriggerText.includes('筛选 · 1') && vipChipVisible && resetChipCount === 0 && afterOverflow <= 2) {
+          if (
+            sheetMetrics.ok &&
+            resetVisibleAfterAccess &&
+            sheetClosedAfterPick &&
+            appliedTriggerText.includes('筛选 ·') &&
+            resetChipCount === 0 &&
+            afterOverflow <= 2
+          ) {
             pass(
-              `[Frontend ${vp.name}px] ${chPath} mobile filter bottom sheet open/select/reset`,
-              JSON.stringify({ sheetMetrics, appliedTriggerText, vipChipVisible, resetChipCount, afterOverflow }),
+              `[Frontend ${vp.name}px] ${chPath} mobile instant-apply filter sheet (no search/apply bar, auto-close, reset)`,
+              JSON.stringify({
+                sheetMetrics,
+                resetVisibleAfterAccess,
+                instantTarget,
+                sheetClosedAfterPick,
+                appliedTriggerText,
+                resetChipCount,
+                afterOverflow,
+              }),
             )
           } else {
             fail(
-              `[Frontend ${vp.name}px] ${chPath} mobile filter bottom sheet open/select/reset`,
-              JSON.stringify({ sheetMetrics, appliedTriggerText, vipChipVisible, resetChipCount, afterOverflow }),
+              `[Frontend ${vp.name}px] ${chPath} mobile instant-apply filter sheet (no search/apply bar, auto-close, reset)`,
+              JSON.stringify({
+                sheetMetrics,
+                resetVisibleAfterAccess,
+                instantTarget,
+                sheetClosedAfterPick,
+                appliedTriggerText,
+                resetChipCount,
+                afterOverflow,
+              }),
             )
           }
         }

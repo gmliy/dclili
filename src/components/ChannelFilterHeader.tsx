@@ -88,12 +88,8 @@ export function ChannelFilterHeader({
   const [tagsOpen, setTagsOpen] = useState(false)
   const [tagQuery, setTagQuery] = useState('')
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
-  const [draftCategory, setDraftCategory] = useState<string | undefined>(activeCategory)
-  const [draftAccess, setDraftAccess] = useState<AccessFilterMode>(activeAccess)
-  const [draftTag, setDraftTag] = useState<string | undefined>(activeTag)
   const [sheetShowAllCats, setSheetShowAllCats] = useState(false)
   const [sheetShowAllTags, setSheetShowAllTags] = useState(false)
-  const [sheetTagQuery, setSheetTagQuery] = useState('')
   const [mounted, setMounted] = useState(false)
 
   const catPopoverRef = useRef<HTMLDivElement | null>(null)
@@ -130,14 +126,10 @@ export function ChannelFilterHeader({
   }, [catOpen, tagsOpen, mobileSheetOpen])
 
   const openMobileSheet = () => {
-    setDraftCategory(activeCategory)
-    setDraftAccess(activeAccess)
-    setDraftTag(activeTag)
     const activeCatIdx = activeCategory ? categories.findIndex((c) => c.slug === activeCategory) : -1
     const activeTagIdx = activeTag ? tags.findIndex((t) => t.slug === activeTag) : -1
     setSheetShowAllCats(activeCatIdx >= 8)
-    setSheetShowAllTags(activeTagIdx >= 12)
-    setSheetTagQuery('')
+    setSheetShowAllTags(activeTagIdx >= 15)
     setMobileSheetOpen(true)
   }
 
@@ -185,12 +177,6 @@ export function ChannelFilterHeader({
     return tags.filter((t) => t.name.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q))
   }, [tags, tagQuery])
 
-  const sheetFilteredTags = useMemo(() => {
-    const q = sheetTagQuery.trim().toLowerCase()
-    if (!q) return tags
-    return tags.filter((t) => t.name.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q))
-  }, [tags, sheetTagQuery])
-
   const matchedCategory = activeCategory ? categories.find((c) => c.slug === activeCategory) : undefined
   const matchedTag = activeTag ? tags.find((t) => t.slug === activeTag) : undefined
   const activeAccessLabel = ACCESS_OPTIONS.find((o) => o.value === activeAccess)?.label
@@ -201,10 +187,7 @@ export function ChannelFilterHeader({
 
   const sheetVisibleCategories =
     sheetShowAllCats || categories.length <= 8 ? categories : categories.slice(0, 8)
-  const sheetVisibleTags =
-    sheetTagQuery.trim() || sheetShowAllTags || sheetFilteredTags.length <= 12
-      ? sheetFilteredTags
-      : sheetFilteredTags.slice(0, 12)
+  const sheetVisibleTags = sheetShowAllTags || tags.length <= 15 ? tags : tags.slice(0, 15)
 
   const channelMeta = CHANNEL_META[channelType]
   const countWithUnit = `${totalDocs} ${channelMeta.unit}`
@@ -769,7 +752,7 @@ export function ChannelFilterHeader({
         </div>
       )}
 
-      {/* 手机端全宽底部弹窗（Bottom Sheet） */}
+      {/* 手机端极简即点即生效底部弹窗（Bottom Sheet）：无底部按钮栏、无内部搜索框 */}
       {mounted && mobileSheetOpen &&
         createPortal(
           <div
@@ -784,11 +767,11 @@ export function ChannelFilterHeader({
               onClick={() => setMobileSheetOpen(false)}
             />
             <div
-              className="animate-sheet-up overscroll-contain relative z-10 flex max-h-[78dvh] w-full flex-col rounded-t-2xl border-t shadow-2xl"
+              className="animate-sheet-up overscroll-contain relative z-10 flex max-h-[75dvh] w-full flex-col rounded-t-2xl border-t shadow-2xl"
               style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
             >
-              {/* 顶部居中拖动条 */}
-              <div className="flex shrink-0 justify-center pt-2.5 pb-1">
+              {/* 顶部极细居中拖动条 */}
+              <div className="flex shrink-0 justify-center pt-2 pb-0.5">
                 <div
                   aria-hidden="true"
                   className="h-1 w-9 rounded-full"
@@ -796,45 +779,65 @@ export function ChannelFilterHeader({
                 />
               </div>
 
-              {/* 顶栏：左「筛选」，右「关闭 ×」（44x44 触控热区） */}
+              {/* 紧凑单行顶栏（44px）：左「筛选」，右条件显示轻量「重置」+ 44x44「×」关闭按钮 */}
               <div
-                className="flex shrink-0 items-center justify-between border-b pl-4 pr-1.5 pb-2"
+                className="flex h-11 shrink-0 items-center justify-between border-b pl-4 pr-1"
                 style={{ borderColor: 'var(--border)' }}
               >
                 <span className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
                   筛选
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileSheetOpen(false)}
-                  aria-label="关闭筛选弹窗"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-subtle)]"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <X className="h-4.5 w-4.5" />
-                </button>
+                <div className="flex items-center gap-0.5">
+                  {mobileFilterCount > 0 && (
+                    <button
+                      type="button"
+                      data-testid="channel-mobile-sheet-reset"
+                      onClick={() => {
+                        setMobileSheetOpen(false)
+                        router.push(buildHref(undefined, undefined, activeSort, 'all'))
+                      }}
+                      className="inline-flex h-9 items-center px-2.5 text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      重置
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMobileSheetOpen(false)}
+                    aria-label="关闭筛选弹窗"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-subtle)]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <X className="h-4.5 w-4.5" />
+                  </button>
+                </div>
               </div>
 
-              {/* 可滚动筛选区块 */}
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4">
-                {/* 内容权限：一体式 3 等分浅灰轨道分段条（总高 36px） */}
+              {/* 可滚动筛选区块：无底部操作栏，底部仅留简洁留白 + safe-area */}
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                {/* 内容权限：一体式 3 等分分段条（总高 34px，即点即生效） */}
                 <section className="space-y-2" data-testid="channel-mobile-sheet-access">
                   <h2 className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                     内容权限
                   </h2>
                   <div
-                    className="grid h-9 grid-cols-3 rounded-lg p-1"
+                    className="grid h-[34px] grid-cols-3 rounded-lg p-[3px]"
                     style={{ backgroundColor: 'var(--surface-subtle)' }}
                   >
                     {ACCESS_OPTIONS.map((opt) => {
-                      const active = draftAccess === opt.value
+                      const active = activeAccess === opt.value
                       return (
                         <button
                           type="button"
                           key={opt.value}
                           aria-pressed={active}
-                          onClick={() => setDraftAccess(opt.value)}
-                          className={`inline-flex h-7 items-center justify-center rounded-md text-xs transition-all ${
+                          onClick={() => {
+                            if (opt.value !== activeAccess) {
+                              router.push(buildHref(activeCategory, activeTag, activeSort, opt.value))
+                            }
+                          }}
+                          className={`inline-flex h-[28px] items-center justify-center rounded-md text-[13px] transition-all ${
                             active ? 'font-semibold shadow-xs' : 'font-normal'
                           }`}
                           style={
@@ -850,36 +853,26 @@ export function ChannelFilterHeader({
                   </div>
                 </section>
 
-                {/* 分类栏目：2 列规整网格，超出 8 个默认折叠 */}
+                {/* 分类栏目：2 列紧凑网格（单格高 34px），点击即生效并自动关闭（再次点击取消选中） */}
                 {categories.length > 0 && (
                   <section className="space-y-2" data-testid="channel-mobile-sheet-categories">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                        分类栏目
-                      </h2>
-                      {draftCategory && (
-                        <button
-                          type="button"
-                          onClick={() => setDraftCategory(undefined)}
-                          className="text-[11.5px] transition-colors"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          不限
-                        </button>
-                      )}
-                    </div>
+                    <h2 className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                      分类栏目
+                    </h2>
                     <div className="grid grid-cols-2 gap-2">
                       {sheetVisibleCategories.map((cat) => {
-                        const active = draftCategory === cat.slug
+                        const active = activeCategory === cat.slug
                         return (
                           <button
                             type="button"
                             key={cat.id}
                             aria-pressed={active}
-                            onClick={() =>
-                              setDraftCategory((prev) => (prev === cat.slug ? undefined : cat.slug))
-                            }
-                            className={`inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-xs transition-colors ${
+                            onClick={() => {
+                              const nextCategory = active ? undefined : cat.slug
+                              setMobileSheetOpen(false)
+                              router.push(buildHref(nextCategory, activeTag, activeSort, activeAccess))
+                            }}
+                            className={`inline-flex h-[34px] w-full items-center justify-center rounded-lg px-3 text-[13px] transition-colors ${
                               active
                                 ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                                 : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)]'
@@ -894,74 +887,35 @@ export function ChannelFilterHeader({
                       <button
                         type="button"
                         onClick={() => setSheetShowAllCats((prev) => !prev)}
-                        className="inline-flex h-8 w-full items-center justify-center text-xs font-medium transition-colors"
+                        className="inline-flex h-7 w-full items-center justify-center text-xs font-medium transition-colors"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        {sheetShowAllCats ? '收起分类' : `展开全部（${categories.length}）`}
+                        {sheetShowAllCats ? '收起分类' : `展开全部 (${categories.length})`}
                       </button>
                     )}
                   </section>
                 )}
 
-                {/* 热门标签：精简搜索框（16px 防 iOS 放大）+ 去 # 去外框轻灰标签，默认 12 个 */}
+                {/* 热门标签：无搜索框、紧凑流式排列（高 30px），默认前 15 个，点击即生效并自动关闭 */}
                 {tags.length > 0 && (
-                  <section className="space-y-2.5" data-testid="channel-mobile-sheet-tags">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                        热门标签
-                      </h2>
-                      {draftTag && (
-                        <button
-                          type="button"
-                          onClick={() => setDraftTag(undefined)}
-                          className="text-[11.5px] transition-colors"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          不限
-                        </button>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <Search
-                        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-                        style={{ color: 'var(--text-muted)' }}
-                      />
-                      <input
-                        type="search"
-                        value={sheetTagQuery}
-                        onChange={(e) => setSheetTagQuery(e.target.value)}
-                        placeholder={`搜索 ${tags.length} 个标签...`}
-                        aria-label="搜索标签"
-                        className="h-9 w-full rounded-lg border pl-8 pr-7 text-[16px]"
-                        style={{
-                          borderColor: 'var(--border)',
-                          backgroundColor: 'var(--surface-subtle)',
-                          color: 'var(--text)',
-                        }}
-                      />
-                      {sheetTagQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setSheetTagQuery('')}
-                          aria-label="清空标签搜索"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
+                  <section className="space-y-2" data-testid="channel-mobile-sheet-tags">
+                    <h2 className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                      热门标签
+                    </h2>
                     <div className="flex flex-wrap gap-1.5">
                       {sheetVisibleTags.map((tag) => {
-                        const active = draftTag === tag.slug
+                        const active = activeTag === tag.slug
                         return (
                           <button
                             type="button"
                             key={tag.id}
                             aria-pressed={active}
-                            onClick={() =>
-                              setDraftTag((prev) => (prev === tag.slug ? undefined : tag.slug))
-                            }
-                            className={`inline-flex items-center rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+                            onClick={() => {
+                              const nextTag = active ? undefined : tag.slug
+                              setMobileSheetOpen(false)
+                              router.push(buildHref(activeCategory, nextTag, activeSort, activeAccess))
+                            }}
+                            className={`inline-flex h-[30px] items-center rounded-md px-3 text-xs transition-colors ${
                               active
                                 ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                                 : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)]'
@@ -971,64 +925,20 @@ export function ChannelFilterHeader({
                           </button>
                         )
                       })}
-                      {!sheetTagQuery.trim() && sheetFilteredTags.length > 12 && (
+                      {tags.length > 15 && (
                         <button
                           type="button"
+                          data-testid="channel-mobile-sheet-tags-toggle"
                           onClick={() => setSheetShowAllTags((prev) => !prev)}
-                          className="inline-flex items-center rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+                          className="inline-flex h-[30px] items-center rounded-md px-2 text-xs font-medium transition-colors"
                           style={{ color: 'var(--text-muted)' }}
                         >
-                          {sheetShowAllTags ? '收起' : `展开更多 (${sheetFilteredTags.length - 12})`}
+                          {sheetShowAllTags ? '收起' : `展开全部 (${tags.length})`}
                         </button>
-                      )}
-                      {sheetFilteredTags.length === 0 && (
-                        <p className="py-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                          未找到匹配标签
-                        </p>
                       )}
                     </div>
                   </section>
                 )}
-              </div>
-
-              {/* 底部固定栏：左「重置」(1/3)，右「查看结果」(2/3)，高 42px */}
-              <div
-                className="flex shrink-0 items-center gap-2.5 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                <button
-                  type="button"
-                  data-testid="channel-mobile-sheet-reset"
-                  onClick={() => {
-                    setDraftCategory(undefined)
-                    setDraftAccess('all')
-                    setDraftTag(undefined)
-                    setSheetTagQuery('')
-                  }}
-                  className="inline-flex h-[42px] basis-1/3 items-center justify-center rounded-lg border text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)]"
-                  style={{
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-secondary)',
-                    backgroundColor: 'var(--surface)',
-                  }}
-                >
-                  重置
-                </button>
-                <button
-                  type="button"
-                  data-testid="channel-mobile-sheet-apply"
-                  onClick={() => {
-                    setMobileSheetOpen(false)
-                    router.push(buildHref(draftCategory, draftTag, activeSort, draftAccess))
-                  }}
-                  className="inline-flex h-[42px] basis-2/3 items-center justify-center rounded-lg text-[13px] font-medium transition-opacity hover:opacity-90"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--accent-ink)',
-                  }}
-                >
-                  查看结果
-                </button>
               </div>
             </div>
           </div>,
