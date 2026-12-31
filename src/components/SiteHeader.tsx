@@ -338,34 +338,33 @@ export function SiteHeader({
           data-testid="site-header-inner"
           className="relative mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-2 px-2.5 sm:px-5 md:h-14 lg:gap-4 lg:px-6 xl:px-8"
         >
-          {/* 移动端左侧汉堡菜单按钮（44x44 触控热区，20px 线性图标，点击从左侧滑出抽屉） */}
-          <button
-            type="button"
-            data-testid="mobile-menu-trigger"
-            onClick={() => {
-              setSearchOpen(false)
-              setUserMenuOpen(false)
-              setMobileOpen((prev) => !prev)
-            }}
-            aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}
-            aria-expanded={mobileOpen}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:hidden"
-            style={{ color: 'var(--text)' }}
-          >
-            {mobileOpen ? (
-              <X className="h-5 w-5" strokeWidth={1.75} />
-            ) : (
-              <Menu className="h-5 w-5" strokeWidth={1.75} />
-            )}
-          </button>
+          {/* 左侧组：< 1024px 汉堡菜单按钮（≡）紧邻品牌字标；>= 1024px 桌面端品牌字标紧跟主导航 */}
+          <div className="flex min-w-0 items-center gap-2.5 lg:gap-7 xl:gap-8">
+            <button
+              type="button"
+              data-testid="mobile-menu-trigger"
+              onClick={() => {
+                setSearchOpen(false)
+                setUserMenuOpen(false)
+                setMobileOpen((prev) => !prev)
+              }}
+              aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}
+              aria-expanded={mobileOpen}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:hidden"
+              style={{ color: 'var(--text)' }}
+            >
+              {mobileOpen ? (
+                <X className="h-5 w-5" strokeWidth={1.75} />
+              ) : (
+                <Menu className="h-5 w-5" strokeWidth={1.75} />
+              )}
+            </button>
 
-          {/* 品牌字标（< 1024px 绝对定位水平垂直居中；>= 1024px 桌面端左侧紧跟主导航） */}
-          <div className="flex min-w-0 items-center gap-7 xl:gap-8">
             <Link
               prefetch={false}
               href="/"
               data-testid="site-header-logo"
-              className="absolute left-1/2 top-1/2 flex h-9 min-w-0 shrink-0 -translate-x-1/2 -translate-y-1/2 items-center transition-opacity hover:opacity-75 lg:static lg:translate-x-0 lg:translate-y-0"
+              className="flex h-9 min-w-0 shrink-0 items-center transition-opacity hover:opacity-75"
               style={{ color: 'var(--text)' }}
             >
               <span className="truncate text-[16px] font-semibold tracking-[0.18em] uppercase">
@@ -525,19 +524,12 @@ export function SiteHeader({
             </nav>
           </div>
 
-          {/* 右侧功能区：< 1024px 紧凑并排「主题切换 + 搜索」；>= 1024px「内联搜索框、通知、浅/深色、个人头像」 */}
-          <div className="flex shrink-0 items-center gap-0.5 lg:gap-1.5">
+          {/* 右侧功能区：< 1024px「搜索 + 主题切换」；>= 1024px「内联搜索框、通知、浅/深色、个人头像」 */}
+          <div className="flex shrink-0 items-center gap-1 lg:gap-1.5">
             {/* PC 桌面端内联真实搜索输入框 + 正下方联想下拉 */}
             <HeaderInlineSearch inputRef={inlineSearchInputRef} hotKeywords={hotKeywords} />
 
-            {/* 移动端主题切换按钮（与搜索紧凑并排） */}
-            <ThemeToggle
-              className="h-10 w-10 rounded-[8px] lg:hidden"
-              iconClassName="h-[18px] w-[18px]"
-              strokeWidth={1.75}
-            />
-
-            {/* 平板/手机搜索触发按钮（40px 触控热区） */}
+            {/* 平板/手机搜索触发按钮（搜索在前，与 PC 端阅读顺序一致） */}
             <button
               type="button"
               data-testid="mobile-search-trigger"
@@ -553,6 +545,13 @@ export function SiteHeader({
             >
               <Search className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
             </button>
+
+            {/* 移动端主题切换按钮（在最右侧） */}
+            <ThemeToggle
+              className="h-10 w-10 rounded-[8px] lg:hidden"
+              iconClassName="h-[18px] w-[18px]"
+              strokeWidth={1.75}
+            />
 
             {/* 通知（仅 PC 桌面端 >= 1024px 顶栏显示，移动端已迁移至 /account 右上角） */}
             <Link

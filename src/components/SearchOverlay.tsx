@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Clock, Film, FileText, Hash, Images, Loader2, Search, X } from 'lucide-react'
+import { Hash, Loader2, Search, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -11,6 +11,7 @@ import { lockBodyScroll } from '@/lib/scrollLock'
 
 const STORAGE_KEY = 'dclili-recent-searches'
 const MAX_HISTORY = 8
+const MAX_SUGGEST_ITEMS = 6
 
 type SuggestTag = {
   id: number
@@ -31,6 +32,12 @@ type SearchOverlayProps = {
   onClose: () => void
   siteName?: string
   hotKeywords?: string[]
+}
+
+function getSuggestTypeLabel(type: SuggestItem['type']): string {
+  if (type === 'videos') return '视频'
+  if (type === 'galleries') return '写真'
+  return '文章'
 }
 
 export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps) {
@@ -54,7 +61,9 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
       if (raw) {
         const parsed = JSON.parse(raw)
         if (Array.isArray(parsed)) {
-          setHistory(parsed.filter((item): item is string => typeof item === 'string').slice(0, MAX_HISTORY))
+          setHistory(
+            parsed.filter((item): item is string => typeof item === 'string').slice(0, MAX_HISTORY),
+          )
         }
       }
     } catch {
@@ -140,28 +149,17 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
   )
 
   const executeSearch = useCallback(
-    (raw: string, type?: 'videos' | 'galleries' | 'articles') => {
+    (raw: string) => {
       const q = raw.trim()
       if (!q) return
-      trackEvent('search', { search_term: q, content_type: type || 'all' })
+      trackEvent('search', { search_term: q, content_type: 'all' })
       persistQuery(q)
       onClose()
       const params = new URLSearchParams({ q })
-      if (type) params.set('type', type)
       router.push(`/search?${params.toString()}`)
     },
     [onClose, persistQuery, router],
   )
-
-  const removeHistoryItem = (item: string) => {
-    const next = history.filter((entry) => entry !== item)
-    setHistory(next)
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    } catch {
-      // ignore
-    }
-  }
 
   const clearHistory = () => {
     setHistory([])
@@ -177,7 +175,7 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
   const trimmed = keyword.trim()
   const isFreshSuggest = suggestState.query === trimmed && trimmed.length > 0
   const suggestTags = isFreshSuggest ? suggestState.tags : []
-  const suggestItems = isFreshSuggest ? suggestState.items : []
+  const suggestItems = isFreshSuggest ? suggestState.items.slice(0, MAX_SUGGEST_ITEMS) : []
   const hasSuggestions = suggestTags.length > 0 || suggestItems.length > 0
 
   return createPortal(
@@ -185,78 +183,165 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
       role="dialog"
       aria-modal="true"
       aria-label="全局站内搜索"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-[min(10vh,72px)] pb-6 backdrop-blur-xs"
+      data-testid="search-overlay-root"
+      className="fixed inset-0 z-50 flex flex-col bg-white md:items-center md:justify-start md:bg-black/45 md:px-4 md:pt-[min(10vh,72px)] md:pb-6 md:backdrop-blur-xs"
+      style={{ backgroundColor: undefined }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="glass-panel animate-modal-in flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[12px]">
-        {/* 搜索输入栏 */}
+      <div
+        data-testid="search-overlay-panel"
+        className="flex h-full w-full flex-col overflow-hidden md:h-auto md:max-h-[82dvh] md:max-w-2xl md:rounded-[12px] md:border md:shadow-xl"
+        style={{
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--border)',
+          paddingTop: 'env(safe-area-inset-top)',
+        }}
+      >
+        {/* 顶部单行搜索栏：左侧全宽浅灰圆角输入框 + 右侧纯文字「取消」 */}
         <form
           onSubmit={(e) => {
             e.preventDefault()
             executeSearch(keyword)
           }}
-          className="flex items-center gap-2 border-b px-4 py-3"
-          style={{ borderColor: 'var(--border)' }}
+          className="flex h-14 shrink-0 items-center gap-3 border-b border-neutral-100 px-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <Search className="h-[18px] w-[18px] shrink-0" style={{ color: 'var(--text-muted)' }} />
-          <input
-            ref={inputRef}
-            type="search"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索视频、高清写真、图集、文章或标签..."
-            aria-label="全局搜索关键词"
-            className="h-9 min-w-0 flex-1 border-0 bg-transparent text-[15px] font-normal shadow-none focus:outline-none focus:ring-0"
-            style={{
-              color: 'var(--text)',
-              boxShadow: 'none',
-            }}
-          />
-          {suggestLoading && trimmed && (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: 'var(--text-muted)' }} />
-          )}
-          {trimmed && (
-            <button
-              type="button"
-              onClick={() => {
-                setKeyword('')
-                inputRef.current?.focus()
-              }}
-              aria-label="清空输入"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--surface-subtle)]"
+          <div
+            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-neutral-100 px-3.5"
+            style={{ backgroundColor: 'var(--surface-subtle)' }}
+          >
+            <Search
+              className="h-4 w-4 shrink-0"
               style={{ color: 'var(--text-muted)' }}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-          <button type="submit" className="btn-primary h-8 px-3.5 text-[13px]">
-            搜索
-          </button>
+              aria-hidden="true"
+            />
+            <input
+              ref={inputRef}
+              type="search"
+              enterKeyHint="search"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜索写真、视频、文章或标签"
+              aria-label="全局搜索关键词"
+              className="h-full min-w-0 flex-1 border-0 bg-transparent text-[16px] font-normal shadow-none focus:outline-none focus:ring-0 [&::-webkit-search-cancel-button]:appearance-none"
+              style={{
+                color: 'var(--text)',
+                boxShadow: 'none',
+              }}
+            />
+            {suggestLoading && trimmed && (
+              <Loader2
+                className="h-3.5 w-3.5 shrink-0 animate-spin"
+                style={{ color: 'var(--text-muted)' }}
+              />
+            )}
+            {trimmed && (
+              <button
+                type="button"
+                onClick={() => {
+                  setKeyword('')
+                  inputRef.current?.focus()
+                }}
+                aria-label="清空输入"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-hover)]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
+            data-testid="search-overlay-cancel"
             onClick={onClose}
-            aria-label="关闭搜索浮层"
-            className="hidden h-8 items-center rounded-[6px] border px-2 text-[11px] font-medium transition-colors hover:bg-[var(--surface-subtle)] sm:inline-flex"
-            style={{
-              borderColor: 'var(--border)',
-              color: 'var(--text-muted)',
-            }}
+            className="shrink-0 text-sm text-neutral-600 transition-colors hover:text-[var(--text)]"
+            style={{ color: 'var(--text-secondary)' }}
           >
-            ESC
+            取消
           </button>
         </form>
 
-        {/* 内容滚动区 */}
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
-          {trimmed && hasSuggestions && (
-            <div className="space-y-3.5">
+        {/* 内容滚动区：输入为空与正在输入两种状态严格互斥 */}
+        <div
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+          style={{ overscrollBehavior: 'contain' }}
+        >
+          {!trimmed ? (
+            <div data-testid="search-empty-state" className="space-y-6">
+              {history.length > 0 && (
+                <section data-testid="search-recent-section">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3
+                      className="text-xs font-medium"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      最近搜索
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={clearHistory}
+                      className="text-xs transition-colors hover:text-[var(--text)]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      清空
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {history.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => executeSearch(item)}
+                        className="max-w-full truncate rounded-md bg-neutral-100 px-3 py-1.5 text-xs transition-colors hover:bg-[var(--surface-hover)]"
+                        style={{
+                          backgroundColor: 'var(--surface-subtle)',
+                          color: 'var(--text-body)',
+                        }}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {suggestedList.length > 0 && (
+                <section data-testid="search-hot-section">
+                  <h3
+                    className="mb-3 text-xs font-medium"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    热门搜索
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {suggestedList.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => executeSearch(tag)}
+                        className="max-w-full truncate rounded-md bg-neutral-100 px-3 py-1.5 text-xs transition-colors hover:bg-[var(--surface-hover)]"
+                        style={{
+                          backgroundColor: 'var(--surface-subtle)',
+                          color: 'var(--text-body)',
+                        }}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          ) : (
+            <div data-testid="search-typing-state" className="space-y-3">
               {suggestTags.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    相关标签
-                  </span>
+                <div
+                  data-testid="search-suggest-tags"
+                  className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                >
                   {suggestTags.map((tag) => (
                     <Link
                       prefetch={false}
@@ -266,9 +351,13 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
                         persistQuery(tag.name)
                         onClose()
                       }}
-                      className="inline-flex h-7 items-center gap-1 rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12px] font-medium text-[var(--text)] transition-colors hover:border-[var(--text)]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-neutral-100 px-2.5 py-1 text-xs transition-colors hover:bg-[var(--surface-hover)]"
+                      style={{
+                        backgroundColor: 'var(--surface-subtle)',
+                        color: 'var(--text-body)',
+                      }}
                     >
-                      <Hash className="h-3 w-3 opacity-55" />
+                      <Hash className="h-3 w-3 opacity-55" aria-hidden="true" />
                       <span>{tag.name}</span>
                     </Link>
                   ))}
@@ -277,8 +366,9 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
 
               {suggestItems.length > 0 && (
                 <div
-                  className="divide-y overflow-hidden rounded-[8px] border"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+                  data-testid="search-suggest-list"
+                  className="divide-y divide-neutral-100"
+                  style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   {suggestItems.map((item) => (
                     <Link
@@ -289,159 +379,39 @@ export function SearchOverlay({ open, onClose, hotKeywords }: SearchOverlayProps
                         persistQuery(trimmed)
                         onClose()
                       }}
-                      className="group flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-[var(--surface-subtle)]"
+                      className="flex h-11 items-center justify-between gap-3 border-neutral-100 transition-colors hover:bg-[var(--surface-subtle)]"
+                      style={{ borderColor: 'var(--border-subtle)' }}
                     >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        {item.type === 'videos' ? (
-                          <Film className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                        ) : item.type === 'galleries' ? (
-                          <Images className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                        ) : (
-                          <FileText className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                        )}
-                        <span className="truncate text-[14px] font-medium" style={{ color: 'var(--text)' }}>
-                          {item.title}
-                        </span>
+                      <span
+                        className="min-w-0 flex-1 truncate text-sm"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        {item.title}
                       </span>
                       <span
-                        className="shrink-0 rounded-[4px] px-2 py-0.5 text-[11px] font-medium"
-                        style={{
-                          backgroundColor: 'var(--surface-subtle)',
-                          color: 'var(--text-secondary)',
-                        }}
+                        className="shrink-0 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
                       >
-                        {item.badge}
+                        {getSuggestTypeLabel(item.type)}
                       </span>
                     </Link>
                   ))}
                 </div>
               )}
-            </div>
-          )}
 
-          {trimmed && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={() => executeSearch(trimmed, 'videos')}
-                className="flex h-9 items-center justify-between rounded-[6px] border px-3 text-left text-[13px] transition-colors hover:bg-[var(--surface-subtle)]"
-                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  <Film className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                  <span className="truncate">视频：{trimmed}</span>
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-              </button>
-              <button
-                type="button"
-                onClick={() => executeSearch(trimmed, 'galleries')}
-                className="flex h-9 items-center justify-between rounded-[6px] border px-3 text-left text-[13px] transition-colors hover:bg-[var(--surface-subtle)]"
-                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  <Images className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                  <span className="truncate">图集：{trimmed}</span>
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-              </button>
-              <button
-                type="button"
-                onClick={() => executeSearch(trimmed, 'articles')}
-                className="flex h-9 items-center justify-between rounded-[6px] border px-3 text-left text-[13px] transition-colors hover:bg-[var(--surface-subtle)]"
-                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  <FileText className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
-                  <span className="truncate">文章：{trimmed}</span>
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
-              </button>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <div>
-              <div className="mb-2.5 flex items-center justify-between">
-                <h3
-                  className="inline-flex items-center gap-1.5 text-[12px] font-medium"
-                  style={{ color: 'var(--text-muted)' }}
+              {!suggestLoading && isFreshSuggest && !hasSuggestions && (
+                <button
+                  type="button"
+                  onClick={() => executeSearch(trimmed)}
+                  className="flex h-11 w-full items-center gap-2 text-left text-sm transition-colors hover:text-[var(--text)]"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>最近搜索</span>
-                </h3>
-                {history.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={clearHistory}
-                    className="text-[12px] transition-colors hover:text-[var(--text)]"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    清空
-                  </button>
-                )}
-              </div>
-              {history.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {history.map((item) => (
-                    <span
-                      key={item}
-                      className="inline-flex h-7 items-center rounded-[5px] border text-[12px]"
-                      style={{
-                        backgroundColor: 'var(--surface-subtle)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-body)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => executeSearch(item)}
-                        className="px-2.5 hover:underline"
-                      >
-                        {item}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeHistoryItem(item)}
-                        aria-label={`移除搜索历史 ${item}`}
-                        className="pr-2 opacity-60 hover:opacity-100"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  暂无搜索记录，输入关键词即可实时联想。
-                </p>
+                  <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                  <span className="truncate">搜索「{trimmed}」</span>
+                </button>
               )}
             </div>
-
-          {suggestedList.length > 0 && (
-            <div>
-              <h3 className="mb-2.5 text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                热门探索
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                {suggestedList.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => executeSearch(tag)}
-                    className="h-7 rounded-[5px] border px-2.5 text-[12px] font-medium transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]"
-                    style={{
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-body)',
-                    }}
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
           )}
-          </div>
         </div>
       </div>
     </div>,

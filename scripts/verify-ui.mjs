@@ -2974,7 +2974,7 @@ async function runFrontendPolishSuite(browser, token) {
           }
         }
 
-        // Mobile (375px): refactored mobile header (left hamburger, centered logo, right theme+search, no bell) & left drawer (<=260px, no theme toggle)
+        // Mobile (375px): left 2 (hamburger + Logo), right 2 (search + theme toggle), no bell; minimalist 2-char drawer; fullscreen search overlay
         await vpPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
         const mobileHeaderCheck = await vpPage.evaluate(() => {
           const vw = window.innerWidth
@@ -3004,34 +3004,36 @@ async function runFrontendPolishSuite(browser, token) {
           const lr = logo.getBoundingClientRect()
           const tr = themeBtn.getBoundingClientRect()
           const sr = searchBtn.getBoundingClientRect()
-          const logoCenterOffset = Math.abs(lr.left + lr.width / 2 - vw / 2)
           const sysIcon = themeBtn.querySelector('.theme-pref-icon-system')
           const sysIconCls = sysIcon?.getAttribute('class') || ''
           const usesContrast = sysIconCls.includes('lucide-contrast') && !sysIconCls.includes('lucide-monitor')
+          const leftGroupOk =
+            mr.left >= 0 &&
+            mr.left < 32 &&
+            mr.width >= 40 &&
+            mr.height >= 40 &&
+            lr.left >= mr.right - 2 &&
+            lr.left - mr.right <= 24 &&
+            lr.left < vw * 0.4
+          const rightGroupOk =
+            sr.left > lr.right &&
+            sr.right <= tr.left + 8 &&
+            tr.right <= vw
           return {
-            ok:
-              mr.left >= 0 &&
-              mr.left < 32 &&
-              mr.width >= 40 &&
-              mr.height >= 40 &&
-              logoCenterOffset <= 4 &&
-              tr.left > lr.right - 2 &&
-              tr.right <= sr.left + 4 &&
-              sr.right <= vw &&
-              !visibleBell &&
-              usesContrast,
+            ok: leftGroupOk && rightGroupOk && !visibleBell && usesContrast,
             menuLeft: Math.round(mr.left),
-            logoCenterOffset: Math.round(logoCenterOffset * 10) / 10,
-            themeLeft: Math.round(tr.left),
+            menuRight: Math.round(mr.right),
+            logoLeft: Math.round(lr.left),
             searchLeft: Math.round(sr.left),
+            themeLeft: Math.round(tr.left),
             hasVisibleBell: Boolean(visibleBell),
             usesContrast,
           }
         })
         if (mobileHeaderCheck.ok) {
-          pass(`[Frontend ${vp.name}px] mobile header (left hamburger, centered logo, right theme+search, no bell)`, JSON.stringify(mobileHeaderCheck))
+          pass(`[Frontend ${vp.name}px] mobile header (left hamburger+Logo, right search+theme, no bell)`, JSON.stringify(mobileHeaderCheck))
         } else {
-          fail(`[Frontend ${vp.name}px] mobile header (left hamburger, centered logo, right theme+search, no bell)`, JSON.stringify(mobileHeaderCheck))
+          fail(`[Frontend ${vp.name}px] mobile header (left hamburger+Logo, right search+theme, no bell)`, JSON.stringify(mobileHeaderCheck))
         }
 
         const menuBtn = vpPage.locator('[data-testid="mobile-menu-trigger"]:visible').first()
@@ -3047,18 +3049,47 @@ async function runFrontendPolishSuite(browser, token) {
             const r = aside.getBoundingClientRect()
             const themeToggleCount = aside.querySelectorAll('[data-theme-toggle="cycle"]').length
             const vipLinks = nav.querySelectorAll('a[href="/vip"]').length
+            const has2x2Grid = nav.querySelectorAll('.grid.grid-cols-2').length > 0
+            const hasDuplicateChannelLinks =
+              nav.querySelectorAll('a[href="/photosets"], a[href="/videos"], a[href="/articles"]').length > 0
+            const navHeadings = Array.from(nav.querySelectorAll('p')).map((el) => (el.textContent || '').trim())
+            const linkTexts = Array.from(nav.querySelectorAll('a')).map((el) =>
+              (el.textContent || '').replace(/\d+\+?$/, '').trim(),
+            )
+            const footerText = (aside.lastElementChild?.textContent || '').trim()
+            const hasExpectedUpper = ['栏目', '标签', '模特', '合集'].every((lbl) => linkTexts.includes(lbl))
+            const hasExpectedLower = ['关注', '收藏', '消息'].every((lbl) => linkTexts.includes(lbl))
+            const hasNoGroupTitles =
+              navHeadings.length === 0 &&
+              !linkTexts.some((t) => t === '全站栏目' || t === '热门标签' || t === '模特专栏')
+            const hasFooterSetting = footerText.includes('设置') && !footerText.includes('账号设置')
             return {
-              ok: Math.round(r.left) === 0 && r.width <= 260 && themeToggleCount === 0 && vipLinks === 0,
+              ok:
+                Math.round(r.left) === 0 &&
+                r.width <= 260 &&
+                themeToggleCount === 0 &&
+                vipLinks === 0 &&
+                !has2x2Grid &&
+                !hasDuplicateChannelLinks &&
+                hasNoGroupTitles &&
+                hasExpectedUpper &&
+                hasExpectedLower &&
+                hasFooterSetting,
               left: Math.round(r.left),
               width: Math.round(r.width),
               themeToggleCount,
               vipLinks,
+              has2x2Grid,
+              hasDuplicateChannelLinks,
+              navHeadings,
+              linkTexts,
+              footerText,
             }
           })
           if (drawerMetrics.ok) {
-            pass(`[Frontend ${vp.name}px] left drawer (<=260px, no theme toggle, excludes 会员)`, JSON.stringify(drawerMetrics))
+            pass(`[Frontend ${vp.name}px] left drawer (no 2x2 grid, no group titles, 2-char menu items)`, JSON.stringify(drawerMetrics))
           } else {
-            fail(`[Frontend ${vp.name}px] left drawer (<=260px, no theme toggle, excludes 会员)`, JSON.stringify(drawerMetrics))
+            fail(`[Frontend ${vp.name}px] left drawer (no 2x2 grid, no group titles, 2-char menu items)`, JSON.stringify(drawerMetrics))
           }
           await vpPage.locator('[role="dialog"][aria-label="导航菜单"] button[aria-label="关闭菜单"]').first().click()
           await vpPage.waitForTimeout(200)
@@ -3070,6 +3101,104 @@ async function runFrontendPolishSuite(browser, token) {
             pass(`[Frontend ${vp.name}px] left drawer closes cleanly with no horizontal overflow`, JSON.stringify(afterCloseCheck))
           } else {
             fail(`[Frontend ${vp.name}px] left drawer closes cleanly with no horizontal overflow`, JSON.stringify(afterCloseCheck))
+          }
+        }
+
+        // Mobile (375px): fullscreen minimal search overlay (strictly mutually exclusive empty vs typing states, no redundant shortcut boxes, zero overflow)
+        const mobileSearchBtn = vpPage.locator('[data-testid="mobile-search-trigger"]:visible').first()
+        if ((await mobileSearchBtn.count()) > 0) {
+          await mobileSearchBtn.click()
+          const searchPanel = vpPage.locator('[data-testid="search-overlay-panel"]')
+          await searchPanel.waitFor({ state: 'visible', timeout: 5000 })
+          await vpPage.waitForTimeout(150)
+          const emptySearchCheck = await vpPage.evaluate(() => {
+            const vw = window.innerWidth
+            const vh = window.innerHeight
+            const panel = document.querySelector('[data-testid="search-overlay-panel"]')
+            const input = panel?.querySelector('input[type="search"]')
+            const cancelBtn = panel?.querySelector('[data-testid="search-overlay-cancel"]')
+            const submitBtn = panel?.querySelector('button[type="submit"]')
+            if (!panel || !input || !cancelBtn) return { ok: false, reason: 'missing search overlay elements' }
+            const pr = panel.getBoundingClientRect()
+            const inputFs = parseFloat(getComputedStyle(input).fontSize)
+            const panelText = (panel.textContent || '').trim()
+            const hasEmptyState = Boolean(panel.querySelector('[data-testid="search-empty-state"]'))
+            const hasTypingState = Boolean(panel.querySelector('[data-testid="search-typing-state"]'))
+            const hasLegacyPlaceholderMsg = panelText.includes('暂无搜索记录')
+            const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+            return {
+              ok:
+                Math.round(pr.left) === 0 &&
+                Math.round(pr.top) === 0 &&
+                Math.abs(Math.round(pr.width) - vw) <= 1 &&
+                Math.abs(Math.round(pr.height) - vh) <= 2 &&
+                inputFs >= 16 &&
+                (cancelBtn.textContent || '').trim() === '取消' &&
+                !submitBtn &&
+                hasEmptyState &&
+                !hasTypingState &&
+                !hasLegacyPlaceholderMsg &&
+                overflowPx === 0,
+              rect: { left: Math.round(pr.left), top: Math.round(pr.top), width: Math.round(pr.width), height: Math.round(pr.height) },
+              vw,
+              vh,
+              inputFs,
+              hasSubmitBtn: Boolean(submitBtn),
+              hasEmptyState,
+              hasTypingState,
+              hasLegacyPlaceholderMsg,
+              overflowPx,
+            }
+          })
+          if (emptySearchCheck.ok) {
+            pass(`[Frontend ${vp.name}px] fullscreen search overlay empty state`, JSON.stringify(emptySearchCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] fullscreen search overlay empty state`, JSON.stringify(emptySearchCheck))
+          }
+
+          await vpPage.locator('[data-testid="search-overlay-panel"] input[type="search"]').fill('CI')
+          await vpPage.waitForTimeout(400)
+          const typingSearchCheck = await vpPage.evaluate(() => {
+            const panel = document.querySelector('[data-testid="search-overlay-panel"]')
+            if (!panel) return { ok: false, reason: 'missing search panel' }
+            const panelText = (panel.textContent || '').trim()
+            const hasEmptyState = Boolean(panel.querySelector('[data-testid="search-empty-state"]'))
+            const hasTypingState = Boolean(panel.querySelector('[data-testid="search-typing-state"]'))
+            const hasRedundantBoxes =
+              panelText.includes('视频：') || panelText.includes('图集：') || panelText.includes('文章：')
+            const hasStackedEmptyLabels =
+              panelText.includes('最近搜索') || panelText.includes('热门搜索')
+            const suggestCount = panel.querySelectorAll('[data-testid="search-suggest-list"] a').length
+            const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+            return {
+              ok:
+                !hasEmptyState &&
+                hasTypingState &&
+                !hasRedundantBoxes &&
+                !hasStackedEmptyLabels &&
+                suggestCount <= 6 &&
+                overflowPx === 0,
+              hasEmptyState,
+              hasTypingState,
+              hasRedundantBoxes,
+              hasStackedEmptyLabels,
+              suggestCount,
+              overflowPx,
+            }
+          })
+          if (typingSearchCheck.ok) {
+            pass(`[Frontend ${vp.name}px] fullscreen search overlay typing state (no redundant boxes, no stacking, zero overflow)`, JSON.stringify(typingSearchCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] fullscreen search overlay typing state (no redundant boxes, no stacking, zero overflow)`, JSON.stringify(typingSearchCheck))
+          }
+
+          await vpPage.locator('[data-testid="search-overlay-cancel"]').click()
+          await vpPage.waitForTimeout(150)
+          const searchClosed = (await vpPage.locator('[data-testid="search-overlay-panel"]').count()) === 0
+          if (searchClosed) {
+            pass(`[Frontend ${vp.name}px] fullscreen search overlay cancel closes cleanly`, 'overlay closed')
+          } else {
+            fail(`[Frontend ${vp.name}px] fullscreen search overlay cancel closes cleanly`, 'overlay still open')
           }
         }
 
