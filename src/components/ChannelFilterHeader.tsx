@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronDown, FileText, Film, Hash, Images, Search, SlidersHorizontal, Users, X } from 'lucide-react'
+import { ChevronDown, Hash, Search, SlidersHorizontal, Tag as TagIcon, Users, X } from 'lucide-react'
 import Link from 'next/link'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -36,23 +36,19 @@ type ChannelFilterHeaderProps = {
 const CHANNEL_META: Record<
   ChannelType,
   {
-    icon: typeof Images
     unit: string
     defaultSubtitle: string
   }
 > = {
   photosets: {
-    icon: Images,
     unit: '套',
     defaultSubtitle: '精选高清写真作品与摄影图集，支持瀑布流浏览与无损灯箱',
   },
   videos: {
-    icon: Film,
     unit: '部',
     defaultSubtitle: '精选高清影像与专题视频，支持按分类、标签与热度筛选播放',
   },
   articles: {
-    icon: FileText,
     unit: '篇',
     defaultSubtitle: '深度图文专栏、人物访谈与视觉文化观察',
   },
@@ -181,76 +177,90 @@ export function ChannelFilterHeader({
   const hasAnyActiveFilter = Boolean(activeCategory || matchedTag || activeModel || activeSort !== 'latest' || activeAccess !== 'all')
 
   const channelMeta = CHANNEL_META[channelType]
-  const ChannelIcon = channelMeta.icon
   const countWithUnit = `${totalDocs} ${channelMeta.unit}`
 
-  const displayTitle = matchedTag
-    ? `# ${matchedTag.name}`
-    : matchedCategory
-      ? `${matchedCategory.name} · ${title}`
-      : title
+  const isCategoryState = Boolean(matchedCategory)
+  const isTagOnlyState = Boolean(!matchedCategory && matchedTag)
+  const isBothState = Boolean(matchedCategory && matchedTag)
 
-  const displaySubtitle = matchedTag
-    ? matchedCategory
-      ? matchedTag.description?.trim()
-        ? `所属分类：${matchedCategory.name} · ${matchedTag.description.trim()}`
-        : `所属分类：${matchedCategory.name} · ${title}频道，共筛选 ${countWithUnit}`
-      : matchedTag.description?.trim()
-        ? `${matchedTag.description.trim()} · 共筛选 ${countWithUnit}`
-        : `${title}频道「#${matchedTag.name}」标签合集，共筛选 ${countWithUnit}`
-    : matchedCategory
-      ? matchedCategory.description?.trim()
-        ? `${matchedCategory.description.trim()} · 共筛选 ${countWithUnit}`
-        : `浏览「${matchedCategory.name}」栏目下的精选${title}，共筛选 ${countWithUnit}`
+  const displaySubtitle = matchedCategory
+    ? matchedCategory.description?.trim() || null
+    : matchedTag
+      ? matchedTag.description?.trim() || null
       : activeModel
-        ? `模特「${activeModel}」的${title}作品合集，共筛选 ${countWithUnit}`
+        ? `模特「${activeModel}」的${title}作品合集`
         : channelMeta.defaultSubtitle
 
   return (
-    <div className="mb-5 space-y-2.5 sm:mb-6 sm:space-y-3" data-testid="channel-filter-header">
+    <div className="mb-5 sm:mb-6" data-testid="channel-filter-header">
       <Suspense fallback={null}>
         <SortPreferenceSync channelKey={basePath} activeSort={activeSort} />
       </Suspense>
 
-      {/* 动态联动页头：细线性频道图标 + 主标题 + 带单位数量 + PC/iPad 简洁副标题 */}
+      {/* 纯文字极简编辑风页头：无大图标、无灰底框 */}
       <header
         data-testid="channel-header"
-        className="flex items-center justify-between gap-3 border-b pb-3 sm:pb-3.5"
-        style={{ borderColor: 'var(--border)' }}
+        className="flex items-start justify-between gap-3 sm:items-center"
       >
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            {!matchedTag && (
-              <ChannelIcon
-                aria-hidden="true"
-                className="h-[19px] w-[19px] shrink-0 sm:h-[21px] sm:w-[21px]"
-                style={{ color: 'var(--text-secondary)' }}
-                strokeWidth={1.65}
-              />
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
+            <h1
+              className="truncate text-[22px] font-semibold leading-[1.2] tracking-[-0.02em] sm:text-[26px]"
+              style={{ color: 'var(--text)' }}
+            >
+              {isCategoryState && matchedCategory ? (
+                matchedCategory.name
+              ) : isTagOnlyState && matchedTag ? (
+                <>
+                  <span className="mr-1 font-normal" style={{ color: 'var(--text-muted)' }}>
+                    #
+                  </span>
+                  <span>{matchedTag.name}</span>
+                </>
+              ) : (
+                title
+              )}
+            </h1>
+
+            {isBothState && matchedTag && (
+              <Link
+                prefetch={false}
+                href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
+                data-testid="channel-header-tag-chip"
+                title="清除标签筛选"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-normal transition-colors hover:border-[var(--text)] hover:text-[var(--text)]"
+                style={{
+                  borderColor: 'var(--border)',
+                  backgroundColor: 'var(--surface-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span className="opacity-60">#</span>
+                <span className="max-w-[120px] truncate">{matchedTag.name}</span>
+                <X className="h-3 w-3 shrink-0 opacity-70" />
+              </Link>
             )}
-            <div className="flex min-w-0 items-baseline gap-2">
-              <h1
-                className="truncate text-[20px] font-semibold leading-[1.25] tracking-[-0.02em] sm:text-[25px]"
-                style={{ color: 'var(--text)' }}
-              >
-                {displayTitle}
-              </h1>
-              <span
-                data-testid="channel-total-count"
-                className="tabular-nums shrink-0 text-[13px] font-normal sm:text-[14px]"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {countWithUnit}
-              </span>
-            </div>
+
+            <span
+              data-testid="channel-total-count"
+              className="tabular-nums shrink-0 text-sm font-normal"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {countWithUnit}
+            </span>
           </div>
-          <p
-            data-testid="channel-subtitle"
-            className="mt-1 hidden truncate text-[13px] leading-relaxed md:block"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {displaySubtitle}
-          </p>
+
+          {displaySubtitle ? (
+            <p
+              data-testid="channel-subtitle"
+              className={`mt-1 text-[13px] leading-relaxed ${
+                isCategoryState || isTagOnlyState ? 'line-clamp-2 max-w-2xl' : 'truncate'
+              }`}
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {displaySubtitle}
+            </p>
+          ) : null}
         </div>
 
         {actionLink && (
@@ -258,35 +268,32 @@ export function ChannelFilterHeader({
             prefetch={false}
             href={actionLink.href}
             data-testid="channel-header-action"
-            className="relative inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:border-[var(--text)] hover:text-[var(--text)] sm:h-8 sm:text-[12.5px]"
-            style={{
-              borderColor: 'var(--border)',
-              backgroundColor: 'var(--surface)',
-              color: 'var(--text-secondary)',
-            }}
+            className="relative inline-flex h-8 shrink-0 items-center gap-1.5 text-[12.5px] font-medium transition-colors before:absolute before:-inset-y-1.5 before:-inset-x-1 before:content-[''] hover:text-[var(--text)] sm:text-[13px]"
+            style={{ color: 'var(--text-secondary)' }}
           >
-            <Users className="h-3.5 w-3.5 opacity-75" strokeWidth={1.75} />
-            <span>{actionLink.label}</span>
+            <Users className="h-3.5 w-3.5 shrink-0 opacity-75" strokeWidth={1.65} />
+            <span className="whitespace-nowrap">{actionLink.label}</span>
           </Link>
         )}
       </header>
 
-      {/* 抗压筛选栏：永远单行最多 5 个分类 + 更多分类下拉 + 右侧紧凑分段控制 */}
+      {/* 细线分隔后衔接抗压筛选栏 */}
       <div
         data-testid="channel-filter-bar"
-        className="flex flex-col gap-2 lg:flex-row lg:flex-nowrap lg:items-center lg:justify-between"
+        className="mt-4 flex flex-col gap-2.5 border-t pt-4 lg:flex-row lg:flex-nowrap lg:items-center lg:justify-between lg:gap-3"
+        style={{ borderColor: 'var(--border)' }}
       >
-        {/* 分类单行（移动端右侧并排「筛选」按钮，桌面/iPad 右侧放全部分类下拉） */}
+        {/* 左侧分类条：「全部」+ 最多 5 个分类 + 「更多分类 ⌄」 */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <div
-            className="scroll-hint-x flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto py-1.5"
+            className="scroll-hint-x flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"
             aria-label="分类筛选"
           >
             <Link
               prefetch={false}
               href={buildHref(undefined, activeTag, activeSort, activeAccess)}
               aria-current={!activeCategory ? 'true' : undefined}
-              className={`relative inline-flex h-[30px] shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] sm:h-8 sm:px-3.5 sm:text-[12.5px] ${
+              className={`relative inline-flex h-[30px] shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[12.5px] transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] sm:h-8 sm:px-3.5 sm:text-[13px] ${
                 !activeCategory
                   ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                   : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
@@ -303,7 +310,7 @@ export function ChannelFilterHeader({
                   key={cat.id}
                   href={buildHref(cat.slug, activeTag, activeSort, activeAccess)}
                   aria-current={active ? 'true' : undefined}
-                  className={`relative inline-flex h-[30px] shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[12px] transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] sm:h-8 sm:px-3.5 sm:text-[12.5px] ${
+                  className={`relative inline-flex h-[30px] shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[12.5px] transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] sm:h-8 sm:px-3.5 sm:text-[13px] ${
                     active
                       ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                       : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
@@ -315,7 +322,7 @@ export function ChannelFilterHeader({
             })}
           </div>
 
-          {/* 分类超出 5 个时收进带搜索框的「更多分类 v」下拉弹层 */}
+          {/* 分类超出 5 个时收进带搜索框的「更多分类 ⌄」下拉弹层 */}
           {hasOverflowCategories && (
             <div ref={catPopoverRef} className="relative shrink-0">
               <button
@@ -326,7 +333,7 @@ export function ChannelFilterHeader({
                   setCatOpen((prev) => !prev)
                   setTagsOpen(false)
                 }}
-                className="relative inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-[12px] font-medium transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:border-[var(--text)] hover:text-[var(--text)] sm:h-8 sm:px-3 sm:text-[12.5px]"
+                className="relative inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:border-[var(--text)] hover:text-[var(--text)] sm:h-8 sm:px-3 sm:text-[13px]"
                 style={{
                   borderColor: catOpen ? 'var(--text)' : 'var(--border)',
                   backgroundColor: 'var(--surface)',
@@ -335,7 +342,7 @@ export function ChannelFilterHeader({
               >
                 <span className="whitespace-nowrap">更多分类</span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-150 ${catOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${catOpen ? 'rotate-180' : ''}`}
                 />
               </button>
 
@@ -355,7 +362,7 @@ export function ChannelFilterHeader({
                       onChange={(e) => setCatQuery(e.target.value)}
                       placeholder={`搜索 ${categories.length} 个分类...`}
                       aria-label="搜索分类"
-                      className="h-9 w-full rounded-[8px] border pl-8 pr-7 text-[16px] sm:h-8 sm:text-[12.5px]"
+                      className="h-9 w-full rounded-[8px] border pl-8 pr-7 text-[16px] sm:h-8 sm:text-xs"
                       style={{
                         borderColor: 'var(--border)',
                         backgroundColor: 'var(--surface-subtle)',
@@ -379,7 +386,7 @@ export function ChannelFilterHeader({
                       prefetch={false}
                       href={buildHref(undefined, activeTag, activeSort, activeAccess)}
                       onClick={() => setCatOpen(false)}
-                      className={`inline-flex h-7 items-center rounded-full px-2.5 text-[12px] transition-colors ${
+                      className={`inline-flex h-7 items-center rounded-full px-2.5 text-xs transition-colors ${
                         !activeCategory
                           ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                           : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
@@ -395,7 +402,7 @@ export function ChannelFilterHeader({
                           key={cat.id}
                           href={buildHref(cat.slug, activeTag, activeSort, activeAccess)}
                           onClick={() => setCatOpen(false)}
-                          className={`inline-flex h-7 items-center rounded-full px-2.5 text-[12px] transition-colors ${
+                          className={`inline-flex h-7 items-center rounded-full px-2.5 text-xs transition-colors ${
                             active
                               ? 'bg-[var(--accent)] font-medium text-[var(--accent-ink)]'
                               : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
@@ -406,7 +413,7 @@ export function ChannelFilterHeader({
                       )
                     })}
                     {filteredCategories.length === 0 && (
-                      <p className="w-full py-4 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                      <p className="w-full py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
                         未找到匹配分类
                       </p>
                     )}
@@ -422,14 +429,14 @@ export function ChannelFilterHeader({
             data-testid="channel-mobile-filter-trigger"
             onClick={() => setMobileDrawerOpen(true)}
             aria-expanded={mobileDrawerOpen}
-            className="relative inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-[12px] font-medium transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] md:hidden"
+            className="relative inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] md:hidden"
             style={{
               borderColor: mobileActiveCount > 0 ? 'var(--text)' : 'var(--border)',
               backgroundColor: mobileActiveCount > 0 ? 'var(--accent)' : 'var(--surface)',
               color: mobileActiveCount > 0 ? 'var(--accent-ink)' : 'var(--text-secondary)',
             }}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             <span>筛选</span>
             {mobileActiveCount > 0 && (
               <span className="tabular-nums text-[11px] opacity-90">{mobileActiveCount}</span>
@@ -437,10 +444,10 @@ export function ChannelFilterHeader({
           </button>
         </div>
 
-        {/* PC / iPad (>= 768px) 右侧紧凑控制区：排序 + 权限 + 筛选标签 */}
-        <div className="hidden shrink-0 items-center justify-end gap-2 md:flex">
+        {/* PC / iPad (>= 768px) 右侧紧凑控制区：统一 32px 高度、text-xs、细线浅灰风格 */}
+        <div className="hidden shrink-0 items-center justify-end gap-1.5 md:flex lg:gap-2">
           <div
-            className="inline-flex shrink-0 items-center rounded-full border p-[2px]"
+            className="inline-flex h-8 shrink-0 items-center rounded-full border p-[2px]"
             style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
             aria-label="排序方式"
           >
@@ -458,7 +465,7 @@ export function ChannelFilterHeader({
                     opt.value === 'latest' && activeSort !== 'latest',
                   )}
                   aria-current={active ? 'true' : undefined}
-                  className={`relative inline-flex h-[26px] shrink-0 items-center rounded-full px-2.5 text-[12px] font-medium transition-all before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] ${
+                  className={`relative inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-all before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] ${
                     active ? 'shadow-xs' : 'hover:text-[var(--text)]'
                   }`}
                   style={
@@ -474,7 +481,7 @@ export function ChannelFilterHeader({
           </div>
 
           <div
-            className="inline-flex shrink-0 items-center rounded-full border p-[2px]"
+            className="inline-flex h-8 shrink-0 items-center rounded-full border p-[2px]"
             style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
             aria-label="权限筛选"
           >
@@ -486,7 +493,7 @@ export function ChannelFilterHeader({
                   key={opt.value}
                   href={buildHref(activeCategory, activeTag, activeSort, opt.value)}
                   aria-current={active ? 'true' : undefined}
-                  className={`relative inline-flex h-[26px] shrink-0 items-center rounded-full px-2.5 text-[12px] font-medium transition-all before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] ${
+                  className={`relative inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-all before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] ${
                     active ? 'shadow-xs' : 'hover:text-[var(--text)]'
                   }`}
                   style={
@@ -502,30 +509,46 @@ export function ChannelFilterHeader({
           </div>
 
           {tags.length > 0 && (
-            <button
-              type="button"
-              data-testid="channel-tags-trigger"
-              onClick={() => {
-                setTagsOpen((prev) => !prev)
-                setCatOpen(false)
-              }}
-              aria-expanded={tagsOpen}
-              className="relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:border-[var(--text)] hover:text-[var(--text)]"
+            <div
+              className="inline-flex h-8 shrink-0 items-center rounded-full border transition-colors"
               style={{
                 borderColor: tagsOpen || matchedTag ? 'var(--text)' : 'var(--border)',
-                color: tagsOpen || matchedTag ? 'var(--text)' : 'var(--text-secondary)',
                 backgroundColor: 'var(--surface)',
               }}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>筛选标签</span>
+              <button
+                type="button"
+                data-testid="channel-tags-trigger"
+                onClick={() => {
+                  setTagsOpen((prev) => !prev)
+                  setCatOpen(false)
+                }}
+                aria-expanded={tagsOpen}
+                className={`relative inline-flex h-full shrink-0 items-center gap-1.5 text-xs font-medium transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] hover:text-[var(--text)] ${
+                  matchedTag ? 'pl-2.5 pr-1.5' : 'px-2.5'
+                }`}
+                style={{
+                  color: tagsOpen || matchedTag ? 'var(--text)' : 'var(--text-secondary)',
+                }}
+              >
+                <TagIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="max-w-[96px] truncate whitespace-nowrap">
+                  {matchedTag ? matchedTag.name : '标签'}
+                </span>
+              </button>
               {matchedTag && (
-                <span
-                  className="inline-block h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--text)' }}
-                />
+                <Link
+                  prefetch={false}
+                  href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
+                  data-testid="channel-tags-clear"
+                  aria-label="清除标签筛选"
+                  title="清除标签筛选"
+                  className="inline-flex h-full items-center pr-2 text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
+                >
+                  <X className="h-3 w-3 shrink-0" />
+                </Link>
               )}
-            </button>
+            </div>
           )}
         </div>
       </div>
@@ -534,7 +557,7 @@ export function ChannelFilterHeader({
       {tagsOpen && tags.length > 0 && (
         <div
           data-testid="channel-tags-panel"
-          className="animate-fade-in space-y-2.5 rounded-[12px] border p-3"
+          className="animate-fade-in mt-3 space-y-2.5 rounded-[12px] border p-3"
           style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           aria-label="热门标签筛选"
         >
@@ -611,11 +634,11 @@ export function ChannelFilterHeader({
         </div>
       )}
 
-      {/* 已选标签 / 模特 / 手机端已选筛选小芯片 + 清除 */}
-      {(matchedTag || activeModel || mobileActiveCount > 0) && (
+      {/* 已选模特 / 手机端已选筛选小芯片 + 清除 */}
+      {(activeModel || mobileActiveCount > 0) && (
         <div
           data-testid="channel-active-filters"
-          className={`flex flex-wrap items-center gap-1.5 ${matchedTag || activeModel ? '' : 'md:hidden'}`}
+          className={`mt-2.5 flex flex-wrap items-center gap-1.5 ${activeModel ? '' : 'md:hidden'}`}
         >
           {activeModel && (
             <Link
@@ -635,7 +658,7 @@ export function ChannelFilterHeader({
             <Link
               prefetch={false}
               href={buildHref(activeCategory, undefined, activeSort, activeAccess)}
-              className="inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition-opacity hover:opacity-80"
+              className="inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition-opacity hover:opacity-80 md:hidden"
               style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
               title="移除标签"
             >

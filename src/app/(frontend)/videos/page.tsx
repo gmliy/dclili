@@ -157,12 +157,15 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
     items: videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
     baseUrl,
   })
-  const breadcrumbItems = [
-    { label: '首页', href: '/' },
-    { label: '视频', href: matchedCategory || matchedTag ? '/videos' : undefined },
-    ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
-    ...(!matchedCategory && matchedTag ? [{ label: `# ${matchedTag.name}` }] : []),
-  ]
+  const showBreadcrumb = Boolean(matchedCategory || matchedTag)
+  const breadcrumbItems = showBreadcrumb
+    ? [
+        { label: '首页', href: '/' },
+        { label: '视频', href: '/videos' },
+        ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
+        ...(!matchedCategory && matchedTag ? [{ label: `#${matchedTag.name}` }] : []),
+      ]
+    : []
 
   return (
     <div>
@@ -170,7 +173,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
-      <Breadcrumb items={breadcrumbItems} currentPath="/videos" className="mb-3" />
+      {showBreadcrumb && <Breadcrumb items={breadcrumbItems} currentPath="/videos" className="mb-3" />}
 
       <ChannelFilterHeader
         channelType="videos"

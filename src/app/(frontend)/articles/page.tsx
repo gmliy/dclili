@@ -144,12 +144,15 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
     items: articles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
     baseUrl,
   })
-  const breadcrumbItems = [
-    { label: '首页', href: '/' },
-    { label: '文章', href: matchedCategory || matchedTag ? '/articles' : undefined },
-    ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
-    ...(!matchedCategory && matchedTag ? [{ label: `# ${matchedTag.name}` }] : []),
-  ]
+  const showBreadcrumb = Boolean(matchedCategory || matchedTag)
+  const breadcrumbItems = showBreadcrumb
+    ? [
+        { label: '首页', href: '/' },
+        { label: '文章', href: '/articles' },
+        ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
+        ...(!matchedCategory && matchedTag ? [{ label: `#${matchedTag.name}` }] : []),
+      ]
+    : []
 
   return (
     <div>
@@ -157,7 +160,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
-      <Breadcrumb items={breadcrumbItems} currentPath="/articles" className="mb-3" />
+      {showBreadcrumb && <Breadcrumb items={breadcrumbItems} currentPath="/articles" className="mb-3" />}
       <ChannelFilterHeader
         channelType="articles"
         title="文章"

@@ -165,12 +165,15 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
     items: galleries.map((g) => ({ name: g.title, path: `/galleries/${encodeURIComponent(g.slug)}` })),
     baseUrl,
   })
-  const breadcrumbItems = [
-    { label: '首页', href: '/' },
-    { label: '写真', href: matchedCategory || matchedTag ? '/photosets' : undefined },
-    ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
-    ...(!matchedCategory && matchedTag ? [{ label: `# ${matchedTag.name}` }] : []),
-  ]
+  const showBreadcrumb = Boolean(matchedCategory || matchedTag)
+  const breadcrumbItems = showBreadcrumb
+    ? [
+        { label: '首页', href: '/' },
+        { label: '写真', href: '/photosets' },
+        ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
+        ...(!matchedCategory && matchedTag ? [{ label: `#${matchedTag.name}` }] : []),
+      ]
+    : []
 
   return (
     <div>
@@ -178,7 +181,7 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
-      <Breadcrumb items={breadcrumbItems} currentPath="/photosets" className="mb-3" />
+      {showBreadcrumb && <Breadcrumb items={breadcrumbItems} currentPath="/photosets" className="mb-3" />}
 
       <ChannelFilterHeader
         channelType="photosets"
