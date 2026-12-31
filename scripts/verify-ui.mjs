@@ -1104,6 +1104,7 @@ async function runFrontendPolishSuite(browser, token) {
   let createdMediaId = null
   let createdFollowId = null
   let adminUserId = null
+  let followStatus = 'skipped'
 
   // Ensure a test category + multi-image gallery (>= 18 images) + 10 total galleries + 3 articles + 1 video + follow relation exist
   let gallerySlugs = []
@@ -1117,19 +1118,28 @@ async function runFrontendPolishSuite(browser, token) {
   let seededTagSlug = null
   let seededTagName = null
   try {
-    // Resolve CI admin user ID so seeded works have author & /following has real followed content
-    const meRes = await fetch(`${BASE_URL}/api/users/me`, {
-      headers: { Cookie: cookieHeader },
-    })
-    if (meRes.ok) {
-      const meJson = await meRes.json()
-      adminUserId = meJson?.user?.id ?? null
+    // Resolve CI admin user ID from JWT token (with /api/users/me fallback) so seeded works have author & /following has real followed content
+    try {
+      const jwtPayload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
+      if (jwtPayload?.id) adminUserId = Number(jwtPayload.id) || jwtPayload.id
+    } catch {
+      // fallback to /api/users/me below
+    }
+    if (!adminUserId) {
+      const meRes = await fetch(`${BASE_URL}/api/users/me`, {
+        headers: { Cookie: cookieHeader, Authorization: `JWT ${token}` },
+      })
+      if (meRes.ok) {
+        const meJson = await meRes.json()
+        adminUserId = meJson?.user?.id ?? null
+      }
     }
     if (adminUserId) {
       const followRes = await fetch(`${BASE_URL}/api/follows`, {
         method: 'POST',
         headers: {
           Cookie: cookieHeader,
+          Authorization: `JWT ${token}`,
           'Content-Type': 'application/json',
           Origin: BASE_URL,
         },
@@ -1139,9 +1149,13 @@ async function runFrontendPolishSuite(browser, token) {
           uniqueKey: `ci-verify-follow-${Date.now()}`,
         }),
       })
+      followStatus = `${followRes.status}`
       if (followRes.ok) {
         const fJson = await followRes.json()
         createdFollowId = fJson?.doc?.id ?? fJson?.id ?? null
+      } else {
+        const fErr = await followRes.text().catch(() => '')
+        followStatus = `${followRes.status}:${fErr.slice(0, 120)}`
       }
     }
     // Upload a 1x1 PNG to /api/media so Galleries.images & Article/Video coverImage pass validation
@@ -2236,47 +2250,60 @@ async function runFrontendPolishSuite(browser, token) {
 
     // Assert /following: 1440px alignment, minimalist underline tabs (全部/写真/视频/文章, no 图集 /), full-width 3-col articles grid
     await page.goto(`${BASE_URL}/following`, { waitUntil: 'networkidle' })
-    const followingCheck = await page.evaluate(() => {
-      const mainEl = document.querySelector('main')
-      const tabsWrap = document.querySelector('[data-testid="following-tabs"]')
-      const articlesGrid = document.querySelector('[data-testid="following-articles-grid"]')
-      if (!mainEl || !tabsWrap || !articlesGrid) {
-        return { ok: false, reason: 'missing following tabs or articles grid' }
-      }
-      const mainCs = getComputedStyle(mainEl)
-      const mainRect = mainEl.getBoundingClientRect()
-      const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
-      const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
-      const tabEls = Array.from(tabsWrap.querySelectorAll('[role="tab"]'))
-      const tabTexts = tabEls.map((el) => (el.textContent || '').trim())
-      const framelessTabs =
-        tabEls.length === 4 &&
-        tabEls.every((el) => {
-          const cs = getComputedStyle(el)
-          return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px'
-        })
-      const noTujiCopy = !tabTexts.some((t) => t.includes('图集'))
-      const gRect = articlesGrid.getBoundingClientRect()
-      const gridCols = getComputedStyle(articlesGrid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
-      const fullWidthAligned =
-        Math.abs(gRect.left - contentLeft) <= 4 && Math.abs(gRect.right - contentRight) <= 4
-      return {
-        ok:
-          framelessTabs &&
-          noTujiCopy &&
-          tabTexts.join('|') === '全部|写真|视频|文章' &&
-          gridCols === 3 &&
-          fullWidthAligned,
-        tabTexts,
-        framelessTabs,
-        noTujiCopy,
-        gridCols,
-        gridLeft: Math.round(gRect.left),
-        contentLeft: Math.round(contentLeft),
-        gridRight: Math.round(gRect.right),
-        contentRight: Math.round(contentRight),
-      }
-    })
+    const followingCheck = await page.evaluate(
+      ({ seededAdminId, seededFollowId, seededFollowStatus }) => {
+        const mainEl = document.querySelector('main')
+        const tabsWrap = document.querySelector('[data-testid="following-tabs"]')
+        const articlesGrid = document.querySelector('[data-testid="following-articles-grid"]')
+        if (!mainEl || !tabsWrap || !articlesGrid) {
+          return {
+            ok: false,
+            reason: 'missing following tabs or articles grid',
+            hasMain: Boolean(mainEl),
+            hasTabs: Boolean(tabsWrap),
+            hasArticlesGrid: Boolean(articlesGrid),
+            seededAdminId,
+            seededFollowId,
+            seededFollowStatus,
+            snippet: (mainEl?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+          }
+        }
+        const mainCs = getComputedStyle(mainEl)
+        const mainRect = mainEl.getBoundingClientRect()
+        const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
+        const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
+        const tabEls = Array.from(tabsWrap.querySelectorAll('[role="tab"]'))
+        const tabTexts = tabEls.map((el) => (el.textContent || '').trim())
+        const framelessTabs =
+          tabEls.length === 4 &&
+          tabEls.every((el) => {
+            const cs = getComputedStyle(el)
+            return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px'
+          })
+        const noTujiCopy = !tabTexts.some((t) => t.includes('图集'))
+        const gRect = articlesGrid.getBoundingClientRect()
+        const gridCols = getComputedStyle(articlesGrid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+        const fullWidthAligned =
+          Math.abs(gRect.left - contentLeft) <= 4 && Math.abs(gRect.right - contentRight) <= 4
+        return {
+          ok:
+            framelessTabs &&
+            noTujiCopy &&
+            tabTexts.join('|') === '全部|写真|视频|文章' &&
+            gridCols === 3 &&
+            fullWidthAligned,
+          tabTexts,
+          framelessTabs,
+          noTujiCopy,
+          gridCols,
+          gridLeft: Math.round(gRect.left),
+          contentLeft: Math.round(contentLeft),
+          gridRight: Math.round(gRect.right),
+          contentRight: Math.round(contentRight),
+        }
+      },
+      { seededAdminId: adminUserId, seededFollowId: createdFollowId, seededFollowStatus: followStatus },
+    )
     if (followingCheck.ok) {
       pass('[Desktop-1440] /following minimalist underline tabs & full-width 3-col articles grid', JSON.stringify(followingCheck))
     } else {
