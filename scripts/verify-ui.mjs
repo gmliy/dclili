@@ -2690,6 +2690,122 @@ async function runFrontendPolishSuite(browser, token) {
         } else {
           fail(`[Frontend ${vp.name}px] ${chPath} pure-text header & filter bar no overflow`, JSON.stringify(vpChCheck))
         }
+
+        // Mobile (375px): no "更多分类" popover, simplified sort+filter bar, bottom sheet open/select/reset & zero overflow
+        if (vp.width < 768) {
+          const mobileBarCheck = await vpPage.evaluate(() => {
+            const catTrigger = document.querySelector('[data-testid="channel-categories-trigger"]')
+            const catPopover = document.querySelector('[data-testid="channel-categories-popover"]')
+            const sortRow = document.querySelector('[data-testid="channel-mobile-sort"]')
+            const filterTrigger = document.querySelector('[data-testid="channel-mobile-filter-trigger"]')
+            const catTriggerVisible = Boolean(catTrigger && catTrigger.getBoundingClientRect().width > 0)
+            const catPopoverVisible = Boolean(catPopover && catPopover.getBoundingClientRect().width > 0)
+            const sortVisible = Boolean(sortRow && sortRow.getBoundingClientRect().width > 0)
+            const triggerVisible = Boolean(filterTrigger && filterTrigger.getBoundingClientRect().width > 0)
+            return {
+              ok: !catTriggerVisible && !catPopoverVisible && sortVisible && triggerVisible,
+              catTriggerVisible,
+              catPopoverVisible,
+              sortVisible,
+              triggerVisible,
+            }
+          })
+          if (mobileBarCheck.ok) {
+            pass(`[Frontend ${vp.name}px] ${chPath} mobile simplified sort+filter row (no 更多分类)`, JSON.stringify(mobileBarCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] ${chPath} mobile simplified sort+filter row (no 更多分类)`, JSON.stringify(mobileBarCheck))
+          }
+
+          const triggerBtn = vpPage.locator('[data-testid="channel-mobile-filter-trigger"]')
+          await triggerBtn.click()
+          const sheet = vpPage.locator('[data-testid="channel-mobile-filter-sheet"]')
+          await sheet.waitFor({ state: 'visible', timeout: 5000 })
+          await vpPage.waitForTimeout(260)
+
+          const sheetMetrics = await vpPage.evaluate(() => {
+            const dialog = document.querySelector('[data-testid="channel-mobile-filter-sheet"]')
+            const panel = dialog?.lastElementChild
+            const closeBtn = dialog?.querySelector('button[aria-label="关闭筛选弹窗"]')
+            const pRect = panel ? panel.getBoundingClientRect() : null
+            const cRect = closeBtn ? closeBtn.getBoundingClientRect() : null
+            const overflow = document.documentElement.scrollWidth - window.innerWidth
+            return {
+              ok: Boolean(
+                pRect &&
+                  Math.abs(pRect.width - window.innerWidth) <= 2 &&
+                  Math.abs(pRect.bottom - window.innerHeight) <= 2 &&
+                  cRect &&
+                  cRect.width >= 44 &&
+                  cRect.height >= 44 &&
+                  overflow <= 2,
+              ),
+              panelW: pRect ? Math.round(pRect.width) : 0,
+              vw: window.innerWidth,
+              panelBottom: pRect ? Math.round(pRect.bottom) : 0,
+              vh: window.innerHeight,
+              closeW: cRect ? Math.round(cRect.width) : 0,
+              closeH: cRect ? Math.round(cRect.height) : 0,
+              overflow,
+            }
+          })
+
+          // Select VIP, apply, verify URL + chip, then reopen, reset, apply, verify cleared
+          await sheet.locator('[data-testid="channel-mobile-sheet-access"] button', { hasText: 'VIP' }).click()
+          await Promise.all([
+            vpPage.waitForURL((u) => u.pathname === chPath && u.searchParams.get('access') === 'vip', { timeout: 8000 }),
+            sheet.locator('[data-testid="channel-mobile-sheet-apply"]').click(),
+          ])
+          await vpPage.waitForLoadState('networkidle')
+          const appliedTriggerText = (await vpPage.locator('[data-testid="channel-mobile-filter-trigger"]').innerText()).trim()
+          const vipChipVisible = await vpPage.locator('[data-testid="channel-active-chip-access"]').isVisible().catch(() => false)
+
+          await vpPage.locator('[data-testid="channel-mobile-filter-trigger"]').click()
+          await sheet.waitFor({ state: 'visible', timeout: 5000 })
+          await sheet.locator('[data-testid="channel-mobile-sheet-reset"]').click()
+          await Promise.all([
+            vpPage.waitForURL((u) => u.pathname === chPath && !u.searchParams.get('access'), { timeout: 8000 }),
+            sheet.locator('[data-testid="channel-mobile-sheet-apply"]').click(),
+          ])
+          await vpPage.waitForLoadState('networkidle')
+          const resetChipCount = await vpPage.locator('[data-testid="channel-active-chip-access"]').count()
+          const afterOverflow = await vpPage.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth))
+
+          if (sheetMetrics.ok && appliedTriggerText.includes('筛选 · 1') && vipChipVisible && resetChipCount === 0 && afterOverflow <= 2) {
+            pass(
+              `[Frontend ${vp.name}px] ${chPath} mobile filter bottom sheet open/select/reset`,
+              JSON.stringify({ sheetMetrics, appliedTriggerText, vipChipVisible, resetChipCount, afterOverflow }),
+            )
+          } else {
+            fail(
+              `[Frontend ${vp.name}px] ${chPath} mobile filter bottom sheet open/select/reset`,
+              JSON.stringify({ sheetMetrics, appliedTriggerText, vipChipVisible, resetChipCount, afterOverflow }),
+            )
+          }
+        }
+      }
+
+      // 375px / 768px / 1024px: /articles/[slug] has NO floating TOC button overlapping BackToTop
+      if (vp.width <= 1024 && articleSlug) {
+        await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, { waitUntil: 'networkidle' })
+        await vpPage.evaluate(() => window.scrollTo(0, 800))
+        await vpPage.waitForTimeout(200)
+        const tocNoOverlap = await vpPage.evaluate(() => {
+          const tocBtn = document.querySelector('button[aria-label="打开文章目录"]')
+          const tocVisible = Boolean(tocBtn && tocBtn.getBoundingClientRect().width > 0)
+          const backToTop = document.querySelector('button[aria-label="返回页面顶部"]')
+          const bRect = backToTop ? backToTop.getBoundingClientRect() : null
+          return {
+            ok: !tocBtn && !tocVisible,
+            hasTocBtn: Boolean(tocBtn),
+            tocVisible,
+            backToTopVisible: Boolean(bRect && bRect.width > 0),
+          }
+        })
+        if (tocNoOverlap.ok) {
+          pass(`[Frontend ${vp.name}px] /articles/[slug] no floating TOC button overlapping BackToTop`, JSON.stringify(tocNoOverlap))
+        } else {
+          fail(`[Frontend ${vp.name}px] /articles/[slug] no floating TOC button overlapping BackToTop`, JSON.stringify(tocNoOverlap))
+        }
       }
 
       // Mobile (375px): /articles compact left-text right-image rows + detail compact breadcrumb
