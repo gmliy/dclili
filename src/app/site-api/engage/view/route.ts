@@ -158,19 +158,26 @@ export async function POST(request: Request) {
           const dbWithPool = payload.db as {
             pool?: { query: (sql: string, params: unknown[]) => Promise<unknown> }
           }
+          let upserted = false
           if (dbWithPool?.pool?.query) {
-            await dbWithPool.pool.query(
-              `INSERT INTO "view_history"
-                 ("user_id", "target_type", "target_id", "unique_key", "last_viewed_at", "progress_seconds", "duration_seconds", "created_at", "updated_at")
-               VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
-               ON CONFLICT ("unique_key") DO UPDATE
-               SET "last_viewed_at" = EXCLUDED."last_viewed_at",
-                   "progress_seconds" = COALESCE(EXCLUDED."progress_seconds", "view_history"."progress_seconds"),
-                   "duration_seconds" = COALESCE(EXCLUDED."duration_seconds", "view_history"."duration_seconds"),
-                   "updated_at" = NOW()`,
-              [user.id, targetType, targetId, uniqueKey, nowIso, progressSeconds, durationSeconds],
-            )
-          } else {
+            try {
+              await dbWithPool.pool.query(
+                `INSERT INTO "view_history"
+                   ("user_id", "target_type", "target_id", "unique_key", "last_viewed_at", "progress_seconds", "duration_seconds", "created_at", "updated_at")
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+                 ON CONFLICT ("unique_key") DO UPDATE
+                 SET "last_viewed_at" = EXCLUDED."last_viewed_at",
+                     "progress_seconds" = COALESCE(EXCLUDED."progress_seconds", "view_history"."progress_seconds"),
+                     "duration_seconds" = COALESCE(EXCLUDED."duration_seconds", "view_history"."duration_seconds"),
+                     "updated_at" = NOW()`,
+                [user.id, targetType, targetId, uniqueKey, nowIso, progressSeconds, durationSeconds],
+              )
+              upserted = true
+            } catch {
+              // 底层直连或缺少唯一索引时安全降级到 Payload 标准读写路径
+            }
+          }
+          if (!upserted) {
             await withLock(`history:${user.id}:${targetType}:${targetId}`, async () => {
               const progressPatch = {
                 ...(progressSeconds !== null ? { progressSeconds } : {}),

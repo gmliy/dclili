@@ -28,6 +28,57 @@ function fail(name, detail = '') {
   console.error(`FAIL | ${name}${detail ? ` — ${detail}` : ''}`)
 }
 
+async function gotoDetailWithDiagnostics(page, url, label, timeout = 30000) {
+  const pending = new Map()
+  const failed = []
+  const onRequest = (req) => {
+    pending.set(req, {
+      url: req.url(),
+      method: req.method(),
+      resourceType: req.resourceType(),
+      startedAt: Date.now(),
+    })
+  }
+  const onFinished = (req) => {
+    pending.delete(req)
+  }
+  const onFailed = (req) => {
+    const info = pending.get(req)
+    pending.delete(req)
+    failed.push({
+      url: req.url(),
+      method: req.method(),
+      resourceType: req.resourceType(),
+      errorText: req.failure()?.errorText || 'unknown',
+      elapsedMs: info ? Date.now() - info.startedAt : 0,
+    })
+  }
+  page.on('request', onRequest)
+  page.on('requestfinished', onFinished)
+  page.on('requestfailed', onFailed)
+  try {
+    return await page.goto(url, { waitUntil: 'networkidle', timeout })
+  } catch (err) {
+    const now = Date.now()
+    const stillPending = Array.from(pending.values()).map((p) => ({
+      method: p.method,
+      resourceType: p.resourceType,
+      elapsedMs: now - p.startedAt,
+      url: p.url,
+    }))
+    console.error(
+      `[DIAG] gotoDetailWithDiagnostics timeout/error on ${label} (${url})\n` +
+        `  Pending requests (${stillPending.length}): ${JSON.stringify(stillPending, null, 2)}\n` +
+        `  Failed requests (${failed.length}): ${JSON.stringify(failed.slice(-10), null, 2)}`,
+    )
+    throw err
+  } finally {
+    page.off('request', onRequest)
+    page.off('requestfinished', onFinished)
+    page.off('requestfailed', onFailed)
+  }
+}
+
 async function waitForServer(timeoutMs = 60_000) {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
@@ -2505,11 +2556,11 @@ async function runFrontendPolishSuite(browser, token) {
 
     // Assert /articles/[slug] PC full-width 1440px left-main right-sidebar alignment, breadcrumb & no isolated back button
     if (articleSlug) {
-      await page.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
-        waitUntil: 'domcontentloaded',
-        timeout: 30000,
-      })
-      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+      await gotoDetailWithDiagnostics(
+        page,
+        `${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`,
+        '[Desktop-1440] /articles/[slug]',
+      )
       const articleCheck = await page.evaluate((expectedCat) => {
         const mainEl = document.querySelector('main')
         const layout = document.querySelector('[data-testid="article-detail-layout"]')
@@ -2593,9 +2644,11 @@ async function runFrontendPolishSuite(browser, token) {
 
     // Assert /videos/[slug] PC shows simplified breadcrumb (首页 / 分类名) & no isolated back button
     if (videoSlug) {
-      await page.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, {
-        waitUntil: 'networkidle',
-      })
+      await gotoDetailWithDiagnostics(
+        page,
+        `${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`,
+        '[Desktop-1440] /videos/[slug]',
+      )
       const videoBcCheck = await page.evaluate((expectedCat) => {
         const mainEl = document.querySelector('main')
         const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
@@ -3943,11 +3996,11 @@ async function runFrontendPolishSuite(browser, token) {
 
       // 375px / 768px / 1024px: /articles/[slug] has NO floating TOC button overlapping BackToTop
       if (vp.width <= 1024 && articleSlug) {
-        await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
-          waitUntil: 'domcontentloaded',
-          timeout: 30000,
-        })
-        await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+        await gotoDetailWithDiagnostics(
+          vpPage,
+          `${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`,
+          `[Frontend ${vp.name}px] /articles/[slug] (TOC)`,
+        )
         await vpPage.evaluate(() => window.scrollTo(0, 800))
         await vpPage.waitForTimeout(200)
         const tocNoOverlap = await vpPage.evaluate(() => {
@@ -4006,11 +4059,11 @@ async function runFrontendPolishSuite(browser, token) {
         }
 
         if (articleSlug) {
-          await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
-            waitUntil: 'domcontentloaded',
-            timeout: 30000,
-          })
-          await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+          await gotoDetailWithDiagnostics(
+            vpPage,
+            `${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`,
+            `[Frontend ${vp.name}px] /articles/[slug] (breadcrumb)`,
+          )
           const mobileBcCheck = await vpPage.evaluate((expectedCat) => {
             const mbc = document.querySelector('[data-testid="breadcrumb-mobile"]')
             const bcItems = mbc
@@ -4359,11 +4412,11 @@ async function runFrontendPolishSuite(browser, token) {
 
         // Mobile (375px): gallery 3-mode viewer (单张 / 连看 / 缩略图), footer copy & collapse reset to 15 near top
         if (multiImageGallerySlug) {
-          await vpPage.goto(`${BASE_URL}/photos/${encodeURIComponent(multiImageGallerySlug)}`, {
-            waitUntil: 'domcontentloaded',
-            timeout: 30000,
-          })
-          await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+          await gotoDetailWithDiagnostics(
+            vpPage,
+            `${BASE_URL}/photos/${encodeURIComponent(multiImageGallerySlug)}`,
+            `[Frontend ${vp.name}px] /photos/[slug]`,
+          )
           const mSwitcher = vpPage.locator('[data-testid="gallery-mode-switcher"]')
           await mSwitcher.waitFor({ state: 'visible', timeout: 8000 })
           const mModeTexts = (await mSwitcher.locator('button').allInnerTexts()).map((t) => t.trim())
@@ -4636,11 +4689,11 @@ async function runFrontendPolishSuite(browser, token) {
         }
 
         if (videoSlug) {
-          await vpPage.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, {
-            waitUntil: 'domcontentloaded',
-            timeout: 30000,
-          })
-          await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+          await gotoDetailWithDiagnostics(
+            vpPage,
+            `${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`,
+            `[Frontend ${vp.name}px] /videos/[slug]`,
+          )
           const videoGapCheck = await vpPage.evaluate(() => {
             const bc = document.querySelector('[data-testid="breadcrumb"]')
             const playerSection = document.querySelector('main section')

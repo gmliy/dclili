@@ -104,25 +104,34 @@ export const GET = async (req: NextRequest, context: RouteContext) => {
     }
     const accessLevel = await resolveMediaAccessLevelByFilename(decodedFilename)
     if (accessLevel === 'public') {
-      const nextHeaders = new Headers(response.headers)
-      nextHeaders.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
-      const vary = nextHeaders.get('Vary')
-      if (vary) {
-        const filtered = vary
-          .split(',')
-          .map((s) => s.trim())
-          .filter((s) => s && s.toLowerCase() !== 'cookie')
-        if (filtered.length > 0) {
-          nextHeaders.set('Vary', filtered.join(', '))
-        } else {
-          nextHeaders.delete('Vary')
+      const applyPublicCacheHeaders = (headers: Headers) => {
+        headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
+        const vary = headers.get('Vary')
+        if (vary) {
+          const filtered = vary
+            .split(',')
+            .map((s) => s.trim())
+            .filter((s) => s && s.toLowerCase() !== 'cookie')
+          if (filtered.length > 0) {
+            headers.set('Vary', filtered.join(', '))
+          } else {
+            headers.delete('Vary')
+          }
         }
       }
-      return new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: nextHeaders,
-      })
+      try {
+        // 优先直接修改原 Response 头，避免重新包装 ReadableStream 破坏流或编码头
+        applyPublicCacheHeaders(response.headers)
+        return response
+      } catch {
+        const nextHeaders = new Headers(response.headers)
+        applyPublicCacheHeaders(nextHeaders)
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: nextHeaders,
+        })
+      }
     }
   }
   return response

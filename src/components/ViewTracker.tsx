@@ -48,7 +48,6 @@ export function ViewTracker({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetType, targetId, historyOnly: true }),
-        keepalive: true,
       }).catch(() => {
         // 忽略足迹上报网络异常
       })
@@ -65,7 +64,6 @@ export function ViewTracker({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetType, targetId }),
-        keepalive: true,
       }).catch(() => {
         // 忽略统计上报网络异常
       })
