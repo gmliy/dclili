@@ -36,91 +36,116 @@ export default async function CategoriesPage() {
   })
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
-      <Breadcrumb
-        items={[
-          { label: '首页', href: '/' },
-          { label: '栏目分类' },
-        ]}
-        currentPath="/categories"
-        className="-mb-4"
-      />
-      <PageHeader
-        title="全站栏目"
-        description="按主题栏目浏览视频、写真图集与深度专栏内容"
-        actions={
-          <Link prefetch={false} href="/tags" className="btn-outline h-9 px-3.5 text-[13px]">
-            前往标签统计
-          </Link>
-        }
-      />
+      <div className="space-y-3">
+        <Breadcrumb
+          items={[
+            { label: '首页', href: '/' },
+            { label: '栏目分类' },
+          ]}
+          currentPath="/categories"
+          className="mb-0"
+        />
+        <PageHeader
+          title="全站栏目"
+          description="按主题栏目浏览写真图集、视频与深度专栏内容"
+          actions={
+            <Link
+              prefetch={false}
+              href="/tags"
+              className="inline-flex min-h-9 items-center text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              浏览标签统计 →
+            </Link>
+          }
+        />
+      </div>
 
       {categories.length === 0 ? (
         <EmptyState title="暂无栏目" description="管理员在后台创建栏目后将自动展示在此处" />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div
+          data-testid="categories-grid"
+          className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        >
           {categories.map((c, idx) => (
             <Link
-      prefetch={false}
+              prefetch={false}
               key={c.id}
               href={`/categories/${encodeURIComponent(c.slug)}`}
-              className="card-interactive group flex flex-col overflow-hidden text-left sm:flex-row"
+              data-testid="category-card"
+              className="card-interactive group flex flex-col overflow-hidden rounded-[12px] text-left"
             >
               <div
-                className="aspect-[16/10] w-full shrink-0 overflow-hidden sm:aspect-auto sm:w-48"
+                className="relative aspect-[16/10] w-full shrink-0 overflow-hidden"
                 style={{ backgroundColor: 'var(--surface-muted)' }}
               >
                 {c.coverUrl ? (
                   <img
                     src={c.coverUrl}
                     alt={c.name}
-                    loading={idx < 2 ? 'eager' : 'lazy'}
+                    loading={idx < 4 ? 'eager' : 'lazy'}
                     fetchPriority={idx === 0 ? 'high' : undefined}
                     decoding="async"
-                    className="media-zoom h-full w-full object-cover"
+                    className="media-zoom h-full w-full object-cover object-top"
                   />
                 ) : (
-                  <div className="flex h-full min-h-32 w-full items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="flex h-full w-full items-center justify-center text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {c.name}
                   </div>
                 )}
+                <span
+                  data-testid="category-card-count"
+                  className="tabular-nums absolute bottom-2 right-2 rounded-[6px] bg-black/65 px-2 py-0.5 text-[11px] font-medium leading-tight text-white backdrop-blur-xs"
+                >
+                  {c.total} 作品
+                </span>
               </div>
-              <div className="flex min-w-0 flex-1 flex-col justify-between p-5">
+
+              <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
                 <div className="min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <h2 className="min-w-0 truncate text-base font-semibold group-hover:underline">{c.name}</h2>
-                      {c.isFeatured && (
-                        <span
-                          className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-                          style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-                        >
-                          推荐
-                        </span>
-                      )}
-                    </div>
-                    <span className="shrink-0 tabular-nums text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                      共 {c.total} 篇
-                    </span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h2
+                      className="min-w-0 truncate text-[15px] font-semibold tracking-[-0.01em] group-hover:underline"
+                      style={{ color: 'var(--text)' }}
+                    >
+                      {c.name}
+                    </h2>
+                    {c.isFeatured && (
+                      <span
+                        className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                        style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                      >
+                        推荐
+                      </span>
+                    )}
                   </div>
                   {c.description ? (
-                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    <p
+                      className="mt-1.5 truncate text-[12.5px] leading-relaxed"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       {c.description}
                     </p>
                   ) : null}
                 </div>
+
                 <div
-                  className="mt-4 flex flex-wrap items-center gap-3 border-t pt-3 text-xs tabular-nums"
+                  className="mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5 text-[12px] tabular-nums"
                   style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
                 >
-                  <span>视频 {c.videos}</span>
-                  <span>·</span>
                   <span>写真 {c.galleries}</span>
-                  <span>·</span>
+                  <span aria-hidden="true">·</span>
+                  <span>视频 {c.videos}</span>
+                  <span aria-hidden="true">·</span>
                   <span>文章 {c.articles}</span>
                 </div>
               </div>

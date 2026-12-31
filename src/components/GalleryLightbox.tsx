@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Expand, Loader2, Moon, RotateCcw, Sun, X, ZoomIn, ZoomOut } from 'lucide-react'
 import Link from 'next/link'
+import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -27,11 +28,13 @@ export type GalleryViewMode = 'stage' | 'stream' | 'grid'
 export function GalleryLightbox({
   items,
   galleryId,
+  breadcrumbSlot,
   backHref,
   backLabel,
 }: {
   items: LightboxImageItem[]
   galleryId?: number | string
+  breadcrumbSlot?: React.ReactNode
   backHref?: string
   backLabel?: string
 }) {
@@ -297,10 +300,15 @@ export function GalleryLightbox({
 
   return (
     <div className="space-y-3">
-      {/* 极简一体化顶栏：单张模式不重复显示页码（图片左上角已有），连看/缩略图模式左侧显示「共 XX 张」 */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {backHref && backLabel ? (
+      {/* 极简一体化顶栏：PC 端左侧面包屑与右侧「单张 | 连看 | 缩略图」同一行左右对齐，省出垂直高度 */}
+      <div
+        data-testid="gallery-top-bar"
+        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {breadcrumbSlot ? (
+            breadcrumbSlot
+          ) : backHref && backLabel ? (
             <Link
               prefetch={false}
               href={backHref}
@@ -310,14 +318,6 @@ export function GalleryLightbox({
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{backLabel}</span>
             </Link>
-          ) : viewMode !== 'stage' ? (
-            <span
-              data-testid="gallery-toolbar-total"
-              className="tabular-nums text-[12px] font-medium"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              共 {items.length} 张
-            </span>
           ) : null}
         </div>
 

@@ -1112,6 +1112,8 @@ async function runFrontendPolishSuite(browser, token) {
   let videoSlug = null
   let categorySlug = null
   let categoryName = null
+  let seededTagSlug = null
+  let seededTagName = null
   try {
     // Upload a 1x1 PNG to /api/media so Galleries.images & Article/Video coverImage pass validation
     const pngBytes = Buffer.from(
@@ -1173,7 +1175,11 @@ async function runFrontendPolishSuite(browser, token) {
     if (tagRes.ok) {
       const tagJson = await tagRes.json()
       const tagDoc = tagJson?.doc || tagJson
-      if (tagDoc?.id) createdTagId = tagDoc.id
+      if (tagDoc?.id) {
+        createdTagId = tagDoc.id
+        seededTagSlug = tagDoc.slug || tagSlug
+        seededTagName = tagDoc.name || 'CI标签模特'
+      }
     }
 
     // Seed 2 portrait galleries in this category; first has 18 images + explicit modelName, second has tag fallback
@@ -1229,6 +1235,7 @@ async function runFrontendPolishSuite(browser, token) {
           status: 'published',
           accessLevel: 'public',
           ...(createdCategoryId ? { categories: [createdCategoryId] } : {}),
+          ...(createdTagId ? { tags: [createdTagId] } : {}),
           ...(createdMediaId ? { coverImage: createdMediaId } : {}),
           content: {
             root: {
@@ -1769,7 +1776,7 @@ async function runFrontendPolishSuite(browser, token) {
         fail('[Desktop-1440] /galleries/[slug] simplified breadcrumb (首页/分类名) & no isolated back button', JSON.stringify(galleryBcCheck))
       }
 
-      // Assert PC 3-mode switcher (单张 / 连看 / 缩略图), no duplicate stage counter, toolbar total in stream/grid & 3-layer right info
+      // Assert PC 3-mode switcher (单张 / 连看 / 缩略图), breadcrumb & switcher on same row, no redundant 共 XX 张 in stream/grid
       const switcher = page.locator('[data-testid="gallery-mode-switcher"]')
       await switcher.waitFor({ state: 'visible', timeout: 8000 })
       const stageToolbarCheck = await page.evaluate(() => {
@@ -1780,20 +1787,31 @@ async function runFrontendPolishSuite(browser, token) {
         const titleAboveMeta = Boolean(
           h1 && meta && h1.getBoundingClientRect().bottom <= meta.getBoundingClientRect().top + 4,
         )
-        const modeBar = document.querySelector('[data-testid="gallery-mode-switcher"]')?.parentElement?.parentElement
-        const modeBarText = (modeBar?.textContent || '').trim()
+        const topBar = document.querySelector('[data-testid="gallery-top-bar"]')
+        const bc = document.querySelector('[data-testid="breadcrumb-desktop"]')
+        const sw = document.querySelector('[data-testid="gallery-mode-switcher"]')
+        const bcRect = bc?.getBoundingClientRect()
+        const swRect = sw?.getBoundingClientRect()
+        const sameRow = Boolean(
+          bcRect &&
+            swRect &&
+            Math.abs((bcRect.top + bcRect.bottom) / 2 - (swRect.top + swRect.bottom) / 2) <= 10 &&
+            bcRect.right <= swRect.left,
+        )
+        const modeBarText = (topBar?.textContent || '').trim()
         const hasDupCounterInToolbar = /\b\d{2}\s*\/\s*\d{2}\b/.test(modeBarText)
         return {
-          ok: !toolbarTotal && !hasDupCounterInToolbar && titleAboveMeta,
+          ok: !toolbarTotal && !hasDupCounterInToolbar && titleAboveMeta && sameRow,
           hasToolbarTotalInStage: Boolean(toolbarTotal),
           hasDupCounterInToolbar,
           titleAboveMeta,
+          sameRow,
         }
       })
       if (stageToolbarCheck.ok) {
-        pass('[Desktop-1440] /galleries/[slug] stage mode has no duplicate 08/80 & title sits above meta bar', JSON.stringify(stageToolbarCheck))
+        pass('[Desktop-1440] /galleries/[slug] breadcrumb & mode switcher same row, no duplicate counter', JSON.stringify(stageToolbarCheck))
       } else {
-        fail('[Desktop-1440] /galleries/[slug] stage mode has no duplicate 08/80 & title sits above meta bar', JSON.stringify(stageToolbarCheck))
+        fail('[Desktop-1440] /galleries/[slug] breadcrumb & mode switcher same row, no duplicate counter', JSON.stringify(stageToolbarCheck))
       }
 
       const modeTexts = await switcher.locator('button').allInnerTexts()
@@ -1801,10 +1819,16 @@ async function runFrontendPolishSuite(browser, token) {
       await switcher.locator('button[data-gallery-mode="stream"]').click()
       await page.waitForTimeout(150)
       const streamCount = await page.locator('[data-testid="gallery-stream-item"]').count()
-      const streamTotalText = (await page.locator('[data-testid="gallery-toolbar-total"]').innerText().catch(() => '')).trim()
+      const streamHasToolbarTotal = await page.evaluate(() => {
+        const topBarText = (document.querySelector('[data-testid="gallery-top-bar"]')?.textContent || '').trim()
+        return Boolean(document.querySelector('[data-testid="gallery-toolbar-total"]')) || /共\s*\d+\s*张/.test(topBarText)
+      })
       await switcher.locator('button[data-gallery-mode="grid"]').click()
       await page.waitForTimeout(150)
-      const gridTotalText = (await page.locator('[data-testid="gallery-toolbar-total"]').innerText().catch(() => '')).trim()
+      const gridHasToolbarTotal = await page.evaluate(() => {
+        const topBarText = (document.querySelector('[data-testid="gallery-top-bar"]')?.textContent || '').trim()
+        return Boolean(document.querySelector('[data-testid="gallery-toolbar-total"]')) || /共\s*\d+\s*张/.test(topBarText)
+      })
       const gridMetrics = await page.evaluate(() => {
         const list = document.querySelector('[data-testid="gallery-grid-list"]')
         const items = document.querySelectorAll('[data-testid="gallery-grid-item"]').length
@@ -1816,19 +1840,19 @@ async function runFrontendPolishSuite(browser, token) {
       const pcModesOk =
         modesTrimmed.join('|') === '单张|连看|缩略图' &&
         streamCount === 15 &&
-        /^共\s*18\s*张$/.test(streamTotalText) &&
-        /^共\s*18\s*张$/.test(gridTotalText) &&
+        !streamHasToolbarTotal &&
+        !gridHasToolbarTotal &&
         gridMetrics.items === 15 &&
         gridMetrics.cols === 3
       if (pcModesOk) {
         pass(
-          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图), toolbar total & 15-item batch',
-          `modes=${modesTrimmed.join('/')}, stream=${streamCount} (${streamTotalText}), grid=${gridMetrics.items} (${gridTotalText}, ${gridMetrics.cols} cols)`,
+          '[Desktop-1440] /galleries/[slug] 3-mode switcher (no redundant 共 XX 张) & 15-item batch',
+          `modes=${modesTrimmed.join('/')}, stream=${streamCount}, grid=${gridMetrics.items} (${gridMetrics.cols} cols), noRedundantTotal=true`,
         )
       } else {
         fail(
-          '[Desktop-1440] /galleries/[slug] 3-mode switcher (单张/连看/缩略图), toolbar total & 15-item batch',
-          JSON.stringify({ modesTrimmed, streamCount, streamTotalText, gridTotalText, gridMetrics }),
+          '[Desktop-1440] /galleries/[slug] 3-mode switcher (no redundant 共 XX 张) & 15-item batch',
+          JSON.stringify({ modesTrimmed, streamCount, streamHasToolbarTotal, gridHasToolbarTotal, gridMetrics }),
         )
       }
 
@@ -1851,7 +1875,42 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /galleries/[slug] Share button visible feedback', 'no gallery available to test')
     }
 
-    // Assert /categories/[slug] PC simplified breadcrumb (首页/分类名), full-width 3-col articles grid (no right white void) & curated overview
+    // Assert /categories PC: breadcrumb & title no overlap, 4-col gallery cards, XX 作品 badge (no 共 XX 篇)
+    await page.goto(`${BASE_URL}/categories`, { waitUntil: 'networkidle' })
+    const categoriesPageCheck = await page.evaluate(() => {
+      const bc = document.querySelector('[data-testid="breadcrumb-desktop"]')
+      const h1 = document.querySelector('main h1')
+      const grid = document.querySelector('[data-testid="categories-grid"]')
+      const cards = Array.from(document.querySelectorAll('[data-testid="category-card"]'))
+      if (!bc || !h1 || !grid) return { ok: false, reason: 'missing breadcrumb/h1/categories-grid' }
+      const bcRect = bc.getBoundingClientRect()
+      const h1Rect = h1.getBoundingClientRect()
+      const noOverlap = bcRect.bottom <= h1Rect.top + 1
+      const gridCols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+      const badges = Array.from(document.querySelectorAll('[data-testid="category-card-count"]')).map((el) =>
+        (el.textContent || '').trim(),
+      )
+      const allWorkBadges = badges.length > 0 && badges.every((b) => /^\d+\s*作品$/.test(b))
+      const hasOldCopy = (document.querySelector('main')?.textContent || '').includes('共 ') &&
+        /共\s*\d+\s*篇/.test(document.querySelector('main')?.textContent || '')
+      return {
+        ok: noOverlap && gridCols === 4 && cards.length >= 1 && allWorkBadges && !hasOldCopy,
+        bcBottom: Math.round(bcRect.bottom),
+        h1Top: Math.round(h1Rect.top),
+        noOverlap,
+        gridCols,
+        cardCount: cards.length,
+        sampleBadge: badges[0] || '',
+        hasOldCopy,
+      }
+    })
+    if (categoriesPageCheck.ok) {
+      pass('[Desktop-1440] /categories no breadcrumb/title overlap & 4-col gallery cards', JSON.stringify(categoriesPageCheck))
+    } else {
+      fail('[Desktop-1440] /categories no breadcrumb/title overlap & 4-col gallery cards', JSON.stringify(categoriesPageCheck))
+    }
+
+    // Assert /categories/[slug] PC simplified breadcrumb, light banner (56x56 thumb), no duplicate top-right stats & full-width 3-col articles
     if (categorySlug) {
       await page.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, {
         waitUntil: 'networkidle',
@@ -1861,15 +1920,18 @@ async function runFrontendPolishSuite(browser, token) {
         const breadcrumb = document.querySelector('[data-testid="breadcrumb-desktop"]')
         const articlesGrid = document.querySelector('[data-testid="category-articles-grid"]')
         const mobileList = document.querySelector('[data-testid="category-articles-mobile-list"]')
-        const stats = document.querySelector('[data-testid="category-stats"]')
-        if (!mainEl || !breadcrumb || !articlesGrid) {
-          return { ok: false, reason: 'missing main/breadcrumb/category-articles-grid' }
+        const oldStats = document.querySelector('[data-testid="category-stats"]')
+        const banner = document.querySelector('[data-testid="category-hero-banner"]')
+        const thumb = document.querySelector('[data-testid="category-hero-thumb"]')
+        if (!mainEl || !breadcrumb || !articlesGrid || !banner || !thumb) {
+          return { ok: false, reason: 'missing main/breadcrumb/category-articles-grid/banner/thumb' }
         }
         const mainCs = getComputedStyle(mainEl)
         const mainRect = mainEl.getBoundingClientRect()
         const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
         const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
         const agRect = articlesGrid.getBoundingClientRect()
+        const thumbRect = thumb.getBoundingClientRect()
         const agCols = getComputedStyle(articlesGrid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
         const fullWidthAligned =
           Math.abs(agRect.left - contentLeft) <= 4 && Math.abs(agRect.right - contentRight) <= 4
@@ -1885,38 +1947,87 @@ async function runFrontendPolishSuite(browser, token) {
         const viewAllLinks = Array.from(mainEl.querySelectorAll('a')).filter((a) =>
           (a.textContent || '').includes('查看全部'),
         ).length
+        const thumbOk = Math.abs(thumbRect.width - 56) <= 2 && Math.abs(thumbRect.height - 56) <= 2
         return {
-          ok: bcOk && agCols === 3 && fullWidthAligned && mobileHidden && viewAllLinks >= 3 && Boolean(stats),
+          ok: bcOk && agCols === 3 && fullWidthAligned && mobileHidden && viewAllLinks >= 3 && !oldStats && thumbOk,
           bcItems,
           agCols,
-          gridLeft: Math.round(agRect.left),
-          contentLeft: Math.round(contentLeft),
-          gridRight: Math.round(agRect.right),
-          contentRight: Math.round(contentRight),
+          thumbW: Math.round(thumbRect.width),
+          thumbH: Math.round(thumbRect.height),
+          hasOldStats: Boolean(oldStats),
           fullWidthAligned,
           mobileHidden,
           viewAllLinks,
-          statsText: (stats?.textContent || '').trim(),
         }
       }, categoryName)
       if (catCheck.ok) {
-        pass('[Desktop-1440] /categories/[slug] simplified breadcrumb, curated overview & full-width 3-col articles (no right void)', JSON.stringify(catCheck))
+        pass('[Desktop-1440] /categories/[slug] light banner (56x56), no duplicate stats & full-width 3-col articles', JSON.stringify(catCheck))
       } else {
-        fail('[Desktop-1440] /categories/[slug] simplified breadcrumb, curated overview & full-width 3-col articles (no right void)', JSON.stringify(catCheck))
+        fail('[Desktop-1440] /categories/[slug] light banner (56x56), no duplicate stats & full-width 3-col articles', JSON.stringify(catCheck))
       }
     }
 
-    // Assert unified 3-channel headers (/photosets, /videos, /articles), collapsed tags by default & /galleries redirect
+    // Assert /notifications PC: 1440px aligned 2-column layout (240px sidebar + min-h-420px card with toolbar)
+    await page.goto(`${BASE_URL}/notifications`, { waitUntil: 'networkidle' })
+    const notifPcCheck = await page.evaluate(() => {
+      const mainEl = document.querySelector('main')
+      const layout = document.querySelector('[data-testid="notifications-layout"]')
+      const sidebar = document.querySelector('[data-testid="notifications-sidebar"]')
+      const mainCard = document.querySelector('[data-testid="notifications-main-card"]')
+      const toolbar = document.querySelector('[data-testid="notifications-pc-toolbar"]')
+      if (!mainEl || !layout || !sidebar || !mainCard || !toolbar) {
+        return { ok: false, reason: 'missing notifications layout/sidebar/main-card/toolbar' }
+      }
+      const mainCs = getComputedStyle(mainEl)
+      const mainRect = mainEl.getBoundingClientRect()
+      const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
+      const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
+      const lRect = layout.getBoundingClientRect()
+      const sRect = sidebar.getBoundingClientRect()
+      const cRect = mainCard.getBoundingClientRect()
+      const cols = getComputedStyle(layout).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+      const toolbarText = (toolbar.textContent || '').trim()
+      const hasAllActions =
+        toolbarText.includes('仅看未读') &&
+        toolbarText.includes('全部标为已读') &&
+        toolbarText.includes('清空已读')
+      return {
+        ok:
+          cols === 2 &&
+          Math.abs(lRect.left - contentLeft) <= 4 &&
+          Math.abs(lRect.right - contentRight) <= 4 &&
+          Math.abs(sRect.width - 240) <= 4 &&
+          cRect.height >= 418 &&
+          hasAllActions,
+        cols,
+        sidebarWidth: Math.round(sRect.width),
+        cardHeight: Math.round(cRect.height),
+        layoutLeft: Math.round(lRect.left),
+        contentLeft: Math.round(contentLeft),
+        layoutRight: Math.round(lRect.right),
+        contentRight: Math.round(contentRight),
+        hasAllActions,
+      }
+    })
+    if (notifPcCheck.ok) {
+      pass('[Desktop-1440] /notifications 1440px 2-col layout (240px sidebar + min-h-420px card)', JSON.stringify(notifPcCheck))
+    } else {
+      fail('[Desktop-1440] /notifications 1440px 2-col layout (240px sidebar + min-h-420px card)', JSON.stringify(notifPcCheck))
+    }
+
+    // Assert unified 3-channel headers (/photosets, /videos, /articles), unit counts, subtitle & dynamic category/tag linkage
     for (const ch of [
-      { path: '/photosets', title: '写真', expectAction: '模特专栏' },
-      { path: '/videos', title: '视频', expectAction: '模特专栏' },
-      { path: '/articles', title: '文章', expectAction: null },
+      { path: '/photosets', title: '写真', unit: '套', expectAction: '模特专栏' },
+      { path: '/videos', title: '视频', unit: '部', expectAction: '模特专栏' },
+      { path: '/articles', title: '文章', unit: '篇', expectAction: null },
     ]) {
       await page.goto(`${BASE_URL}${ch.path}`, { waitUntil: 'networkidle' })
       const chCheck = await page.evaluate((cfg) => {
         const header = document.querySelector('[data-testid="channel-header"]')
         const h1Text = (header?.querySelector('h1')?.textContent || '').trim()
-        const countEl = document.querySelector('[data-testid="channel-total-count"]')
+        const countText = (document.querySelector('[data-testid="channel-total-count"]')?.textContent || '').trim()
+        const subtitle = document.querySelector('[data-testid="channel-subtitle"]')
+        const subtitleVisible = Boolean(subtitle && subtitle.getBoundingClientRect().height > 0)
         const actionEl = document.querySelector('[data-testid="channel-header-action"]')
         const actionText = (actionEl?.textContent || '').trim()
         const headerText = (header?.textContent || '').trim()
@@ -1926,21 +2037,79 @@ async function runFrontendPolishSuite(browser, token) {
         const tagsPanelVisible = Boolean(document.querySelector('[data-testid="channel-tags-panel"]'))
         return {
           ok:
-            Boolean(header && countEl) &&
+            Boolean(header) &&
             h1Text === cfg.title &&
+            countText.endsWith(cfg.unit) &&
+            subtitleVisible &&
             (cfg.expectAction ? actionText === cfg.expectAction : !actionEl) &&
             !hasRedundantCapsules &&
             !tagsPanelVisible,
           h1Text,
+          countText,
+          subtitleVisible,
           actionText,
           hasRedundantCapsules,
           tagsPanelVisible,
         }
       }, ch)
       if (chCheck.ok) {
-        pass(`[Desktop-1440] ${ch.path} unified channel header & collapsed tags by default`, JSON.stringify(chCheck))
+        pass(`[Desktop-1440] ${ch.path} channel header (icon, unit, subtitle) & collapsed tags`, JSON.stringify(chCheck))
       } else {
-        fail(`[Desktop-1440] ${ch.path} unified channel header & collapsed tags by default`, JSON.stringify(chCheck))
+        fail(`[Desktop-1440] ${ch.path} channel header (icon, unit, subtitle) & collapsed tags`, JSON.stringify(chCheck))
+      }
+
+      // Dynamic category header linkage
+      if (categorySlug && categoryName) {
+        await page.goto(`${BASE_URL}${ch.path}?category=${encodeURIComponent(categorySlug)}`, {
+          waitUntil: 'networkidle',
+        })
+        const catDyn = await page.evaluate(
+          ({ expectedH1, expectedUnit }) => {
+            const h1Text = (document.querySelector('[data-testid="channel-header"] h1')?.textContent || '').trim()
+            const countText = (document.querySelector('[data-testid="channel-total-count"]')?.textContent || '').trim()
+            const subText = (document.querySelector('[data-testid="channel-subtitle"]')?.textContent || '').trim()
+            return {
+              ok: h1Text === expectedH1 && countText.endsWith(expectedUnit) && subText.length > 0,
+              h1Text,
+              countText,
+              subText,
+            }
+          },
+          { expectedH1: `${categoryName} · ${ch.title}`, expectedUnit: ch.unit },
+        )
+        if (catDyn.ok) {
+          pass(`[Desktop-1440] ${ch.path}?category dynamic header title`, JSON.stringify(catDyn))
+        } else {
+          fail(`[Desktop-1440] ${ch.path}?category dynamic header title`, JSON.stringify(catDyn))
+        }
+      }
+
+      // Dynamic tag + category header linkage
+      if (seededTagSlug && seededTagName) {
+        const query = categorySlug
+          ? `category=${encodeURIComponent(categorySlug)}&tag=${encodeURIComponent(seededTagSlug)}`
+          : `tag=${encodeURIComponent(seededTagSlug)}`
+        await page.goto(`${BASE_URL}${ch.path}?${query}`, { waitUntil: 'networkidle' })
+        const tagDyn = await page.evaluate(
+          ({ expectedH1, expectedUnit, expectedCat }) => {
+            const h1Text = (document.querySelector('[data-testid="channel-header"] h1')?.textContent || '').trim()
+            const countText = (document.querySelector('[data-testid="channel-total-count"]')?.textContent || '').trim()
+            const subText = (document.querySelector('[data-testid="channel-subtitle"]')?.textContent || '').trim()
+            const catMentioned = !expectedCat || subText.includes(expectedCat)
+            return {
+              ok: h1Text === expectedH1 && countText.endsWith(expectedUnit) && catMentioned,
+              h1Text,
+              countText,
+              subText,
+            }
+          },
+          { expectedH1: `# ${seededTagName}`, expectedUnit: ch.unit, expectedCat: categoryName },
+        )
+        if (tagDyn.ok) {
+          pass(`[Desktop-1440] ${ch.path}?tag dynamic header title & subtitle`, JSON.stringify(tagDyn))
+        } else {
+          fail(`[Desktop-1440] ${ch.path}?tag dynamic header title & subtitle`, JSON.stringify(tagDyn))
+        }
       }
     }
 
@@ -1998,6 +2167,7 @@ async function runFrontendPolishSuite(browser, token) {
     ]
     const routes = [
       '/',
+      '/categories',
       '/photosets',
       '/videos',
       '/articles',
@@ -2266,6 +2436,33 @@ async function runFrontendPolishSuite(browser, token) {
           pass(`[Frontend ${vp.name}px] /account settings gear view & back navigation`, 'settings open -> no duplicate header -> back to tabs')
         } else {
           fail(`[Frontend ${vp.name}px] /account settings gear view & back navigation`, JSON.stringify({ settingsVisible, headerHidden, tabsBackVisible }))
+        }
+
+        // Mobile (375px) & Tablet (768px): /notifications frameless underline tabs with >= 44px touch target
+        await vpPage.goto(`${BASE_URL}/notifications`, { waitUntil: 'networkidle' })
+        const notifMobileCheck = await vpPage.evaluate(() => {
+          const tabs = document.querySelector('[data-testid="notifications-mobile-tabs"]')
+          const sidebar = document.querySelector('[data-testid="notifications-sidebar"]')
+          const tabBtns = tabs ? Array.from(tabs.querySelectorAll('button[role="tab"]')) : []
+          const framelessAndTall =
+            tabBtns.length === 5 &&
+            tabBtns.every((b) => {
+              const cs = getComputedStyle(b)
+              const r = b.getBoundingClientRect()
+              return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px' && r.height >= 44
+            })
+          const sidebarHidden = !sidebar || getComputedStyle(sidebar).display === 'none'
+          return {
+            ok: Boolean(tabs && framelessAndTall && sidebarHidden),
+            tabCount: tabBtns.length,
+            framelessAndTall,
+            sidebarHidden,
+          }
+        })
+        if (notifMobileCheck.ok) {
+          pass(`[Frontend ${vp.name}px] /notifications frameless underline tabs (>=44px)`, JSON.stringify(notifMobileCheck))
+        } else {
+          fail(`[Frontend ${vp.name}px] /notifications frameless underline tabs (>=44px)`, JSON.stringify(notifMobileCheck))
         }
       }
 

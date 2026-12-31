@@ -141,6 +141,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
       />
       <Breadcrumb items={breadcrumbItems} currentPath="/articles" className="mb-3" />
       <ChannelFilterHeader
+        channelType="articles"
         title="文章"
         totalDocs={articlesRes.totalDocs}
         basePath="/articles"

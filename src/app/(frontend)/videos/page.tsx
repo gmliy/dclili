@@ -155,6 +155,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
       <Breadcrumb items={breadcrumbItems} currentPath="/videos" className="mb-3" />
 
       <ChannelFilterHeader
+        channelType="videos"
         title="视频"
         totalDocs={videosRes.totalDocs}
         basePath="/videos"

@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronDown, Hash, Search, SlidersHorizontal, Users, X } from 'lucide-react'
+import { ChevronDown, FileText, Film, Hash, Images, Search, SlidersHorizontal, Users, X } from 'lucide-react'
 import Link from 'next/link'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -12,7 +12,10 @@ import type { Category, Tag } from '@/payload-types'
 type SortMode = 'latest' | 'views' | 'likes'
 type AccessFilterMode = 'all' | 'free' | 'vip'
 
+type ChannelType = 'photosets' | 'videos' | 'articles'
+
 type ChannelFilterHeaderProps = {
+  channelType: ChannelType
   title: string
   totalDocs: number
   basePath: string
@@ -30,6 +33,31 @@ type ChannelFilterHeaderProps = {
   maxInlineCategories?: number
 }
 
+const CHANNEL_META: Record<
+  ChannelType,
+  {
+    icon: typeof Images
+    unit: string
+    defaultSubtitle: string
+  }
+> = {
+  photosets: {
+    icon: Images,
+    unit: '套',
+    defaultSubtitle: '精选高清人像写真与摄影图集，支持瀑布流浏览与无损灯箱',
+  },
+  videos: {
+    icon: Film,
+    unit: '部',
+    defaultSubtitle: '精选高清影像与专题视频，支持按分类、标签与热度筛选播放',
+  },
+  articles: {
+    icon: FileText,
+    unit: '篇',
+    defaultSubtitle: '深度图文专栏、人物访谈与视觉文化观察',
+  },
+}
+
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [
   { value: 'latest', label: '最新' },
   { value: 'views', label: '热门' },
@@ -43,6 +71,7 @@ const ACCESS_OPTIONS: { value: AccessFilterMode; label: string }[] = [
 ]
 
 export function ChannelFilterHeader({
+  channelType,
   title,
   totalDocs,
   basePath,
@@ -54,7 +83,7 @@ export function ChannelFilterHeader({
   activeSort,
   activeAccess,
   actionLink,
-  maxInlineCategories = 7,
+  maxInlineCategories = 5,
 }: ChannelFilterHeaderProps) {
   const [catOpen, setCatOpen] = useState(false)
   const [catQuery, setCatQuery] = useState('')
@@ -140,6 +169,7 @@ export function ChannelFilterHeader({
     return tags.filter((t) => t.name.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q))
   }, [tags, tagQuery])
 
+  const matchedCategory = activeCategory ? categories.find((c) => c.slug === activeCategory) : undefined
   const matchedTag = activeTag ? tags.find((t) => t.slug === activeTag) : undefined
   const activeSortLabel = SORT_OPTIONS.find((o) => o.value === activeSort)?.label
   const activeAccessLabel = ACCESS_OPTIONS.find((o) => o.value === activeAccess)?.label
@@ -150,32 +180,77 @@ export function ChannelFilterHeader({
 
   const hasAnyActiveFilter = Boolean(activeCategory || matchedTag || activeModel || activeSort !== 'latest' || activeAccess !== 'all')
 
+  const channelMeta = CHANNEL_META[channelType]
+  const ChannelIcon = channelMeta.icon
+  const countWithUnit = `${totalDocs} ${channelMeta.unit}`
+
+  const displayTitle = matchedTag
+    ? `# ${matchedTag.name}`
+    : matchedCategory
+      ? `${matchedCategory.name} · ${title}`
+      : title
+
+  const displaySubtitle = matchedTag
+    ? matchedCategory
+      ? matchedTag.description?.trim()
+        ? `所属分类：${matchedCategory.name} · ${matchedTag.description.trim()}`
+        : `所属分类：${matchedCategory.name} · ${title}频道，共筛选 ${countWithUnit}`
+      : matchedTag.description?.trim()
+        ? `${matchedTag.description.trim()} · 共筛选 ${countWithUnit}`
+        : `${title}频道「#${matchedTag.name}」标签合集，共筛选 ${countWithUnit}`
+    : matchedCategory
+      ? matchedCategory.description?.trim()
+        ? `${matchedCategory.description.trim()} · 共筛选 ${countWithUnit}`
+        : `浏览「${matchedCategory.name}」栏目下的精选${title}，共筛选 ${countWithUnit}`
+      : activeModel
+        ? `模特「${activeModel}」的${title}作品合集，共筛选 ${countWithUnit}`
+        : channelMeta.defaultSubtitle
+
   return (
     <div className="mb-5 space-y-2.5 sm:mb-6 sm:space-y-3" data-testid="channel-filter-header">
       <Suspense fallback={null}>
         <SortPreferenceSync channelKey={basePath} activeSort={activeSort} />
       </Suspense>
 
-      {/* 统一精简页头：左侧「频道标题 + 轻数字」，右侧最多 1 个轻量入口 */}
+      {/* 动态联动页头：细线性频道图标 + 主标题 + 带单位数量 + PC/iPad 简洁副标题 */}
       <header
         data-testid="channel-header"
         className="flex items-center justify-between gap-3 border-b pb-3 sm:pb-3.5"
         style={{ borderColor: 'var(--border)' }}
       >
-        <div className="flex min-w-0 items-baseline gap-2">
-          <h1
-            className="truncate text-[20px] font-semibold leading-[1.25] tracking-[-0.02em] sm:text-[25px]"
-            style={{ color: 'var(--text)' }}
-          >
-            {title}
-          </h1>
-          <span
-            data-testid="channel-total-count"
-            className="tabular-nums shrink-0 text-[13px] font-normal sm:text-[14px]"
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            {!matchedTag && (
+              <ChannelIcon
+                aria-hidden="true"
+                className="h-[19px] w-[19px] shrink-0 sm:h-[21px] sm:w-[21px]"
+                style={{ color: 'var(--text-secondary)' }}
+                strokeWidth={1.65}
+              />
+            )}
+            <div className="flex min-w-0 items-baseline gap-2">
+              <h1
+                className="truncate text-[20px] font-semibold leading-[1.25] tracking-[-0.02em] sm:text-[25px]"
+                style={{ color: 'var(--text)' }}
+              >
+                {displayTitle}
+              </h1>
+              <span
+                data-testid="channel-total-count"
+                className="tabular-nums shrink-0 text-[13px] font-normal sm:text-[14px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {countWithUnit}
+              </span>
+            </div>
+          </div>
+          <p
+            data-testid="channel-subtitle"
+            className="mt-1 hidden truncate text-[13px] leading-relaxed md:block"
             style={{ color: 'var(--text-muted)' }}
           >
-            {totalDocs}
-          </span>
+            {displaySubtitle}
+          </p>
         </div>
 
         {actionLink && (
@@ -196,10 +271,10 @@ export function ChannelFilterHeader({
         )}
       </header>
 
-      {/* 抗压筛选栏：永远单行分类 + 右侧紧凑分段控制 / 手机端合并为「筛选」抽屉 */}
+      {/* 抗压筛选栏：永远单行最多 5 个分类 + 更多分类下拉 + 右侧紧凑分段控制 */}
       <div
         data-testid="channel-filter-bar"
-        className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"
+        className="flex flex-col gap-2 lg:flex-row lg:flex-nowrap lg:items-center lg:justify-between"
       >
         {/* 分类单行（移动端右侧并排「筛选」按钮，桌面/iPad 右侧放全部分类下拉） */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -240,7 +315,7 @@ export function ChannelFilterHeader({
             })}
           </div>
 
-          {/* 分类超出 7 个时收进带搜索框的「全部分类 v」下拉弹层 */}
+          {/* 分类超出 5 个时收进带搜索框的「更多分类 v」下拉弹层 */}
           {hasOverflowCategories && (
             <div ref={catPopoverRef} className="relative shrink-0">
               <button
@@ -258,7 +333,7 @@ export function ChannelFilterHeader({
                   color: catOpen ? 'var(--text)' : 'var(--text-secondary)',
                 }}
               >
-                <span className="whitespace-nowrap">全部分类</span>
+                <span className="whitespace-nowrap">更多分类</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform duration-150 ${catOpen ? 'rotate-180' : ''}`}
                 />

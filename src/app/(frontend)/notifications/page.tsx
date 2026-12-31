@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 
 import { NotificationsClient } from '@/components/NotificationsClient'
-import { PageHeader } from '@/components/ui/PageHeader'
 import { formatDateTime, getCurrentUser, getPayloadClient } from '@/lib/payload'
 import { sanitizeHref } from '@/lib/security'
 import type { Article, Comment, Gallery, Notification, Video } from '@/payload-types'
@@ -181,8 +180,7 @@ export default async function NotificationsPage() {
   })
 
   return (
-    <div className="mx-auto max-w-[960px] space-y-6 pb-6">
-      <PageHeader title="消息通知" description="查看评论回复、关注动态、VIP 权益与系统通知" />
+    <div className="w-full space-y-5 pb-10 lg:pb-8">
       <NotificationsClient initialItems={items} />
     </div>
   )

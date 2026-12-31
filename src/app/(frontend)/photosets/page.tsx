@@ -162,6 +162,7 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
       <Breadcrumb items={breadcrumbItems} currentPath="/photosets" className="mb-3" />
 
       <ChannelFilterHeader
+        channelType="photosets"
         title="写真"
         totalDocs={galleriesRes.totalDocs}
         basePath="/photosets"

@@ -16,6 +16,7 @@ import {
   fetchGalleriesForList,
   fetchVideosForList,
   getCachedCategories,
+  getMediaUrl,
   getPayloadClient,
   getPublishedWhere,
   getServerUrl,
@@ -236,19 +237,29 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
   }
 
   const shouldCache = currentPage <= 3
-  const { videosRes, galleriesRes, articlesRes } = shouldCache
-    ? await getCachedOrCompute(
-        `content:cat:${category.id}:${activeTab}:${activeSort}:p${currentPage}`,
-        45_000,
-        loadCategoryContent,
-        { staleWhileRevalidateMs: 90_000 },
-      )
-    : await loadCategoryContent()
+  const [{ videosRes, galleriesRes, articlesRes }, catStats] = await Promise.all([
+    shouldCache
+      ? getCachedOrCompute(
+          `content:cat:${category.id}:${activeTab}:${activeSort}:p${currentPage}`,
+          45_000,
+          loadCategoryContent,
+          { staleWhileRevalidateMs: 90_000 },
+        )
+      : loadCategoryContent(),
+    getCategoryChannelStats().catch(() => []),
+  ])
 
   const videos = videosRes.docs as Video[]
   const galleries = galleriesRes.docs as Gallery[]
   const articles = articlesRes.docs as Article[]
   const totalCount = videosRes.totalDocs + galleriesRes.totalDocs + articlesRes.totalDocs
+  const matchedStat = catStats.find((c) => c.id === category.id)
+  const categoryCoverUrl =
+    matchedStat?.coverUrl ||
+    getMediaUrl(galleries[0]?.coverImage, 'thumbnail') ||
+    getMediaUrl(videos[0]?.coverImage, 'thumbnail') ||
+    getMediaUrl(articles[0]?.coverImage, 'thumbnail') ||
+    ''
 
   const catPath = `/categories/${encodeURIComponent(category.slug)}`
   const buildHref = (nextType: ChannelTab, nextSort: BasicSortMode) => {
@@ -307,12 +318,6 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
           ? (articlesRes.page ?? currentPage)
           : 1
 
-  const statSegments = [
-    `视频 ${videosRes.totalDocs}`,
-    `写真 ${galleriesRes.totalDocs}`,
-    `文章 ${articlesRes.totalDocs}`,
-  ]
-
   return (
     <div data-testid="category-detail-page" className="w-full space-y-8">
       <script
@@ -330,22 +335,58 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
           className="mb-0"
         />
 
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
-            <h1 className="page-title">{category.name}</h1>
-            <p
-              data-testid="category-stats"
-              className="tabular-nums text-[12.5px] sm:text-[13px]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {statSegments.join(' · ')}
-            </p>
+        <div
+          data-testid="category-hero-banner"
+          className="flex items-center gap-3.5 rounded-[12px] border px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-4"
+          style={{
+            backgroundColor: 'var(--surface-subtle)',
+            borderColor: 'var(--border)',
+          }}
+        >
+          <div
+            data-testid="category-hero-thumb"
+            className="h-11 w-11 shrink-0 overflow-hidden rounded-[10px] border sm:h-14 sm:w-14"
+            style={{
+              backgroundColor: 'var(--surface-muted)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            {categoryCoverUrl ? (
+              <img
+                src={categoryCoverUrl}
+                alt={category.name}
+                width={56}
+                height={56}
+                loading="eager"
+                decoding="async"
+                className="h-full w-full object-cover object-top"
+              />
+            ) : (
+              <div
+                className="flex h-full w-full items-center justify-center text-[15px] font-semibold"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {category.name.slice(0, 1)}
+              </div>
+            )}
           </div>
-          {category.description ? (
-            <p className="max-w-3xl text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {category.description}
-            </p>
-          ) : null}
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <h1
+              className="truncate text-[19px] font-semibold leading-[1.25] tracking-[-0.02em] sm:text-[24px]"
+              style={{ color: 'var(--text)' }}
+            >
+              {category.name}
+            </h1>
+            {category.description ? (
+              <p
+                className="line-clamp-2 max-w-3xl text-[12.5px] leading-relaxed sm:text-[13.5px]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {category.description}
+              </p>
+            ) : null}
+          </div>
         </div>
 
         <div

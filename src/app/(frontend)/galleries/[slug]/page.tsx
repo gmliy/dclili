@@ -483,11 +483,13 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
       />
       {access.allowed && <ViewTracker targetType="galleries" targetId={gallery.id} />}
 
-      <Breadcrumb
-        items={breadcrumbItems}
-        currentPath={currentPath}
-        className="mb-0"
-      />
+      {visibleItems.length === 0 && (
+        <Breadcrumb
+          items={breadcrumbItems}
+          currentPath={currentPath}
+          className="mb-0"
+        />
+      )}
 
       {/* 画廊主展台 + 精致策展信息栏（桌面 8/4 分栏，移动端上下自然衔接） */}
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-10">
@@ -497,6 +499,13 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
               key={gallery.id}
               items={visibleItems}
               galleryId={gallery.id}
+              breadcrumbSlot={
+                <Breadcrumb
+                  items={breadcrumbItems}
+                  currentPath={currentPath}
+                  className="mb-0"
+                />
+              }
             />
           )}
 
