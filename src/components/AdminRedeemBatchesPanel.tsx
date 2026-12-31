@@ -26,10 +26,19 @@ type BatchDetailCode = {
   usedAt: string | null
 }
 
-const CODE_STATUS_META: Record<BatchDetailCode['status'], { label: string; bg: string; color: string }> = {
-  unused: { label: '未使用', bg: 'var(--success-soft)', color: 'var(--success)' },
-  used: { label: '已使用', bg: 'var(--surface-muted)', color: 'var(--text-secondary)' },
-  disabled: { label: '已作废', bg: 'var(--danger-soft)', color: 'var(--danger)' },
+const CODE_STATUS_META: Record<BatchDetailCode['status'], { label: string; className: string }> = {
+  unused: {
+    label: '未使用',
+    className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+  },
+  used: {
+    label: '已使用',
+    className: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
+  },
+  disabled: {
+    label: '已作废',
+    className: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
+  },
 }
 
 export function AdminRedeemBatchesPanel({
@@ -199,29 +208,24 @@ export function AdminRedeemBatchesPanel({
 
   return (
     <section
-      className="col-span-full space-y-4 rounded-[10px] border p-5"
-      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      className="space-y-3.5"
+      data-testid="redeem-batches-panel"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold" style={{ color: 'var(--text)' }}>
-            <Ticket className="h-4 w-4" />
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+            <Ticket className="h-4 w-4 text-neutral-500 dark:text-neutral-400" />
             <span>卡密批次追踪与核销报表 ({batches.length} 个批次)</span>
           </h3>
-          <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-            按生成时填写的批次备注自动归类，实时查看各渠道核销率，支持一键复制本批未用卡密、查看明细、导出 CSV/TXT 或停用剩余卡密。
+          <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+            按生成时填写的批次备注自动归类，实时查看各渠道核销率，支持一键复制本批未用卡密、查看明细、导出或停用剩余卡密。
           </p>
         </div>
         <button
           type="button"
           disabled={loading}
           onClick={() => void loadBatches()}
-          className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium"
-          style={{
-            backgroundColor: 'var(--surface-subtle)',
-            borderColor: 'var(--border)',
-            color: 'var(--text)',
-          }}
+          className="touch-manipulation inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[6px] border border-neutral-200 bg-neutral-50 px-3 text-xs font-medium text-neutral-900 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-800 dark:bg-[#1a1a1d] dark:text-neutral-100 dark:hover:bg-neutral-800"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>刷新批次</span>
@@ -229,150 +233,133 @@ export function AdminRedeemBatchesPanel({
       </div>
 
       {loading && batches.length === 0 ? (
-        <div className="flex items-center justify-center py-8 text-xs" style={{ color: 'var(--text-muted)' }}>
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          正在汇总卡密批次数据...
+        <div className="space-y-2.5" aria-busy="true" aria-label="正在汇总卡密批次数据">
+          {[1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="h-[72px] animate-pulse rounded-[8px] border border-neutral-200 bg-neutral-100/70 dark:border-neutral-800 dark:bg-neutral-900/60"
+            />
+          ))}
         </div>
       ) : batches.length === 0 ? (
-        <p className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-          暂无卡密记录，在上方批量生成并填写批次备注后将自动出现在此报表。
+        <p className="rounded-[8px] border border-neutral-200 py-8 text-center text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
+          暂无卡密记录，在上方生成卡密并填写批次备注后将自动出现在此报表。
         </p>
       ) : (
         <>
-          {/* 手机/窄容器视图：清爽卡片列表，零横向挤压 */}
-          <div className="space-y-2.5 @2xl:hidden">
+          {/* 手机/平板卡片视图 (<1024px)：所有操作按钮紧凑自适应宽度，绝不拉伸 100% 屏宽 */}
+          <div className="space-y-2.5 lg:hidden">
             {batches.map((b) => {
               const csvUrl = getBatchExportUrl(b.batch, 'csv')
               const txtUrl = getBatchExportUrl(b.batch, 'txt')
               return (
                 <div
                   key={b.batch}
-                  className="space-y-3 rounded-[8px] border p-3.5"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+                  className="space-y-3 rounded-[8px] border border-neutral-200 bg-neutral-50/70 p-3.5 dark:border-neutral-800 dark:bg-[#18181b]"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                    <span className="min-w-0 truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                       {b.batch}
                     </span>
-                    <span
-                      className="tabular-nums shrink-0 rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold"
-                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-                    >
+                    <span className="tabular-nums shrink-0 rounded-[4px] border border-neutral-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-neutral-900 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100">
                       核销率 {b.redeemRate}%
                     </span>
                   </div>
 
                   <div className="grid grid-cols-4 gap-2 text-center">
-                    <div className="rounded-[6px] border py-1.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                      <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>总数</p>
-                      <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--text)' }}>{b.total}</p>
+                    <div className="rounded-[6px] border border-neutral-200 bg-white py-1.5 dark:border-neutral-800 dark:bg-[#141414]">
+                      <p className="text-[10.5px] text-neutral-500 dark:text-neutral-400">总数</p>
+                      <p className="tabular-nums text-xs font-semibold text-neutral-900 dark:text-neutral-100">{b.total}</p>
                     </div>
-                    <div className="rounded-[6px] border py-1.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                      <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>已核销</p>
-                      <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--success)' }}>{b.used}</p>
+                    <div className="rounded-[6px] border border-neutral-200 bg-white py-1.5 dark:border-neutral-800 dark:bg-[#141414]">
+                      <p className="text-[10.5px] text-neutral-500 dark:text-neutral-400">已核销</p>
+                      <p className="tabular-nums text-xs font-semibold text-emerald-600 dark:text-emerald-400">{b.used}</p>
                     </div>
-                    <div className="rounded-[6px] border py-1.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                      <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>可用</p>
-                      <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--text)' }}>{b.unused}</p>
+                    <div className="rounded-[6px] border border-neutral-200 bg-white py-1.5 dark:border-neutral-800 dark:bg-[#141414]">
+                      <p className="text-[10.5px] text-neutral-500 dark:text-neutral-400">可用</p>
+                      <p className="tabular-nums text-xs font-semibold text-neutral-900 dark:text-neutral-100">{b.unused}</p>
                     </div>
-                    <div className="rounded-[6px] border py-1.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                      <p className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>已作废</p>
-                      <p className="tabular-nums text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>{b.disabled}</p>
+                    <div className="rounded-[6px] border border-neutral-200 bg-white py-1.5 dark:border-neutral-800 dark:bg-[#141414]">
+                      <p className="text-[10.5px] text-neutral-500 dark:text-neutral-400">已作废</p>
+                      <p className="tabular-nums text-xs font-semibold text-neutral-500 dark:text-neutral-400">{b.disabled}</p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-wrap items-center gap-2" data-testid="batch-action-group">
                     <CopyButton
-                      size="md"
+                      size="sm"
                       disabled={b.unused === 0}
                       label="复制本批未用"
                       copiedLabel="已复制未用"
                       getText={() => getBatchUnusedCodesText(b.batch)}
                       onCopied={(txt) => onMessage('ok', `已复制批次「${b.batch}」共 ${txt.split('\n').length} 张未用卡密`)}
                       onError={(msg) => onMessage('err', msg)}
-                      className="min-h-[40px] w-full"
                     />
                     <button
                       type="button"
                       onClick={() => void openDetail(b, 'all')}
-                      className="touch-manipulation inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium hover:bg-[var(--surface-hover)]"
-                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                      className="touch-manipulation inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[5px] border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
                     >
                       <Eye className="h-3.5 w-3.5" />
                       <span>查看明细</span>
                     </button>
                     <a
                       href={csvUrl}
-                      className="touch-manipulation inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium"
-                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                      className="touch-manipulation inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[5px] border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>导出 CSV</span>
                     </a>
                     <a
                       href={txtUrl}
-                      className="touch-manipulation inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium"
-                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                      className="touch-manipulation inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[5px] border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
                     >
                       <FileText className="h-3.5 w-3.5" />
                       <span>导出 TXT</span>
                     </a>
-                  </div>
-
-                  {b.unused > 0 && (
-                    <div className="flex items-center gap-2">
-                      {confirmDisableBatch === b.batch ? (
-                        <>
+                    {b.unused > 0 &&
+                      (confirmDisableBatch === b.batch ? (
+                        <span className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             disabled={busyBatch === b.batch}
                             onClick={() => void handleDisableBatch(b.batch)}
-                            className="touch-manipulation inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
-                            style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                            className="touch-manipulation inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[5px] border border-red-300 bg-red-50 px-2.5 text-xs font-medium text-red-700 disabled:opacity-50 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
                           >
                             <Ban className="h-3.5 w-3.5" />
-                            <span>{busyBatch === b.batch ? '处理中...' : '确认停用剩余卡密'}</span>
+                            <span>{busyBatch === b.batch ? '处理中...' : '确认停用'}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDisableBatch(null)}
-                            className="touch-manipulation inline-flex min-h-[40px] items-center rounded-[6px] border px-3 text-xs"
-                            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-muted)' }}
+                            className="touch-manipulation inline-flex h-8 shrink-0 items-center rounded-[5px] border border-neutral-200 bg-white px-2.5 text-xs text-neutral-600 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-300"
                           >
                             取消
                           </button>
-                        </>
+                        </span>
                       ) : (
                         <button
                           type="button"
                           disabled={busyBatch === b.batch}
                           onClick={() => setConfirmDisableBatch(b.batch)}
-                          className="touch-manipulation inline-flex min-h-[40px] w-full items-center justify-center gap-1 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
-                          style={{ borderColor: 'var(--danger)', backgroundColor: 'var(--surface)', color: 'var(--danger)' }}
+                          data-testid="batch-disable-btn"
+                          className="touch-manipulation inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[5px] border border-red-200 bg-white px-2.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:bg-[#141414] dark:text-red-400 dark:hover:bg-red-950/40"
                         >
                           <Ban className="h-3.5 w-3.5" />
                           <span>停用剩余卡密 ({b.unused})</span>
                         </button>
-                      )}
-                    </div>
-                  )}
+                      ))}
+                  </div>
                 </div>
               )
             })}
           </div>
 
-          {/* 平板 / PC 视图：完整宽表格 */}
-          <div className="hidden overflow-x-auto rounded-[8px] border @2xl:block" style={{ borderColor: 'var(--border)' }}>
+          {/* 桌面宽屏视图 (>=1024px)：紧凑表格，操作按钮自然宽度 */}
+          <div className="hidden overflow-x-auto rounded-[8px] border border-neutral-200 lg:block dark:border-neutral-800">
             <table className="w-full min-w-[780px] border-collapse text-left text-xs">
               <thead>
-                <tr
-                  className="border-b text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--surface-subtle)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
+                <tr className="border-b border-neutral-200 bg-neutral-50 text-[11px] text-neutral-500 dark:border-neutral-800 dark:bg-[#18181b] dark:text-neutral-400">
                   <th className="px-3.5 py-2.5 font-medium">批次 / 渠道备注</th>
                   <th className="px-3 py-2.5 font-medium">总数</th>
                   <th className="px-3 py-2.5 font-medium">已核销</th>
@@ -382,36 +369,36 @@ export function AdminRedeemBatchesPanel({
                   <th className="px-3.5 py-2.5 text-right font-medium">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border)]">
+              <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
                 {batches.map((b) => {
                   const csvUrl = getBatchExportUrl(b.batch, 'csv')
                   const txtUrl = getBatchExportUrl(b.batch, 'txt')
                   return (
-                    <tr key={b.batch} className="hover:bg-[var(--surface-subtle)]">
-                      <td className="px-3.5 py-2.5 font-medium" style={{ color: 'var(--text)' }}>
+                    <tr key={b.batch} className="hover:bg-neutral-50 dark:hover:bg-[#18181b]">
+                      <td className="px-3.5 py-2.5 font-medium text-neutral-900 dark:text-neutral-100">
                         {b.batch}
                       </td>
-                      <td className="tabular-nums px-3 py-2.5" style={{ color: 'var(--text-body)' }}>
+                      <td className="tabular-nums px-3 py-2.5 text-neutral-700 dark:text-neutral-300">
                         {b.total}
                       </td>
-                      <td className="tabular-nums px-3 py-2.5" style={{ color: 'var(--success)' }}>
+                      <td className="tabular-nums px-3 py-2.5 text-emerald-600 dark:text-emerald-400">
                         {b.used}
                       </td>
-                      <td className="tabular-nums px-3 py-2.5" style={{ color: 'var(--text)' }}>
+                      <td className="tabular-nums px-3 py-2.5 text-neutral-900 dark:text-neutral-100">
                         {b.unused}
                       </td>
-                      <td className="tabular-nums px-3 py-2.5" style={{ color: 'var(--text-muted)' }}>
+                      <td className="tabular-nums px-3 py-2.5 text-neutral-500 dark:text-neutral-400">
                         {b.disabled}
                       </td>
-                      <td className="tabular-nums px-3 py-2.5 font-semibold" style={{ color: 'var(--text)' }}>
+                      <td className="tabular-nums px-3 py-2.5 font-semibold text-neutral-900 dark:text-neutral-100">
                         {b.redeemRate}%
                       </td>
                       <td className="px-3.5 py-2.5 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5" data-testid="batch-action-group">
                           <CopyButton
                             size="sm"
                             disabled={b.unused === 0}
-                            label="复制本批未用卡密"
+                            label="复制本批未用"
                             copiedLabel="已复制"
                             getText={() => getBatchUnusedCodesText(b.batch)}
                             onCopied={(txt) => onMessage('ok', `已复制批次「${b.batch}」共 ${txt.split('\n').length} 张未用卡密`)}
@@ -420,37 +407,33 @@ export function AdminRedeemBatchesPanel({
                           <button
                             type="button"
                             onClick={() => void openDetail(b, 'all')}
-                            className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2.5 text-[11px] font-medium hover:bg-[var(--surface-hover)]"
-                            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                            className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[5px] border border-neutral-200 bg-white px-2.5 text-[11px] font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
                           >
                             <Eye className="h-3 w-3" />
                             <span>查看明细</span>
                           </button>
                           <a
-                            href={txtUrl}
-                            className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2.5 text-[11px] font-medium hover:bg-[var(--surface-hover)]"
-                            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-                          >
-                            <FileText className="h-3 w-3" />
-                            <span>导出 TXT</span>
-                          </a>
-                          <a
                             href={csvUrl}
-                            className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2.5 text-[11px] font-medium hover:bg-[var(--surface-hover)]"
-                            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                            className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[5px] border border-neutral-200 bg-white px-2.5 text-[11px] font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
                           >
                             <Download className="h-3 w-3" />
                             <span>导出 CSV</span>
                           </a>
-                          {b.unused > 0 && (
-                            confirmDisableBatch === b.batch ? (
+                          <a
+                            href={txtUrl}
+                            className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[5px] border border-neutral-200 bg-white px-2.5 text-[11px] font-medium text-neutral-900 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-100 dark:hover:bg-neutral-800"
+                          >
+                            <FileText className="h-3 w-3" />
+                            <span>导出 TXT</span>
+                          </a>
+                          {b.unused > 0 &&
+                            (confirmDisableBatch === b.batch ? (
                               <span className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
                                   disabled={busyBatch === b.batch}
                                   onClick={() => void handleDisableBatch(b.batch)}
-                                  className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2.5 text-[11px] font-medium disabled:opacity-50"
-                                  style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                                  className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[5px] border border-red-300 bg-red-50 px-2.5 text-[11px] font-medium text-red-700 disabled:opacity-50 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
                                 >
                                   <Ban className="h-3 w-3" />
                                   <span>{busyBatch === b.batch ? '处理中...' : '确认停用'}</span>
@@ -458,8 +441,7 @@ export function AdminRedeemBatchesPanel({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDisableBatch(null)}
-                                  className="touch-manipulation inline-flex min-h-8 items-center rounded-[5px] border px-2 text-[11px]"
-                                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                                  className="touch-manipulation inline-flex h-8 shrink-0 items-center rounded-[5px] border border-neutral-200 bg-white px-2 text-[11px] text-neutral-600 dark:border-neutral-700 dark:bg-[#141414] dark:text-neutral-300"
                                 >
                                   取消
                                 </button>
@@ -469,14 +451,13 @@ export function AdminRedeemBatchesPanel({
                                 type="button"
                                 disabled={busyBatch === b.batch}
                                 onClick={() => setConfirmDisableBatch(b.batch)}
-                                className="touch-manipulation inline-flex min-h-8 items-center gap-1 rounded-[5px] border px-2.5 text-[11px] font-medium disabled:opacity-50"
-                                style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                                data-testid="batch-disable-btn"
+                                className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[5px] border border-red-200 bg-white px-2.5 text-[11px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/60 dark:bg-[#141414] dark:text-red-400 dark:hover:bg-red-950/40"
                               >
                                 <Ban className="h-3 w-3" />
                                 <span>{busyBatch === b.batch ? '处理中...' : '停用剩余卡密'}</span>
                               </button>
-                            )
-                          )}
+                            ))}
                         </div>
                       </td>
                     </tr>
@@ -488,30 +469,27 @@ export function AdminRedeemBatchesPanel({
         </>
       )}
 
-      {/* 批次卡密明细抽屉 */}
+      {/* 批次卡密明细抽屉（带 dc-admin-embed 作用域 + 显式不透明实色背景） */}
       {detailBatch &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[60] flex justify-end"
+            className="dc-admin-embed fixed inset-0 z-[90] flex justify-end"
             role="dialog"
             aria-modal="true"
             aria-label={`批次「${detailBatch.batch}」卡密明细`}
           >
             <div
-              className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
+              className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
               onClick={() => setDetailBatch(null)}
             />
-            <div
-              className="animate-drawer-right relative z-10 flex h-full w-[520px] max-w-[94vw] flex-col border-l"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-            >
-              <div className="flex items-center justify-between gap-2 border-b px-5 py-4" style={{ borderColor: 'var(--border)' }}>
+            <div className="relative z-10 flex h-full w-[520px] max-w-[94vw] flex-col border-l border-neutral-200 bg-white text-neutral-900 shadow-2xl dark:border-neutral-800 dark:bg-[#141414] dark:text-neutral-100">
+              <div className="flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-5 py-4 dark:border-neutral-800 dark:bg-[#141414]">
                 <div className="min-w-0">
-                  <h3 className="truncate text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  <h3 className="truncate text-base font-semibold text-neutral-900 dark:text-neutral-100">
                     {detailBatch.batch}
                   </h3>
-                  <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <p className="tabular-nums text-xs text-neutral-500 dark:text-neutral-400">
                     共 {detailBatch.total} 张 · 可用 {detailBatch.unused} · 已用 {detailBatch.used} · 已作废 {detailBatch.disabled}
                   </p>
                 </div>
@@ -519,31 +497,31 @@ export function AdminRedeemBatchesPanel({
                   type="button"
                   onClick={() => setDetailBatch(null)}
                   aria-label="关闭卡密明细抽屉"
-                  className="touch-manipulation inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border hover:bg-[var(--surface-hover)]"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                  className="touch-manipulation inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:border-neutral-800 dark:bg-[#1a1a1d] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-5 py-3 dark:border-neutral-800 dark:bg-[#141414]">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {([
-                    { key: 'all', label: '全部' },
-                    { key: 'unused', label: '未使用' },
-                    { key: 'used', label: '已使用' },
-                    { key: 'disabled', label: '已作废' },
-                  ] as const).map((tab) => (
+                  {(
+                    [
+                      { key: 'all', label: '全部' },
+                      { key: 'unused', label: '未使用' },
+                      { key: 'used', label: '已使用' },
+                      { key: 'disabled', label: '已作废' },
+                    ] as const
+                  ).map((tab) => (
                     <button
                       key={tab.key}
                       type="button"
                       onClick={() => void openDetail(detailBatch, tab.key)}
-                      className="touch-manipulation min-h-8 rounded-[5px] border px-2.5 text-xs font-medium transition-colors"
-                      style={
+                      className={`touch-manipulation h-8 rounded-[5px] border px-2.5 text-xs font-medium transition-colors ${
                         detailStatus === tab.key
-                          ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                          : { backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
-                      }
+                          ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-950'
+                          : 'border-neutral-200 bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300'
+                      }`}
                     >
                       {tab.label}
                     </button>
@@ -560,36 +538,33 @@ export function AdminRedeemBatchesPanel({
                 />
               </div>
 
-              <div className="flex-1 overflow-y-auto p-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+              <div className="flex-1 overflow-y-auto bg-white p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] dark:bg-[#141414]">
                 {loadingDetail ? (
-                  <div className="flex items-center justify-center py-12 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div className="flex items-center justify-center py-12 text-xs text-neutral-500 dark:text-neutral-400">
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     正在读取本批卡密明细...
                   </div>
                 ) : detailItems.length === 0 ? (
-                  <p className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <p className="py-10 text-center text-xs text-neutral-500 dark:text-neutral-400">
                     当前筛选状态下暂无卡密
                   </p>
                 ) : (
-                  <div className="divide-y divide-[var(--border)] rounded-[8px] border" style={{ borderColor: 'var(--border)' }}>
+                  <div className="divide-y divide-neutral-200 rounded-[8px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                     {detailItems.map((item) => {
                       const st = CODE_STATUS_META[item.status] || CODE_STATUS_META.unused
                       return (
                         <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-2.5 text-xs">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <code className="truncate font-mono text-[12.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                              <code className="whitespace-nowrap font-mono text-xs font-semibold text-neutral-900 dark:text-neutral-100">
                                 {item.code}
                               </code>
-                              <span
-                                className="shrink-0 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold"
-                                style={{ backgroundColor: st.bg, color: st.color }}
-                              >
+                              <span className={`shrink-0 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold ${st.className}`}>
                                 {st.label}
                               </span>
                             </div>
-                            <p className="tabular-nums mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {item.durationDays === 0 ? '永久 VIP' : `${item.durationDays} 天 VIP`}
+                            <p className="tabular-nums mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                              {item.durationDays === 0 ? '永久' : `${item.durationDays} 天`}
                             </p>
                           </div>
                           <CopyButton

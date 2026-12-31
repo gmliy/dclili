@@ -243,6 +243,9 @@ export const Users: CollectionConfig = {
           pickerAppearance: 'dayAndTime',
           displayFormat: 'yyyy-MM-dd HH:mm',
         },
+        components: {
+          Cell: '/components/payload/UserVipExpiresCell#UserVipExpiresCell',
+        },
       },
     },
     {

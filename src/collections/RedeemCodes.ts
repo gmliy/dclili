@@ -81,6 +81,9 @@ export const RedeemCodes: CollectionConfig = {
       max: 3650,
       admin: {
         description: '填 0 表示永久 VIP；月卡 30 天 / 季卡 90 天 / 年卡 365 天，兑换后自动叠加到用户到期时间',
+        components: {
+          Cell: '/components/payload/RedeemDurationCell#RedeemDurationCell',
+        },
       },
     },
     {

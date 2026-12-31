@@ -937,6 +937,14 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     }
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
 
+    if (routePath === '/admin/collections/users') {
+      await checkUsersAdminRefactor(authPage, vpName)
+    }
+
+    if (routePath === '/admin/collections/redeem-codes') {
+      await checkRedeemCodesAdminRefactor(authPage, vpName)
+    }
+
     if (routePath === '/admin/collections/videos' && !isMobile) {
       await authPage.screenshot({
         path: path.join(SCREENSHOT_DIR, 'admin-collection-list-desktop.png'),
@@ -1270,6 +1278,174 @@ async function checkBatchResponsive(page, vpName, isMobile) {
   }
 }
 
+async function checkUsersAdminRefactor(page, vpName) {
+  const toolbarInfo = await page.evaluate(() => {
+    const btns = Array.from(document.querySelectorAll('.dc-list-toolbar button')).map((el) =>
+      (el.textContent || '').trim(),
+    )
+    const hasGrant = btns.some((t) => t.includes('发放 VIP') && !t.includes('快捷 VIP 发放'))
+    const hasManage = btns.some((t) => t.includes('账号管控') && !t.includes('高级用户管控'))
+    const hasLegacy = btns.some((t) => t.includes('快捷 VIP 发放') || t.includes('高级用户管控'))
+    return { btns, hasGrant, hasManage, hasLegacy }
+  })
+  if (toolbarInfo.hasGrant && toolbarInfo.hasManage && !toolbarInfo.hasLegacy) {
+    pass(`[${vpName}] /admin/collections/users toolbar labels`, JSON.stringify(toolbarInfo.btns))
+  } else {
+    fail(`[${vpName}] /admin/collections/users toolbar labels`, JSON.stringify(toolbarInfo))
+  }
+
+  // Open 账号管控 panel
+  const manageToggle = page.locator('.dc-list-toolbar button', { hasText: '账号管控' }).first()
+  await manageToggle.click()
+  await page.locator('[data-testid="user-manage-btn"]').first().waitFor({ state: 'visible', timeout: 15000 })
+
+  const panelMetrics = await page.evaluate(() => {
+    const refreshBtn = document.querySelector('[data-testid="users-refresh-btn"]')
+    const manageBtn = document.querySelector('[data-testid="user-manage-btn"]')
+    const rRect = refreshBtn ? refreshBtn.getBoundingClientRect() : null
+    const mRect = manageBtn ? manageBtn.getBoundingClientRect() : null
+    return {
+      refreshWidth: rRect ? Math.round(rRect.width) : 0,
+      manageText: manageBtn ? (manageBtn.textContent || '').trim() : '',
+      manageWidth: mRect ? Math.round(mRect.width) : 0,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+  if (
+    panelMetrics.refreshWidth > 0 &&
+    panelMetrics.refreshWidth <= 44 &&
+    panelMetrics.manageText === '管理账号' &&
+    panelMetrics.manageWidth > 0 &&
+    panelMetrics.manageWidth < 160 &&
+    panelMetrics.overflow <= 1
+  ) {
+    pass(`[${vpName}] /admin/collections/users panel layout & compact buttons`, JSON.stringify(panelMetrics))
+  } else {
+    fail(`[${vpName}] /admin/collections/users panel layout & compact buttons`, JSON.stringify(panelMetrics))
+  }
+
+  // Open User Detail Drawer and inspect opaque background, tabs, role & revoke VIP controls
+  await page.locator('[data-testid="user-manage-btn"]').first().click()
+  await page.locator('[data-testid="drawer-role-select"]').waitFor({ state: 'visible', timeout: 15000 })
+
+  const drawerMetrics = await page.evaluate(() => {
+    const panel = document.querySelector('[data-testid="user-detail-drawer-panel"]')
+    const panelBg = panel ? getComputedStyle(panel).backgroundColor : ''
+    const isOpaque = Boolean(
+      panelBg &&
+        panelBg !== 'transparent' &&
+        panelBg !== 'rgba(0, 0, 0, 0)' &&
+        !/rgba\([^)]+,\s*0(?:\.0+)?\s*\)/.test(panelBg),
+    )
+    const activeTab = document.querySelector('[data-testid="drawer-record-tabs"] [role="tab"][aria-selected="true"]')
+    const inactiveTab = document.querySelector('[data-testid="drawer-record-tabs"] [role="tab"][aria-selected="false"]')
+    const activeBg = activeTab ? getComputedStyle(activeTab).backgroundColor : ''
+    const inactiveBg = inactiveTab ? getComputedStyle(inactiveTab).backgroundColor : ''
+    const hasRoleSelect = Boolean(document.querySelector('[data-testid="drawer-role-select"]'))
+    const hasRoleSave = Boolean(document.querySelector('[data-testid="drawer-role-save-btn"]'))
+    const hasRevokeVip = Boolean(document.querySelector('[data-testid="drawer-revoke-vip-btn"]'))
+    return {
+      panelBg,
+      isOpaque,
+      activeBg,
+      inactiveBg,
+      tabDistinct: Boolean(activeBg && inactiveBg && activeBg !== inactiveBg),
+      hasRoleSelect,
+      hasRoleSave,
+      hasRevokeVip,
+    }
+  })
+
+  if (
+    drawerMetrics.isOpaque &&
+    drawerMetrics.tabDistinct &&
+    drawerMetrics.hasRoleSelect &&
+    drawerMetrics.hasRoleSave &&
+    drawerMetrics.hasRevokeVip
+  ) {
+    pass(`[${vpName}] /admin/collections/users drawer opaque bg, tabs & controls`, JSON.stringify(drawerMetrics))
+  } else {
+    fail(`[${vpName}] /admin/collections/users drawer opaque bg, tabs & controls`, JSON.stringify(drawerMetrics))
+  }
+
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(150)
+}
+
+async function checkRedeemCodesAdminRefactor(page, vpName) {
+  const pageMetrics = await page.evaluate(() => {
+    const toolbar = document.querySelector('[data-testid="redeem-list-toolbar"]')
+    const toolbarText = (toolbar?.textContent || '').replace(/\s+/g, ' ').trim()
+    const hasCompactLabels =
+      toolbarText.includes('生成卡密') &&
+      toolbarText.includes('批次管理') &&
+      toolbarText.includes('复制未用') &&
+      toolbarText.includes('导出 CSV')
+    const codeEls = Array.from(document.querySelectorAll('.dc-redeem-code-cell code'))
+    const codeNowrap =
+      codeEls.length > 0 &&
+      codeEls.every((el) => {
+        const cs = getComputedStyle(el)
+        const r = el.getBoundingClientRect()
+        return cs.whiteSpace === 'nowrap' && r.height > 0 && r.height <= 28
+      })
+    const durationCells = Array.from(document.querySelectorAll('td.cell-durationDays'))
+    const hasBareZero = durationCells.some((td) => (td.textContent || '').trim() === '0')
+    const hasForeverLabel = durationCells.some((td) => (td.textContent || '').includes('永久'))
+    return {
+      hasCompactLabels,
+      codeCount: codeEls.length,
+      codeNowrap,
+      durationCellCount: durationCells.length,
+      hasBareZero,
+      hasForeverLabel,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+
+  if (
+    pageMetrics.hasCompactLabels &&
+    pageMetrics.codeNowrap &&
+    !pageMetrics.hasBareZero &&
+    pageMetrics.hasForeverLabel &&
+    pageMetrics.overflow <= 1
+  ) {
+    pass(`[${vpName}] /admin/collections/redeem-codes toolbar, nowrap code & duration formatting`, JSON.stringify(pageMetrics))
+  } else {
+    fail(`[${vpName}] /admin/collections/redeem-codes toolbar, nowrap code & duration formatting`, JSON.stringify(pageMetrics))
+  }
+
+  // Open 批次管理 and verify buttons are NOT stretched to 100% width
+  const batchToggle = page.locator('[data-testid="redeem-list-toolbar"] button', { hasText: '批次管理' }).first()
+  await batchToggle.click()
+  await page.locator('[data-testid="redeem-batches-panel"]').waitFor({ state: 'visible', timeout: 15000 })
+  await page.locator('[data-testid="batch-disable-btn"]').first().waitFor({ state: 'visible', timeout: 15000 })
+
+  const batchMetrics = await page.evaluate(() => {
+    const disableBtns = Array.from(document.querySelectorAll('[data-testid="batch-disable-btn"]')).filter(
+      (el) => el.getBoundingClientRect().width > 0,
+    )
+    const maxDisableWidth = disableBtns.reduce((max, el) => Math.max(max, Math.round(el.getBoundingClientRect().width)), 0)
+    return {
+      visibleCount: disableBtns.length,
+      maxDisableWidth,
+      vw: window.innerWidth,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+
+  if (
+    batchMetrics.visibleCount >= 1 &&
+    batchMetrics.maxDisableWidth > 0 &&
+    batchMetrics.maxDisableWidth < Math.min(240, batchMetrics.vw * 0.7) &&
+    batchMetrics.overflow <= 1
+  ) {
+    pass(`[${vpName}] /admin/collections/redeem-codes batch panel compact buttons & no overflow`, JSON.stringify(batchMetrics))
+  } else {
+    fail(`[${vpName}] /admin/collections/redeem-codes batch panel compact buttons & no overflow`, JSON.stringify(batchMetrics))
+  }
+}
+
 async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   console.log(`\n=== Running Playwright Admin Tablet Suite: ${vpName} (${viewport.width}x${viewport.height}) ===`)
   const authCtx = await browser.newContext({
@@ -1312,6 +1488,8 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   }
 
   const customAdminViews = [
+    '/admin/collections/users',
+    '/admin/collections/redeem-codes',
     '/admin/globals/site-settings',
     '/admin/globals/system-integrations',
     '/admin/moderation',
@@ -1325,6 +1503,14 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
     await checkOverflowAndControls(page, `[${vpName}] ${routePath}`, false)
+
+    if (routePath === '/admin/collections/users') {
+      await checkUsersAdminRefactor(page, vpName)
+    }
+
+    if (routePath === '/admin/collections/redeem-codes') {
+      await checkRedeemCodesAdminRefactor(page, vpName)
+    }
 
     if (routePath === '/admin/globals/site-settings') {
       await checkSiteSettingsRiskTabAndLayout(page, vpName, false)
@@ -4209,7 +4395,23 @@ async function main() {
   }
   let seededReportId = null
   let seededNotifyReportId = null
+  let seededRedeemCodeId = null
   try {
+    // Seed a temporary permanent (durationDays=0) redeem code for UI verification
+    const createRc = await fetch(`${BASE_URL}/api/redeem-codes`, {
+      method: 'POST',
+      headers: apiAuthHeaders,
+      body: JSON.stringify({
+        durationDays: 0,
+        status: 'unused',
+        note: 'CI验收永久卡批次',
+      }),
+    })
+    const rcJson = await createRc.json().catch(() => ({}))
+    seededRedeemCodeId = rcJson?.doc?.id ?? null
+    if (!seededRedeemCodeId) {
+      fail('Seed test redeem code for UI check', `status=${createRc.status}, body=${JSON.stringify(rcJson)}`)
+    }
     let adminId = null
     try {
       const jwtPayload = JSON.parse(Buffer.from(token.split('.')[1] || '', 'base64url').toString('utf8'))
@@ -4322,6 +4524,12 @@ async function main() {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {
       await fetch(`${BASE_URL}/api/reports/${rid}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Authorization: `JWT ${token}`, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+    if (seededRedeemCodeId) {
+      await fetch(`${BASE_URL}/api/redeem-codes/${seededRedeemCodeId}`, {
         method: 'DELETE',
         headers: { Cookie: cookieHeader, Authorization: `JWT ${token}`, Origin: BASE_URL },
       }).catch(() => {})

@@ -32,6 +32,7 @@ import { DocumentPreviewButton as DocumentPreviewButton_2b4c6d8e0f1a3b5c7d9e0f1a
 import { EncryptedSecretField as EncryptedSecretField_e1f2a3b4c5d6e7f8091a2b3c4d5e6f70 } from '../../../components/payload/EncryptedSecretField'
 import { FieldCopyAction as FieldCopyAction_3c5d7e9f1a2b4c6d8e0f1a2b3c4d5e6f } from '../../../components/payload/FieldCopyAction'
 import { RedeemCodeCell as RedeemCodeCell_4d6e8f0a2b3c5d7e9f0a1b2c3d4e5f60 } from '../../../components/payload/RedeemCodeCell'
+import { RedeemDurationCell as RedeemDurationCell_5c7d9e1f2a3b4c5d6e7f8a9b0c1d2e3f } from '../../../components/payload/RedeemDurationCell'
 import { RedeemListActions as RedeemListActions_5e7f9a1b3c4d6e8f0a1b2c3d4e5f6071 } from '../../../components/payload/RedeemListActions'
 import { RedeemListDescription as RedeemListDescription_6f8a0b2c4d5e7f9a1b2c3d4e5f607182 } from '../../../components/payload/RedeemListDescription'
 import { RedeemUsedByCell as RedeemUsedByCell_a9b8c7d6e5f43210fedcba9876543210 } from '../../../components/payload/RedeemUsedByCell'
@@ -41,6 +42,7 @@ import { IntegrationsTestField as IntegrationsTestField_8a1b2c3d4e5f6a7b8c9d0e1f
 import { OrderListActions as OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e } from '../../../components/payload/OrderListActions'
 import { SiteNotifyToolsField as SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f } from '../../../components/payload/SiteNotifyToolsField'
 import { UserListActions as UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80 } from '../../../components/payload/UserListActions'
+import { UserVipExpiresCell as UserVipExpiresCell_ce6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b } from '../../../components/payload/UserVipExpiresCell'
 import { AnalyticsView as AnalyticsView_ce5f6a7b8c9d0e1f2a3b4c5d6e7f8091 } from '../../../components/payload/views/AnalyticsView'
 import { BatchToolsView as BatchToolsView_df6a7b8c9d0e1f2a3b4c5d6e7f8091a2 } from '../../../components/payload/views/BatchToolsView'
 import { MaintenanceView as MaintenanceView_e07b8c9d0e1f2a3b4c5d6e7f8091a2b3 } from '../../../components/payload/views/MaintenanceView'
@@ -84,6 +86,7 @@ export const importMap = {
   "/components/payload/EncryptedSecretField#EncryptedSecretField": EncryptedSecretField_e1f2a3b4c5d6e7f8091a2b3c4d5e6f70,
   "/components/payload/FieldCopyAction#FieldCopyAction": FieldCopyAction_3c5d7e9f1a2b4c6d8e0f1a2b3c4d5e6f,
   "/components/payload/RedeemCodeCell#RedeemCodeCell": RedeemCodeCell_4d6e8f0a2b3c5d7e9f0a1b2c3d4e5f60,
+  "/components/payload/RedeemDurationCell#RedeemDurationCell": RedeemDurationCell_5c7d9e1f2a3b4c5d6e7f8a9b0c1d2e3f,
   "/components/payload/RedeemListActions#RedeemListActions": RedeemListActions_5e7f9a1b3c4d6e8f0a1b2c3d4e5f6071,
   "/components/payload/RedeemListDescription#RedeemListDescription": RedeemListDescription_6f8a0b2c4d5e7f9a1b2c3d4e5f607182,
   "/components/payload/RedeemUsedByCell#RedeemUsedByCell": RedeemUsedByCell_a9b8c7d6e5f43210fedcba9876543210,
@@ -93,6 +96,7 @@ export const importMap = {
   "/components/payload/OrderListActions#OrderListActions": OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e,
   "/components/payload/SiteNotifyToolsField#SiteNotifyToolsField": SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f,
   "/components/payload/UserListActions#UserListActions": UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80,
+  "/components/payload/UserVipExpiresCell#UserVipExpiresCell": UserVipExpiresCell_ce6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b,
   "/components/payload/views/AnalyticsView#AnalyticsView": AnalyticsView_ce5f6a7b8c9d0e1f2a3b4c5d6e7f8091,
   "/components/payload/views/BatchToolsView#BatchToolsView": BatchToolsView_df6a7b8c9d0e1f2a3b4c5d6e7f8091a2,
   "/components/payload/views/MaintenanceView#MaintenanceView": MaintenanceView_e07b8c9d0e1f2a3b4c5d6e7f8091a2b3,

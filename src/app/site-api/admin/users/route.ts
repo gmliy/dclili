@@ -93,15 +93,59 @@ export async function GET(request: Request) {
         }),
       ])
 
+      const rawComments = commentsRes.docs as Comment[]
+      const targetIdsByType: Record<'videos' | 'galleries' | 'articles', number[]> = {
+        videos: [],
+        galleries: [],
+        articles: [],
+      }
+      for (const c of rawComments) {
+        if (
+          (c.targetType === 'videos' || c.targetType === 'galleries' || c.targetType === 'articles') &&
+          Number.isInteger(c.targetId) &&
+          c.targetId > 0
+        ) {
+          targetIdsByType[c.targetType].push(c.targetId)
+        }
+      }
+
+      const slugMap = new Map<string, { slug: string; title: string }>()
+      await Promise.all(
+        (['videos', 'galleries', 'articles'] as const).map(async (col) => {
+          const ids = Array.from(new Set(targetIdsByType[col]))
+          if (ids.length === 0) return
+          const resDocs = await payload
+            .find({
+              collection: col,
+              where: { id: { in: ids } },
+              limit: ids.length,
+              pagination: false,
+              depth: 0,
+              select: { slug: true, title: true } as never,
+              overrideAccess: true,
+            })
+            .catch(() => null)
+          if (!resDocs) return
+          for (const d of resDocs.docs as Array<{ id: number; slug?: string | null; title?: string | null }>) {
+            slugMap.set(`${col}:${d.id}`, {
+              slug: typeof d.slug === 'string' ? d.slug : '',
+              title: typeof d.title === 'string' ? d.title : '',
+            })
+          }
+        }),
+      )
+
       return NextResponse.json(
         {
           ok: true,
+          currentAdminId: admin.id,
           user: {
             id: target.id,
             email: target.email,
             nickname: target.nickname || '',
             displayName: getDisplayName(target),
             role: target.role,
+            isSelf: target.id === admin.id,
             isVipActive: hasVipAccess(target),
             vipExpiresAt: target.vipExpiresAt || null,
             vipDaysLeft: getVipRemainingDays(target),
@@ -123,14 +167,23 @@ export async function GET(request: Request) {
             createdAt: o.createdAt,
             paidAt: o.paidAt || null,
           })),
-          comments: (commentsRes.docs as Comment[]).map((c) => ({
-            id: c.id,
-            targetType: c.targetType,
-            targetId: c.targetId,
-            content: c.content,
-            approved: c.approved !== false,
-            createdAt: c.createdAt,
-          })),
+          comments: rawComments.map((c) => {
+            const meta = slugMap.get(`${c.targetType}:${c.targetId}`)
+            const routePrefix = c.targetType === 'galleries' ? 'photos' : c.targetType
+            const targetUrl = meta?.slug
+              ? `/${routePrefix}/${encodeURIComponent(meta.slug)}`
+              : `/admin/collections/${c.targetType}/${c.targetId}`
+            return {
+              id: c.id,
+              targetType: c.targetType,
+              targetId: c.targetId,
+              targetTitle: meta?.title || '',
+              targetUrl,
+              content: c.content,
+              approved: c.approved !== false,
+              createdAt: c.createdAt,
+            }
+          }),
           redeemCodes: (codesRes.docs as RedeemCode[]).map((rc) => ({
             id: rc.id,
             code: rc.code,
@@ -245,8 +298,9 @@ export async function POST(request: Request) {
   try {
     const rawBody = await request.json().catch(() => null)
     const body = (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {}) as {
-      action?: 'ban' | 'unban' | 'reset_password' | 'grant_vip'
+      action?: 'ban' | 'unban' | 'reset_password' | 'grant_vip' | 'set_role' | 'revoke_vip'
       userId?: number
+      role?: 'member' | 'vip' | 'admin'
       reason?: string
       newPassword?: string
       durationDays?: number
@@ -424,6 +478,94 @@ export async function POST(request: Request) {
             ? `已为 ${target.email} 延期 VIP，当前有效期至 ${formatDate(nextExpiry)}`
             : `已为 ${target.email} 开通永久 VIP`,
         },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'set_role') {
+      const nextRole = body.role
+      if (nextRole !== 'member' && nextRole !== 'vip' && nextRole !== 'admin') {
+        return NextResponse.json({ error: '无效的用户角色' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+      if (target.id === admin.id && nextRole !== 'admin') {
+        return NextResponse.json({ error: '禁止降权当前登录的管理员账号' }, { status: 400, headers: PRIVATE_NO_STORE })
+      }
+      if (target.role === nextRole) {
+        return NextResponse.json({ ok: true, message: '用户角色未发生变化' }, { headers: PRIVATE_NO_STORE })
+      }
+
+      await payload.update({
+        collection: 'users',
+        id: target.id,
+        data: {
+          role: nextRole,
+          ...(nextRole === 'member' ? { vipExpiresAt: null } : {}),
+        },
+        overrideAccess: true,
+      })
+
+      const roleNameMap: Record<'member' | 'vip' | 'admin', string> = {
+        member: '普通用户',
+        vip: 'VIP 会员',
+        admin: '管理员',
+      }
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_role_change',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `调整用户 ${target.email} 角色：${roleNameMap[target.role]} -> ${roleNameMap[nextRole]}`,
+        details: { userId: target.id, email: target.email, fromRole: target.role, toRole: nextRole },
+      })
+
+      return NextResponse.json(
+        { ok: true, message: `已将 ${target.email} 的角色更新为「${roleNameMap[nextRole]}」` },
+        { headers: PRIVATE_NO_STORE },
+      )
+    }
+
+    if (body.action === 'revoke_vip') {
+      if (target.id === admin.id || target.role === 'admin') {
+        return NextResponse.json(
+          { error: '管理员账号不支持直接回收 VIP，请先调整角色' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
+
+      await withLock(`user:vip:${target.id}`, async () => {
+        await payload.update({
+          collection: 'users',
+          id: target.id,
+          data: {
+            role: 'member',
+            vipExpiresAt: null,
+          },
+          overrideAccess: true,
+        })
+      })
+
+      await createNotification({
+        recipientId: target.id,
+        actorId: admin.id,
+        type: 'vip',
+        title: 'VIP 会员权益已回收',
+        message: '管理员已取消你的 VIP 会员权益，如有疑问请联系站点管理员。',
+        link: '/account',
+      })
+
+      await recordAdminAudit({
+        payload,
+        operator: admin,
+        action: 'user_revoke_vip',
+        targetType: 'users',
+        targetCount: 1,
+        summary: `取消/回收用户 ${target.email} 的 VIP 权益`,
+        details: { userId: target.id, email: target.email, prevRole: target.role, prevVipExpiresAt: target.vipExpiresAt || null },
+      })
+
+      return NextResponse.json(
+        { ok: true, message: `已取消并清零 ${target.email} 的 VIP 权益` },
         { headers: PRIVATE_NO_STORE },
       )
     }

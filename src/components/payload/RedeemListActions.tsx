@@ -7,9 +7,28 @@ import React, { useCallback, useMemo, useState } from 'react'
 
 import { CopyButton, copyTextToClipboard } from '@/components/ui/CopyButton'
 
+function RedeemBatchesSkeleton() {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="正在加载批次管理面板">
+      <div className="flex items-center justify-between gap-2">
+        <div className="h-5 w-48 animate-pulse rounded bg-neutral-200/70 dark:bg-neutral-800/70" />
+        <div className="h-8 w-20 animate-pulse rounded-[6px] bg-neutral-200/70 dark:bg-neutral-800/70" />
+      </div>
+      <div className="space-y-2">
+        {[1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="h-[72px] animate-pulse rounded-[8px] border border-neutral-200 bg-neutral-100/70 dark:border-neutral-800 dark:bg-neutral-900/60"
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const AdminRedeemBatchesPanel = dynamic(
   () => import('@/components/AdminRedeemBatchesPanel').then((m) => m.AdminRedeemBatchesPanel),
-  { ssr: false },
+  { ssr: false, loading: () => <RedeemBatchesSkeleton /> },
 )
 
 export function RedeemListActions() {
@@ -78,16 +97,16 @@ export function RedeemListActions() {
   }
 
   return (
-    <div className="dc-admin-embed dc-list-toolbar">
-      <div className="dc-list-toolbar__row">
+    <div className="dc-admin-embed dc-list-toolbar" data-testid="redeem-list-toolbar">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <button
           type="button"
           onClick={() => setActivePanel((p) => (p === 'generate' ? 'none' : 'generate'))}
-          className="dc-list-toolbar__btn dc-list-toolbar__btn--primary"
+          className="dc-list-toolbar__btn dc-list-toolbar__btn--primary justify-center sm:justify-start"
           aria-expanded={activePanel === 'generate'}
         >
           <Plus size={14} strokeWidth={2} />
-          <span>批量生成卡密</span>
+          <span>生成卡密</span>
           <ChevronDown
             size={13}
             className={`transition-transform ${activePanel === 'generate' ? 'rotate-180' : ''}`}
@@ -97,11 +116,11 @@ export function RedeemListActions() {
         <button
           type="button"
           onClick={() => setActivePanel((p) => (p === 'batches' ? 'none' : 'batches'))}
-          className="dc-list-toolbar__btn"
+          className="dc-list-toolbar__btn justify-center sm:justify-start"
           aria-expanded={activePanel === 'batches'}
         >
           <Ticket size={14} strokeWidth={1.8} />
-          <span>批次核销与导出</span>
+          <span>批次管理</span>
           <ChevronDown
             size={13}
             className={`transition-transform ${activePanel === 'batches' ? 'rotate-180' : ''}`}
@@ -112,22 +131,20 @@ export function RedeemListActions() {
           type="button"
           disabled={unusedCodes.length === 0}
           onClick={() => void handleCopyPageUnused()}
-          className="dc-list-toolbar__btn"
+          className="dc-list-toolbar__btn justify-center sm:justify-start"
         >
           {copiedCount !== null ? <Check size={14} strokeWidth={2.2} /> : <Copy size={14} strokeWidth={2} />}
           <span>
-            {copiedCount !== null
-              ? `已复制本页 ${copiedCount} 张`
-              : `复制本页未用 (${unusedCodes.length})`}
+            {copiedCount !== null ? `已复制 (${copiedCount})` : `复制未用 (${unusedCodes.length})`}
           </span>
         </button>
 
         <a
           href="/site-api/admin/redeem-codes/manage?status=unused&format=csv"
-          className="dc-list-toolbar__btn"
+          className="dc-list-toolbar__btn justify-center sm:justify-start"
         >
           <Download size={14} strokeWidth={1.8} />
-          <span>导出未用 CSV</span>
+          <span>导出 CSV</span>
         </a>
       </div>
 
@@ -147,8 +164,11 @@ export function RedeemListActions() {
 
       {activePanel === 'generate' ? (
         <div className="dc-list-toolbar__panel space-y-3">
-          <form onSubmit={(e) => void handleGenerate(e)} className="grid grid-cols-1 gap-3 sm:grid-cols-4 sm:items-end">
-            <div>
+          <form
+            onSubmit={(e) => void handleGenerate(e)}
+            className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+          >
+            <div className="w-full sm:w-36 sm:shrink-0">
               <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 生成数量（1-200）
               </label>
@@ -162,7 +182,7 @@ export function RedeemListActions() {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
               />
             </div>
-            <div>
+            <div className="w-full sm:w-40 sm:shrink-0">
               <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 VIP 天数（0=永久）
               </label>
@@ -176,7 +196,7 @@ export function RedeemListActions() {
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
               />
             </div>
-            <div>
+            <div className="min-w-[180px] flex-1">
               <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                 批次备注（选填）
               </label>
@@ -192,7 +212,7 @@ export function RedeemListActions() {
             <button
               type="submit"
               disabled={busy}
-              className="dc-list-toolbar__btn dc-list-toolbar__btn--primary h-9 justify-center"
+              className="dc-list-toolbar__btn dc-list-toolbar__btn--primary h-9 w-full shrink-0 justify-center sm:w-auto sm:px-4"
             >
               {busy ? <Loader2 size={14} className="animate-spin" /> : <Ticket size={14} />}
               <span>{busy ? '生成中...' : '立即生成'}</span>

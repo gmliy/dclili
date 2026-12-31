@@ -17,7 +17,7 @@ export function RedeemCodeCell({ cellData, rowData, linkURL }: RedeemCodeCellPro
   const code = typeof cellData === 'string' ? cellData.trim() : ''
 
   if (!code) {
-    return <span className="dc-cell-muted">—</span>
+    return <span className="dc-cell-muted">-</span>
   }
 
   const href = linkURL || (rowData?.id ? `/admin/collections/redeem-codes/${rowData.id}` : '')
@@ -33,13 +33,13 @@ export function RedeemCodeCell({ cellData, rowData, linkURL }: RedeemCodeCellPro
   }
 
   return (
-    <div className="dc-redeem-code-cell">
+    <div className="dc-redeem-code-cell whitespace-nowrap">
       {href ? (
-        <Link href={href} prefetch={false} className="dc-redeem-code-cell__link">
-          <code>{code}</code>
+        <Link href={href} prefetch={false} className="dc-redeem-code-cell__link whitespace-nowrap font-mono text-xs">
+          <code className="whitespace-nowrap font-mono text-xs">{code}</code>
         </Link>
       ) : (
-        <code className="dc-redeem-code-cell__code">{code}</code>
+        <code className="dc-redeem-code-cell__code whitespace-nowrap font-mono text-xs">{code}</code>
       )}
       <button
         type="button"
@@ -47,10 +47,9 @@ export function RedeemCodeCell({ cellData, rowData, linkURL }: RedeemCodeCellPro
         onMouseDown={(e) => e.stopPropagation()}
         title={copied ? '已复制' : `复制兑换码 ${code}`}
         aria-label={copied ? '已复制' : `复制兑换码 ${code}`}
-        className={`dc-inline-copy-btn ${copied ? 'is-copied' : ''}`}
+        className={`dc-inline-copy-btn dc-inline-copy-btn--icon ${copied ? 'is-copied' : ''}`}
       >
         {copied ? <Check size={12} strokeWidth={2.2} /> : <Copy size={12} strokeWidth={2} />}
-        <span>{copied ? '已复制' : '复制'}</span>
       </button>
     </div>
   )
