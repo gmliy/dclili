@@ -1,6 +1,6 @@
 'use client'
 
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Contrast, Moon, Sun } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import {
@@ -31,7 +31,7 @@ const THEME_OPTIONS: Array<{
 }> = [
   { value: 'light', label: '浅色模式', shortLabel: '浅色', icon: Sun },
   { value: 'dark', label: '深色模式', shortLabel: '深色', icon: Moon },
-  { value: 'system', label: '跟随系统', shortLabel: '系统', icon: Monitor },
+  { value: 'system', label: '跟随系统', shortLabel: '系统', icon: Contrast },
 ]
 
 function useThemeSync() {
@@ -106,7 +106,7 @@ type ThemeToggleProps = {
 export function ThemeToggle({
   className = '',
   iconClassName = 'h-[18px] w-[18px]',
-  strokeWidth = 1.65,
+  strokeWidth = 1.75,
 }: ThemeToggleProps = {}) {
   const { preference, cycleTheme } = useThemeSync()
   const meta = THEME_META[preference]
@@ -124,7 +124,7 @@ export function ThemeToggle({
     >
       <Sun className={`theme-pref-icon-light ${iconClassName}`} strokeWidth={strokeWidth} aria-hidden="true" />
       <Moon className={`theme-pref-icon-dark ${iconClassName}`} strokeWidth={strokeWidth} aria-hidden="true" />
-      <Monitor className={`theme-pref-icon-system ${iconClassName}`} strokeWidth={strokeWidth} aria-hidden="true" />
+      <Contrast className={`theme-pref-icon-system ${iconClassName}`} strokeWidth={strokeWidth} aria-hidden="true" />
     </button>
   )
 }

@@ -21,6 +21,7 @@ import type { AccountBookmarkCardItem } from '@/components/AccountBookmarksManag
 import { AccountTabs, type AccountTabKey } from '@/components/AccountTabs'
 import { ClearHistoryButton } from '@/components/ClearHistoryButton'
 import { CreatorCard } from '@/components/CreatorCard'
+import { getUnreadNotificationCount } from '@/lib/notifications'
 import { formatPrice } from '@/lib/payment'
 import {
   extractCategories,
@@ -295,6 +296,7 @@ export default async function AccountPage({
     myGalleriesRes,
     myArticlesRes,
     initialAvatarUrl,
+    unreadCount,
   ] = await Promise.all([
     payload.find({
       collection: 'bookmarks',
@@ -385,6 +387,7 @@ export default async function AccountPage({
       overrideAccess: true,
     }),
     resolveMediaUrl(user.avatar, 'thumbnail'),
+    getUnreadNotificationCount(user.id),
   ])
 
   const bookmarks = bookmarksRes.docs as Bookmark[]
@@ -678,6 +681,7 @@ export default async function AccountPage({
       {/* 桌面端左 260px 等高名片菜单 + 右 1fr 卡片区；手机/平板端原生 App 通栏布局 */}
       <AccountTabs
         defaultTab={defaultTab}
+        unreadCount={unreadCount}
         user={{
           displayName,
           email: user.email,

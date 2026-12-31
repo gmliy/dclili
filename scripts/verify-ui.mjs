@@ -708,10 +708,30 @@ async function checkThreeStateThemeToggle(page, label, options = {}) {
   await btn.click()
   await page.waitForTimeout(150)
   const s2 = await readState()
-  if (s2.storage === 'system' && s2.menuCount === 0) {
-    pass(`${label} cycle dark -> system`, JSON.stringify(s2))
+  const systemIconCheck = await page.evaluate(() => {
+    const visibleBtns = Array.from(document.querySelectorAll('[data-theme-toggle="cycle"]')).filter((el) => {
+      const r = el.getBoundingClientRect()
+      return r.width > 0 && r.height > 0
+    })
+    const activeBtn = visibleBtns[0]
+    if (!activeBtn) return { ok: false, reason: 'no visible theme toggle' }
+    const sysSvg = activeBtn.querySelector('.theme-pref-icon-system')
+    if (!sysSvg) {
+      // AdminHeaderActions uses inline svg without .theme-pref-icon-system
+      const svg = activeBtn.querySelector('svg')
+      const hasCircle = Boolean(svg?.querySelector('circle'))
+      const hasRect = Boolean(svg?.querySelector('rect'))
+      return { ok: hasCircle && !hasRect, inline: true, hasCircle, hasRect }
+    }
+    const cls = sysSvg.getAttribute('class') || ''
+    const display = getComputedStyle(sysSvg).display
+    const isContrast = cls.includes('lucide-contrast') && !cls.includes('lucide-monitor')
+    return { ok: display !== 'none' && isContrast, cls, display }
+  })
+  if (s2.storage === 'system' && s2.menuCount === 0 && systemIconCheck.ok) {
+    pass(`${label} cycle dark -> system (Contrast icon)`, JSON.stringify({ ...s2, icon: systemIconCheck }))
   } else {
-    fail(`${label} cycle dark -> system`, JSON.stringify(s2))
+    fail(`${label} cycle dark -> system (Contrast icon)`, JSON.stringify({ ...s2, icon: systemIconCheck }))
   }
 
   btn = await ensureToggleVisible()
@@ -2954,20 +2974,103 @@ async function runFrontendPolishSuite(browser, token) {
           }
         }
 
-        // Mobile (375px): mobile drawer main nav excludes 会员
-        const menuBtn = vpPage.locator('button[aria-label="打开菜单"]:visible').first()
+        // Mobile (375px): refactored mobile header (left hamburger, centered logo, right theme+search, no bell) & left drawer (<=260px, no theme toggle)
+        await vpPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
+        const mobileHeaderCheck = await vpPage.evaluate(() => {
+          const vw = window.innerWidth
+          const header = document.querySelector('[data-testid="site-header-inner"]')
+          const menuBtn = header?.querySelector('[data-testid="mobile-menu-trigger"]')
+          const logo = header?.querySelector('[data-testid="site-header-logo"]')
+          const themeBtn = Array.from(header?.querySelectorAll('[data-theme-toggle="cycle"]') || []).find((el) => {
+            const r = el.getBoundingClientRect()
+            return r.width > 0 && r.height > 0
+          })
+          const searchBtn = header?.querySelector('[data-testid="mobile-search-trigger"]')
+          const visibleBell = Array.from(header?.querySelectorAll('a[href="/notifications"]') || []).find((el) => {
+            const r = el.getBoundingClientRect()
+            return r.width > 0 && r.height > 0
+          })
+          if (!header || !menuBtn || !logo || !themeBtn || !searchBtn) {
+            return {
+              ok: false,
+              reason: 'missing mobile header elements',
+              hasMenu: Boolean(menuBtn),
+              hasLogo: Boolean(logo),
+              hasTheme: Boolean(themeBtn),
+              hasSearch: Boolean(searchBtn),
+            }
+          }
+          const mr = menuBtn.getBoundingClientRect()
+          const lr = logo.getBoundingClientRect()
+          const tr = themeBtn.getBoundingClientRect()
+          const sr = searchBtn.getBoundingClientRect()
+          const logoCenterOffset = Math.abs(lr.left + lr.width / 2 - vw / 2)
+          const sysIcon = themeBtn.querySelector('.theme-pref-icon-system')
+          const sysIconCls = sysIcon?.getAttribute('class') || ''
+          const usesContrast = sysIconCls.includes('lucide-contrast') && !sysIconCls.includes('lucide-monitor')
+          return {
+            ok:
+              mr.left >= 0 &&
+              mr.left < 32 &&
+              mr.width >= 40 &&
+              mr.height >= 40 &&
+              logoCenterOffset <= 4 &&
+              tr.left > lr.right - 2 &&
+              tr.right <= sr.left + 4 &&
+              sr.right <= vw &&
+              !visibleBell &&
+              usesContrast,
+            menuLeft: Math.round(mr.left),
+            logoCenterOffset: Math.round(logoCenterOffset * 10) / 10,
+            themeLeft: Math.round(tr.left),
+            searchLeft: Math.round(sr.left),
+            hasVisibleBell: Boolean(visibleBell),
+            usesContrast,
+          }
+        })
+        if (mobileHeaderCheck.ok) {
+          pass(`[Frontend ${vp.name}px] mobile header (left hamburger, centered logo, right theme+search, no bell)`, JSON.stringify(mobileHeaderCheck))
+        } else {
+          fail(`[Frontend ${vp.name}px] mobile header (left hamburger, centered logo, right theme+search, no bell)`, JSON.stringify(mobileHeaderCheck))
+        }
+
+        const menuBtn = vpPage.locator('[data-testid="mobile-menu-trigger"]:visible').first()
         if ((await menuBtn.count()) > 0) {
           await menuBtn.click()
-          const drawerNav = vpPage.locator('[role="dialog"][aria-label="导航菜单"] nav[aria-label="侧边导航"]')
-          await drawerNav.waitFor({ state: 'visible', timeout: 5000 })
-          const drawerHasVip = await drawerNav.locator('a[href="/vip"]').count()
-          if (drawerHasVip === 0) {
-            pass(`[Frontend ${vp.name}px] mobile drawer main nav excludes 会员`, 'vipLinks=0')
+          const drawerAside = vpPage.locator('[data-testid="mobile-nav-drawer"]')
+          await drawerAside.waitFor({ state: 'visible', timeout: 5000 })
+          await vpPage.waitForTimeout(250)
+          const drawerMetrics = await vpPage.evaluate(() => {
+            const aside = document.querySelector('[data-testid="mobile-nav-drawer"]')
+            const nav = aside?.querySelector('nav[aria-label="侧边导航"]')
+            if (!aside || !nav) return { ok: false, reason: 'missing drawer or nav' }
+            const r = aside.getBoundingClientRect()
+            const themeToggleCount = aside.querySelectorAll('[data-theme-toggle="cycle"]').length
+            const vipLinks = nav.querySelectorAll('a[href="/vip"]').length
+            return {
+              ok: Math.round(r.left) === 0 && r.width <= 260 && themeToggleCount === 0 && vipLinks === 0,
+              left: Math.round(r.left),
+              width: Math.round(r.width),
+              themeToggleCount,
+              vipLinks,
+            }
+          })
+          if (drawerMetrics.ok) {
+            pass(`[Frontend ${vp.name}px] left drawer (<=260px, no theme toggle, excludes 会员)`, JSON.stringify(drawerMetrics))
           } else {
-            fail(`[Frontend ${vp.name}px] mobile drawer main nav excludes 会员`, `vipLinks=${drawerHasVip}`)
+            fail(`[Frontend ${vp.name}px] left drawer (<=260px, no theme toggle, excludes 会员)`, JSON.stringify(drawerMetrics))
           }
           await vpPage.locator('[role="dialog"][aria-label="导航菜单"] button[aria-label="关闭菜单"]').first().click()
-          await vpPage.waitForTimeout(150)
+          await vpPage.waitForTimeout(200)
+          const afterCloseCheck = await vpPage.evaluate(() => ({
+            drawerStillOpen: Boolean(document.querySelector('[data-testid="mobile-nav-drawer"]')),
+            overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+          }))
+          if (!afterCloseCheck.drawerStillOpen && afterCloseCheck.overflowPx === 0) {
+            pass(`[Frontend ${vp.name}px] left drawer closes cleanly with no horizontal overflow`, JSON.stringify(afterCloseCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] left drawer closes cleanly with no horizontal overflow`, JSON.stringify(afterCloseCheck))
+          }
         }
 
         // Mobile (375px): gallery 3-mode viewer (单张 / 连看 / 缩略图) & 15-item initial batch
@@ -3041,23 +3144,32 @@ async function runFrontendPolishSuite(browser, token) {
           const tabs = document.querySelector('[data-testid="mobile-underline-tabs"]')
           const vipStrip = document.querySelector('[data-testid="mobile-vip-strip"]')
           const statRow = document.querySelector('[data-testid="mobile-stat-row"]')
+          const notifBtn = document.querySelector('[data-testid="mobile-account-notifications-btn"]')
+          const settingsBtn = document.querySelector('[data-testid="mobile-account-settings-btn"]')
+          const bottomNav = document.querySelector('nav[aria-label="移动端底部导航"]')
+          const bottomNavDots = bottomNav ? bottomNav.querySelectorAll('a span.rounded-full').length : 0
           const tabBtns = tabs ? Array.from(tabs.querySelectorAll('button[role="tab"]')) : []
           const framelessTabs = tabBtns.length === 5 && tabBtns.every((b) => {
             const cs = getComputedStyle(b)
             return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px'
           })
+          const nr = notifBtn?.getBoundingClientRect()
+          const sr = settingsBtn?.getBoundingClientRect()
+          const notifLeftOfSettings = Boolean(nr && sr && nr.width > 0 && nr.right <= sr.left + 4)
           return {
-            ok: Boolean(tabs && vipStrip && statRow && framelessTabs),
+            ok: Boolean(tabs && vipStrip && statRow && framelessTabs && notifLeftOfSettings && bottomNavDots === 0),
             tabCount: tabBtns.length,
             framelessTabs,
             hasVipStrip: Boolean(vipStrip),
             hasStatRow: Boolean(statRow),
+            notifLeftOfSettings,
+            bottomNavDots,
           }
         })
         if (mobileInit.ok) {
-          pass(`[Frontend ${vp.name}px] /account frameless underline tabs, VIP strip & 4-stat row`, JSON.stringify(mobileInit))
+          pass(`[Frontend ${vp.name}px] /account header notifications bell, frameless tabs, VIP strip & clean bottom nav`, JSON.stringify(mobileInit))
         } else {
-          fail(`[Frontend ${vp.name}px] /account frameless underline tabs, VIP strip & 4-stat row`, JSON.stringify(mobileInit))
+          fail(`[Frontend ${vp.name}px] /account header notifications bell, frameless tabs, VIP strip & clean bottom nav`, JSON.stringify(mobileInit))
         }
 
         // Click stat '点赞' and verify underline tab switches to 'likes'

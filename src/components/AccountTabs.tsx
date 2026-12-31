@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  Bell,
   Bookmark,
   ChevronRight,
   Crown,
@@ -41,6 +42,7 @@ type AccountSidebarUser = {
 
 type AccountTabsProps = {
   defaultTab?: AccountTabKey
+  unreadCount?: number
   user: AccountSidebarUser
   counts: {
     bookmarks: number
@@ -69,6 +71,7 @@ const MOBILE_UNDERLINE_TABS: Array<{ key: AccountTabKey; label: string }> = [
 
 export function AccountTabs({
   defaultTab = 'profile',
+  unreadCount = 0,
   user,
   counts,
   profileSlot,
@@ -332,17 +335,43 @@ export function AccountTabs({
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="mobile-account-settings-btn"
-                onClick={() => openMobileSettings('profile')}
-                aria-label="账号设置"
-                title="账号设置"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-subtle)] active:opacity-70"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <Settings className="h-[20px] w-[20px]" strokeWidth={1.7} />
-              </button>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <Link
+                  prefetch={false}
+                  href="/notifications"
+                  data-testid="mobile-account-notifications-btn"
+                  aria-label={unreadCount > 0 ? `消息通知，${unreadCount} 条未读` : '消息通知'}
+                  title="消息通知"
+                  className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-subtle)] active:opacity-70"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Bell className="h-[20px] w-[20px]" strokeWidth={1.7} />
+                  {unreadCount > 0 ? (
+                    <span
+                      data-testid="mobile-account-notifications-badge"
+                      className="absolute right-1.5 top-1.5 flex min-h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none"
+                      style={{
+                        backgroundColor: 'var(--accent)',
+                        color: 'var(--accent-ink)',
+                      }}
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  ) : null}
+                </Link>
+
+                <button
+                  type="button"
+                  data-testid="mobile-account-settings-btn"
+                  onClick={() => openMobileSettings('profile')}
+                  aria-label="账号设置"
+                  title="账号设置"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--surface-subtle)] active:opacity-70"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Settings className="h-[20px] w-[20px]" strokeWidth={1.7} />
+                </button>
+              </div>
             </div>
 
             {/* 2. 精致深炭黑会员细条（香槟金克制徽标） */}

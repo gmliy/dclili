@@ -336,14 +336,36 @@ export function SiteHeader({
 
         <div
           data-testid="site-header-inner"
-          className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 md:h-14 xl:px-8"
+          className="relative mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-2 px-2.5 sm:px-5 md:h-14 lg:gap-4 lg:px-6 xl:px-8"
         >
-          {/* 左侧：品牌字标 + 紧跟主导航（间距 28–32px），消除导航居中飘浮留白 */}
+          {/* 移动端左侧汉堡菜单按钮（44x44 触控热区，20px 线性图标，点击从左侧滑出抽屉） */}
+          <button
+            type="button"
+            data-testid="mobile-menu-trigger"
+            onClick={() => {
+              setSearchOpen(false)
+              setUserMenuOpen(false)
+              setMobileOpen((prev) => !prev)
+            }}
+            aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}
+            aria-expanded={mobileOpen}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:hidden"
+            style={{ color: 'var(--text)' }}
+          >
+            {mobileOpen ? (
+              <X className="h-5 w-5" strokeWidth={1.75} />
+            ) : (
+              <Menu className="h-5 w-5" strokeWidth={1.75} />
+            )}
+          </button>
+
+          {/* 品牌字标（< 1024px 绝对定位水平垂直居中；>= 1024px 桌面端左侧紧跟主导航） */}
           <div className="flex min-w-0 items-center gap-7 xl:gap-8">
             <Link
               prefetch={false}
               href="/"
-              className="flex h-9 min-w-0 shrink-0 items-center transition-opacity hover:opacity-75"
+              data-testid="site-header-logo"
+              className="absolute left-1/2 top-1/2 flex h-9 min-w-0 shrink-0 -translate-x-1/2 -translate-y-1/2 items-center transition-opacity hover:opacity-75 lg:static lg:translate-x-0 lg:translate-y-0"
               style={{ color: 'var(--text)' }}
             >
               <span className="truncate text-[16px] font-semibold tracking-[0.18em] uppercase">
@@ -503,14 +525,22 @@ export function SiteHeader({
             </nav>
           </div>
 
-          {/* 右侧功能区：< 1024px 仅「搜索(40px)、通知(40px)、菜单(40px)」；>= 1024px「内联搜索框、通知、浅/深色、个人头像」 */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          {/* 右侧功能区：< 1024px 紧凑并排「主题切换 + 搜索」；>= 1024px「内联搜索框、通知、浅/深色、个人头像」 */}
+          <div className="flex shrink-0 items-center gap-0.5 lg:gap-1.5">
             {/* PC 桌面端内联真实搜索输入框 + 正下方联想下拉 */}
             <HeaderInlineSearch inputRef={inlineSearchInputRef} hotKeywords={hotKeywords} />
+
+            {/* 移动端主题切换按钮（与搜索紧凑并排） */}
+            <ThemeToggle
+              className="h-10 w-10 rounded-[8px] lg:hidden"
+              iconClassName="h-[18px] w-[18px]"
+              strokeWidth={1.75}
+            />
 
             {/* 平板/手机搜索触发按钮（40px 触控热区） */}
             <button
               type="button"
+              data-testid="mobile-search-trigger"
               onClick={() => {
                 setMobileOpen(false)
                 setUserMenuOpen(false)
@@ -521,16 +551,16 @@ export function SiteHeader({
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:hidden"
               style={{ color: 'var(--text)' }}
             >
-              <Search className="h-[18px] w-[18px] shrink-0" strokeWidth={1.65} />
+              <Search className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
             </button>
 
-            {/* 通知（移动端 40px 触控热区，PC 端 36px） */}
+            {/* 通知（仅 PC 桌面端 >= 1024px 顶栏显示，移动端已迁移至 /account 右上角） */}
             <Link
               prefetch={false}
               href="/notifications"
               aria-label={user && unreadCount > 0 ? `消息通知，${unreadCount} 条未读` : '消息通知'}
               title="消息通知"
-              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:h-9 lg:w-9"
+              className="relative hidden h-9 w-9 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:flex"
               style={{ color: 'var(--text)' }}
             >
               <Bell className="h-[18px] w-[18px]" strokeWidth={1.65} />
@@ -547,7 +577,7 @@ export function SiteHeader({
               ) : null}
             </Link>
 
-            {/* 浅/深色切换（>= 1024px 桌面端顶栏显示，< 1024px 收纳至抽屉底部栏） */}
+            {/* 浅/深色切换（>= 1024px 桌面端顶栏显示） */}
             <div className="hidden lg:flex">
               <ThemeToggle />
             </div>
@@ -617,31 +647,12 @@ export function SiteHeader({
                 登录
               </Link>
             )}
-
-            {/* 平板/手机抽屉触发按钮（40px 触控热区） */}
-            <button
-              type="button"
-              onClick={() => {
-                setSearchOpen(false)
-                setUserMenuOpen(false)
-                setMobileOpen((prev) => !prev)
-              }}
-              aria-label={mobileOpen ? '关闭菜单' : '打开菜单'}
-              aria-expanded={mobileOpen}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 hover:bg-[var(--surface-subtle)] lg:hidden"
-              style={{ color: 'var(--text)' }}
-            >
-              {mobileOpen ? (
-                <X className="h-[19px] w-[19px]" strokeWidth={1.65} />
-              ) : (
-                <Menu className="h-[19px] w-[19px]" strokeWidth={1.65} />
-              )}
-            </button>
           </div>
         </div>
 
         {mobileOpen && (
           <SiteHeaderMobileDrawer
+            siteName={siteName}
             navItems={navItems}
             pathname={pathname}
             user={user ? { role: user.role } : null}
