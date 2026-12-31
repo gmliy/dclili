@@ -1,5 +1,7 @@
 'use client'
 
+import './AdminTailwindStyles.css'
+
 import { useTheme } from '@payloadcms/ui'
 import { usePathname } from 'next/navigation'
 import React, { useCallback, useEffect, useState } from 'react'

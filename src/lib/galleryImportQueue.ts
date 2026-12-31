@@ -667,12 +667,12 @@ async function processSingleJob(job: InternalJob): Promise<void> {
         type: 'system',
         title: `图集后台导入失败：${task.title.slice(0, 40)}`,
         message: errMsg.slice(0, 200),
-        link: '/admin-tools',
+        link: '/admin/batch?tab=bulk',
       }),
       sendAdminAlert({
         title: `图集后台导入失败：${task.title}`,
         message: errMsg.slice(0, 200),
-        link: '/admin-tools',
+        link: '/admin/batch?tab=bulk',
       }),
     ])
   } finally {

@@ -17,11 +17,11 @@ const SECRET_FIELDS = [
 
 export const SystemIntegrations: GlobalConfig = {
   slug: 'system-integrations',
-  label: '服务与密钥设置',
+  label: '服务集成',
   admin: {
-    group: '高级与底层数据',
+    group: '系统管理',
     description:
-      '底层密钥配置表（推荐优先前往「运营工具箱 → 服务集成」进行一键预设与连通性测试）。所有密钥字段在服务端自动 AES-256-GCM 加密入库，页面已隐藏密文；留空保持原值不变。',
+      '统一管理邮件发信、在线支付、人机验证与对象存储密钥，支持上方一键测试服务连通性。所有密钥字段在服务端自动 AES-256-GCM 加密入库，页面已隐藏密文；留空保持原值不变。',
   },
   access: {
     read: isAdmin,
@@ -49,6 +49,15 @@ export const SystemIntegrations: GlobalConfig = {
     ],
   },
   fields: [
+    {
+      name: 'integrationsTestBar',
+      type: 'ui',
+      admin: {
+        components: {
+          Field: '/components/payload/IntegrationsTestField#IntegrationsTestField',
+        },
+      },
+    },
     {
       type: 'tabs',
       tabs: [

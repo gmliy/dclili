@@ -1,34 +1,55 @@
-import type { Metadata } from 'next'
-import { notFound, redirect } from 'next/navigation'
-
-import { AdminToolsClient } from '@/components/AdminToolsClient'
-import { getCurrentUser, getSiteSettings } from '@/lib/payload'
+import { redirect } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const settings = await getSiteSettings()
-  const siteName = settings.siteName || 'DCLILI'
-  return {
-    title: '运营工具箱',
-    description: `${siteName} 管理员快捷运营工具箱：待办审核、图集整包上传、视频批量导入、卡密导出、孤儿媒体清理与死链巡检`,
-    alternates: { canonical: '/admin-tools' },
-    robots: { index: false, follow: false },
-  }
+type SearchParamsInput = Promise<Record<string, string | string[] | undefined>>
+
+function pickFirst(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) return value[0] || ''
+  return value || ''
 }
 
-export default async function AdminToolsPage() {
-  const user = await getCurrentUser()
-  if (!user) {
-    redirect('/login?redirect=/admin-tools')
-  }
-  if (user.role !== 'admin') {
-    notFound()
-  }
+export default async function AdminToolsRedirectPage({
+  searchParams,
+}: {
+  searchParams: SearchParamsInput
+}) {
+  const sp = await searchParams
+  const tab = pickFirst(sp?.tab).trim().toLowerCase()
+  const sub = pickFirst(sp?.sub).trim().toLowerCase()
 
-  return (
-    <div className="w-full pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8">
-      <AdminToolsClient adminEmail={user.email} />
-    </div>
-  )
+  switch (tab) {
+    case 'review':
+    case 'moderation':
+      redirect('/admin/moderation')
+    case 'manage':
+      redirect('/admin/batch?tab=manage')
+    case 'bulk':
+      redirect('/admin/batch?tab=bulk')
+    case 'analytics':
+      redirect('/admin/analytics')
+    case 'inspect':
+      if (sub === 'media' || sub === 'links' || sub === 'maintenance') {
+        redirect(`/admin/maintenance?sub=${sub}`)
+      }
+      redirect('/admin/maintenance')
+    case 'media':
+    case 'links':
+    case 'maintenance':
+      redirect(`/admin/maintenance?sub=${tab}`)
+    case 'users':
+      redirect('/admin/collections/users')
+    case 'orders':
+      redirect('/admin/collections/orders')
+    case 'vip':
+      redirect('/admin/collections/redeem-codes')
+    case 'notify':
+      redirect('/admin/globals/site-settings')
+    case 'integrations':
+      redirect('/admin/globals/system-integrations')
+    case 'audit':
+      redirect('/admin/collections/admin-audit-logs')
+    default:
+      redirect('/admin')
+  }
 }

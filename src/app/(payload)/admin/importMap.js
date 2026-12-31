@@ -37,6 +37,14 @@ import { RedeemListDescription as RedeemListDescription_6f8a0b2c4d5e7f9a1b2c3d4e
 import { RedeemUsedByCell as RedeemUsedByCell_a9b8c7d6e5f43210fedcba9876543210 } from '../../../components/payload/RedeemUsedByCell'
 import { ReportTargetLink as ReportTargetLink_1234567890abcdef1234567890abcdef } from '../../../components/payload/ReportTargetLink'
 import { RichFieldDescription as RichFieldDescription_7a9b1c3d5e6f8a0b2c3d4e5f60718293 } from '../../../components/payload/RichFieldDescription'
+import { IntegrationsTestField as IntegrationsTestField_8a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d } from '../../../components/payload/IntegrationsTestField'
+import { OrderListActions as OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e } from '../../../components/payload/OrderListActions'
+import { SiteNotifyToolsField as SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f } from '../../../components/payload/SiteNotifyToolsField'
+import { UserListActions as UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80 } from '../../../components/payload/UserListActions'
+import { AnalyticsView as AnalyticsView_ce5f6a7b8c9d0e1f2a3b4c5d6e7f8091 } from '../../../components/payload/views/AnalyticsView'
+import { BatchToolsView as BatchToolsView_df6a7b8c9d0e1f2a3b4c5d6e7f8091a2 } from '../../../components/payload/views/BatchToolsView'
+import { MaintenanceView as MaintenanceView_e07b8c9d0e1f2a3b4c5d6e7f8091a2b3 } from '../../../components/payload/views/MaintenanceView'
+import { ModerationView as ModerationView_f18c9d0e1f2a3b4c5d6e7f8091a2b3c4 } from '../../../components/payload/views/ModerationView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -81,6 +89,14 @@ export const importMap = {
   "/components/payload/RedeemUsedByCell#RedeemUsedByCell": RedeemUsedByCell_a9b8c7d6e5f43210fedcba9876543210,
   "/components/payload/ReportTargetLink#ReportTargetLink": ReportTargetLink_1234567890abcdef1234567890abcdef,
   "/components/payload/RichFieldDescription#RichFieldDescription": RichFieldDescription_7a9b1c3d5e6f8a0b2c3d4e5f60718293,
+  "/components/payload/IntegrationsTestField#IntegrationsTestField": IntegrationsTestField_8a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d,
+  "/components/payload/OrderListActions#OrderListActions": OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e,
+  "/components/payload/SiteNotifyToolsField#SiteNotifyToolsField": SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f,
+  "/components/payload/UserListActions#UserListActions": UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80,
+  "/components/payload/views/AnalyticsView#AnalyticsView": AnalyticsView_ce5f6a7b8c9d0e1f2a3b4c5d6e7f8091,
+  "/components/payload/views/BatchToolsView#BatchToolsView": BatchToolsView_df6a7b8c9d0e1f2a3b4c5d6e7f8091a2,
+  "/components/payload/views/MaintenanceView#MaintenanceView": MaintenanceView_e07b8c9d0e1f2a3b4c5d6e7f8091a2b3,
+  "/components/payload/views/ModerationView#ModerationView": ModerationView_f18c9d0e1f2a3b4c5d6e7f8091a2b3c4,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

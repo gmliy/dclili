@@ -71,6 +71,28 @@ export default buildConfig({
         Icon: '/components/payload/AdminBrand#AdminIcon',
         Logo: '/components/payload/AdminBrand#AdminLogo',
       },
+      views: {
+        moderation: {
+          Component: '/components/payload/views/ModerationView#ModerationView',
+          path: '/moderation',
+          meta: { title: '审核中心' },
+        },
+        batch: {
+          Component: '/components/payload/views/BatchToolsView#BatchToolsView',
+          path: '/batch',
+          meta: { title: '批量工具' },
+        },
+        analytics: {
+          Component: '/components/payload/views/AnalyticsView#AnalyticsView',
+          path: '/analytics',
+          meta: { title: '数据排期' },
+        },
+        maintenance: {
+          Component: '/components/payload/views/MaintenanceView#MaintenanceView',
+          path: '/maintenance',
+          meta: { title: '维护巡检' },
+        },
+      },
     },
     meta: {
       titleSuffix: ' - dclili 管理后台',

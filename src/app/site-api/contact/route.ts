@@ -98,7 +98,7 @@ export async function POST(request: Request) {
       type: 'system',
       title: `收到新在线留言：${CATEGORY_LABEL[category]}`,
       message: `${resolvedName || '访客'}${resolvedEmail ? ` (${resolvedEmail})` : ''}：${message.slice(0, 80)}`,
-      link: '/admin-tools?tab=moderation',
+      link: '/admin/moderation',
     })
 
     return NextResponse.json({ ok: true })

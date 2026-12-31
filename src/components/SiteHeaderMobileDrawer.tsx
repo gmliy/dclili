@@ -80,7 +80,7 @@ const EXPLORE_LINKS = [
 ] as const
 
 const ADMIN_LINKS = [
-  { href: '/admin-tools', label: '工具', icon: Settings },
+  { href: '/admin/moderation', label: '审核', icon: Settings },
   { href: '/admin', label: '后台', icon: Shield },
 ] as const
 

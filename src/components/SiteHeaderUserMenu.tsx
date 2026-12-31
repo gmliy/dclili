@@ -126,17 +126,6 @@ export function SiteHeaderUserMenu({
       {user.role === 'admin' && (
         <div className="mt-1 border-t pt-1" style={{ borderColor: 'var(--border)' }}>
           <Link
-            href="/admin-tools"
-            prefetch={false}
-            role="menuitem"
-            onClick={onClose}
-            className="flex h-9 items-center gap-2.5 rounded-[6px] px-2.5 text-[13px] transition-colors duration-200 hover:bg-[var(--surface-subtle)]"
-            style={{ color: 'var(--text-body)' }}
-          >
-            <Settings className="h-4 w-4 shrink-0 opacity-70" strokeWidth={1.5} />
-            <span>运营工具箱</span>
-          </Link>
-          <Link
             href="/admin"
             prefetch={false}
             role="menuitem"

@@ -1044,6 +1044,21 @@ export const SiteSettings: GlobalConfig = {
             },
           ],
         },
+        {
+          label: '站内通知与发信',
+          description: '群发全站/VIP/普通会员站内通知，以及发信通道测试（无需点击底部保存按钮）。',
+          fields: [
+            {
+              name: 'siteNotifyToolsPanel',
+              type: 'ui',
+              admin: {
+                components: {
+                  Field: '/components/payload/SiteNotifyToolsField#SiteNotifyToolsField',
+                },
+              },
+            },
+          ],
+        },
       ],
     },
   ],

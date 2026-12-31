@@ -214,8 +214,8 @@ export async function POST(request: Request) {
       }
       await sendAdminAlert({
         title: '站长推送通道测试成功',
-        message: `来自 ${siteName} 运营工具箱的测试消息，收到即表示新订单/新投稿/新举报实时提醒已就绪。`,
-        link: '/admin-tools',
+        message: `来自 ${siteName} 管理后台的测试消息，收到即表示新订单/新投稿/新举报实时提醒已就绪。`,
+        link: '/admin',
       })
       return NextResponse.json({ ok: true, message: '已触发推送测试，请检查你的 Telegram / Webhook 接收端' })
     }

@@ -30,6 +30,9 @@ export const Orders: CollectionConfig = {
     useAsTitle: 'orderNo',
     group: '互动与会员',
     defaultColumns: ['orderNo', 'user', 'provider', 'amountCents', 'status', 'paidAt'],
+    components: {
+      beforeListTable: ['/components/payload/OrderListActions#OrderListActions'],
+    },
   },
   access: {
     read: isAdmin,

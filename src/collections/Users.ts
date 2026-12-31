@@ -20,6 +20,9 @@ export const Users: CollectionConfig = {
     useAsTitle: 'email',
     group: '系统管理',
     defaultColumns: ['email', 'nickname', 'role', 'emailVerified', 'vipExpiresAt', 'createdAt'],
+    components: {
+      beforeListTable: ['/components/payload/UserListActions#UserListActions'],
+    },
   },
   indexes: [
     { fields: ['role', 'vipExpiresAt'] },

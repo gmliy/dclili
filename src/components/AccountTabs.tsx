@@ -202,7 +202,7 @@ export function AccountTabs({
   const mobileActiveTab: AccountTabKey =
     activeTab === 'profile' || activeTab === 'security' ? 'bookmarks' : activeTab
 
-  const mobileVipHref = user.role === 'admin' ? '/admin-tools' : '/vip'
+  const mobileVipHref = user.role === 'admin' ? '/admin' : '/vip'
   const mobileVipLeftText =
     user.role === 'admin'
       ? '管理员 · 全站权限已开启'
@@ -212,7 +212,7 @@ export function AccountTabs({
           : 'VIP 会员 · 永久有效'
         : '开通会员 · 解锁全站高清内容'
   const mobileVipRightText =
-    user.role === 'admin' ? '运营工具' : user.vipActive ? '续费' : '去开通'
+    user.role === 'admin' ? '管理后台' : user.vipActive ? '续费' : '去开通'
 
   return (
     <div
@@ -608,23 +608,14 @@ export function AccountTabs({
               </Link>
             )}
             {user.role === 'admin' && (
-              <div className="grid grid-cols-2 gap-1.5">
-                <Link
-                  prefetch={false}
-                  href="/admin-tools"
-                  className="btn-outline min-h-[36px] text-[12px]"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>工具</span>
-                </Link>
-                <Link
-                  prefetch={false}
-                  href="/admin"
-                  className="btn-outline min-h-[36px] text-[12px]"
-                >
-                  <span>后台</span>
-                </Link>
-              </div>
+              <Link
+                prefetch={false}
+                href="/admin"
+                className="btn-outline min-h-[36px] w-full text-[12px]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>管理后台</span>
+              </Link>
             )}
           </div>
 

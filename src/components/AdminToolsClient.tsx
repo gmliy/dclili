@@ -320,9 +320,31 @@ const TYPE_LABEL_MAP: Record<string, string> = {
   comments: '评论',
 }
 
-export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
-  const [activeTab, setActiveTab] = useState<ToolTab>('review')
+export type EmbeddedAdminView = 'moderation' | 'batch' | 'maintenance'
+
+export function AdminToolsClient({
+  adminEmail,
+  embeddedView,
+}: {
+  adminEmail: string
+  embeddedView?: EmbeddedAdminView
+}) {
+  const initialTab: ToolTab =
+    embeddedView === 'batch'
+      ? 'manage'
+      : embeddedView === 'maintenance'
+        ? 'inspect'
+        : 'review'
+  const [activeTab, setActiveTab] = useState<ToolTab>(initialTab)
   const [inspectSubTab, setInspectSubTab] = useState<InspectSubTab>('media')
+  const [healthInfo, setHealthInfo] = useState<{
+    loading: boolean
+    ok: boolean | null
+    status?: string
+    uptimeSec?: number
+    dbOk?: boolean
+    checkedAt?: string
+  }>({ loading: false, ok: null })
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [manageCollection, setManageCollection] = useState<'videos' | 'galleries' | 'articles'>('videos')
   const [rejectDraftTarget, setRejectDraftTarget] = useState<{ type: 'videos' | 'galleries' | 'articles'; id: number } | null>(null)
@@ -343,6 +365,21 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       const sp = new URLSearchParams(window.location.search)
       const tabParam = sp.get('tab')
       const subParam = sp.get('sub')
+      if (embeddedView === 'moderation') {
+        setActiveTab('review')
+        return
+      }
+      if (embeddedView === 'batch') {
+        setActiveTab(tabParam === 'bulk' ? 'bulk' : 'manage')
+        return
+      }
+      if (embeddedView === 'maintenance') {
+        setActiveTab('inspect')
+        if (subParam === 'media' || subParam === 'links' || subParam === 'maintenance') {
+          setInspectSubTab(subParam)
+        }
+        return
+      }
       if (tabParam === 'media' || tabParam === 'links' || tabParam === 'maintenance') {
         setActiveTab('inspect')
         setInspectSubTab(tabParam)
@@ -358,7 +395,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     } catch {
       // ignore
     }
-  }, [])
+  }, [embeddedView])
 
   useEffect(() => {
     if (!drawerOpen) return
@@ -395,17 +432,53 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
   }, [inspectSubTab])
 
+  const checkSystemHealth = useCallback(async () => {
+    setHealthInfo((prev) => ({ ...prev, loading: true }))
+    try {
+      const res = await fetch('/site-api/health', { cache: 'no-store' })
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string
+        ok?: boolean
+        uptime?: number
+        database?: string
+      }
+      setHealthInfo({
+        loading: false,
+        ok: res.ok && (data.ok !== false),
+        status: data.status || (res.ok ? 'ok' : `HTTP ${res.status}`),
+        uptimeSec: typeof data.uptime === 'number' ? Math.round(data.uptime) : undefined,
+        dbOk: data.database ? data.database === 'ok' || data.database === 'connected' : res.ok,
+        checkedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+      })
+    } catch {
+      setHealthInfo({
+        loading: false,
+        ok: false,
+        status: '连接失败',
+        checkedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === 'inspect' && healthInfo.ok === null && !healthInfo.loading) {
+      void checkSystemHealth()
+    }
+  }, [activeTab, healthInfo.ok, healthInfo.loading, checkSystemHealth])
+
   const switchInspectSub = useCallback((sub: InspectSubTab) => {
     setInspectSubTab(sub)
     try {
       const url = new URL(window.location.href)
-      url.searchParams.set('tab', 'inspect')
+      if (!embeddedView) {
+        url.searchParams.set('tab', 'inspect')
+      }
       url.searchParams.set('sub', sub)
       window.history.replaceState({}, '', url.toString())
     } catch {
       // ignore
     }
-  }, [])
+  }, [embeddedView])
   const [overview, setOverview] = useState<OverviewData | null>(null)
   const [loadingOverview, setLoadingOverview] = useState(true)
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
@@ -1407,8 +1480,9 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
   }
 
   return (
-    <div className="mx-auto min-w-0 max-w-[1440px] overflow-x-clip">
-      {/* 手机 (<768px) 与 iPad (768–1279px) 顶栏切换器 + 可折叠分组抽屉，释放完整内容宽度 */}
+    <div className={embeddedView ? 'min-w-0 overflow-x-clip' : 'mx-auto min-w-0 max-w-[1440px] overflow-x-clip'}>
+      {/* 仅非嵌入模式下渲染独立壳子；已整合至 Payload 原生 /admin 后不再显示独立壳子与「数据后台 ↗」 */}
+      {!embeddedView && (
       <div
         className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2.5 xl:hidden"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -1427,9 +1501,6 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
         >
           <PanelLeft className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-            <span className="hidden text-xs font-normal sm:inline" style={{ color: 'var(--text-muted)' }}>
-              运营工具箱 /{' '}
-            </span>
             {currentTabMeta.label}
           </span>
           {typeof currentTabMeta.badge === 'number' && currentTabMeta.badge > 0 && (
@@ -1459,20 +1530,12 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
             <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
             <span>刷新</span>
           </button>
-          <Link
-            prefetch={false}
-            href="/admin"
-            className="touch-manipulation inline-flex min-h-[44px] items-center gap-1.5 rounded-[7px] px-3 text-xs font-medium"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-          >
-            <span>数据后台</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
         </div>
       </div>
+      )}
 
-      {/* 可折叠分组侧栏抽屉（手机 & iPad 共用，Portal 至 body 且 z-[60] 避让顶栏） */}
-      {drawerOpen &&
+      {/* 可折叠分组侧栏抽屉（仅非嵌入模式） */}
+      {!embeddedView && drawerOpen &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -1590,8 +1653,9 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
           document.body,
         )}
 
-      {/* PC (>=1280px) 双栏工作区：固定 240px 分组侧栏 + 右侧 @container 主内容区 */}
-      <div className="grid grid-cols-1 items-start gap-7 xl:grid-cols-[240px_minmax(0,1fr)]">
+      {/* 主工作区：嵌入 Payload 原生 /admin 时全宽渲染，不再重复嵌套侧栏 */}
+      <div className={embeddedView ? 'min-w-0' : 'grid grid-cols-1 items-start gap-7 xl:grid-cols-[240px_minmax(0,1fr)]'}>
+        {!embeddedView && (
         <aside
           aria-label="运营工具箱导航"
           className="hidden xl:sticky xl:top-[calc(var(--site-header-height,106px)+16px)] xl:flex xl:flex-col xl:gap-5 xl:border-r xl:pr-5"
@@ -1670,21 +1734,84 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
               <span>刷新统计数据</span>
             </button>
-            <Link
-              prefetch={false}
-              href="/admin"
-              className="touch-manipulation flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)]"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>返回数据后台</span>
-            </Link>
           </div>
         </aside>
+        )}
 
         {/* 右侧清爽内容区：启用 @container 按容器宽自适应分列 */}
         <div className="@container min-w-0 space-y-6">
-          {/* 当前模块页头 */}
+          {/* 批量工具双 Tab 切换条（嵌入模式） */}
+          {embeddedView === 'batch' && (
+            <div
+              role="tablist"
+              aria-label="批量工具切换"
+              className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              {(
+                [
+                  { key: 'manage' as const, label: '批量管理', icon: <ListChecks className="h-3.5 w-3.5" /> },
+                  { key: 'bulk' as const, label: '批量发布', icon: <Upload className="h-3.5 w-3.5" /> },
+                ] as const
+              ).map((tab) => {
+                const active = activeTab === tab.key
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setActiveTab(tab.key)
+                      try {
+                        const url = new URL(window.location.href)
+                        url.searchParams.set('tab', tab.key)
+                        window.history.replaceState({}, '', url.toString())
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="touch-manipulation relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 py-2 text-[13.5px] transition-colors"
+                    style={{
+                      color: active ? 'var(--text)' : 'var(--text-muted)',
+                      fontWeight: active ? 600 : 500,
+                    }}
+                  >
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                    {active && (
+                      <span
+                        className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                      />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* 审核中心快捷刷新栏（嵌入模式） */}
+          {embeddedView === 'moderation' && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void loadOverview(true)
+                  void loadImportJobs()
+                }}
+                disabled={loadingOverview}
+                className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+                <span>刷新待办队列</span>
+              </button>
+            </div>
+          )}
+
+          {/* 当前模块页头（仅非嵌入模式） */}
+          {!embeddedView && (
           <div className="border-b pb-4" style={{ borderColor: 'var(--border)' }}>
             <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
               {currentTabMeta.label}
@@ -1693,6 +1820,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
               {currentTabMeta.desc}
             </p>
           </div>
+          )}
 
           {/* 全局提示条 */}
           {banner && (
@@ -3346,6 +3474,57 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
       {/* Tab 4: 巡检与维护（合并媒体压缩与孤儿清理 / 资源与死链测活 / 过期订单与 VIP 清理） */}
       {activeTab === 'inspect' && (
         <div className="space-y-5">
+          {/* 系统健康检查摘要条 */}
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-4 py-3"
+            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+          >
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text)' }}>
+                <Activity className="h-3.5 w-3.5" />
+                服务健康检查
+              </span>
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+                style={{
+                  backgroundColor:
+                    healthInfo.ok === true
+                      ? 'var(--success-soft)'
+                      : healthInfo.ok === false
+                        ? 'var(--danger-soft)'
+                        : 'var(--surface-subtle)',
+                  color:
+                    healthInfo.ok === true
+                      ? 'var(--success)'
+                      : healthInfo.ok === false
+                        ? 'var(--danger)'
+                        : 'var(--text-muted)',
+                }}
+              >
+                {healthInfo.loading
+                  ? '检测中...'
+                  : healthInfo.ok === true
+                    ? '运行正常'
+                    : healthInfo.ok === false
+                      ? `异常 (${healthInfo.status || 'error'})`
+                      : '待检测'}
+              </span>
+              {healthInfo.checkedAt ? (
+                <span style={{ color: 'var(--text-muted)' }}>最近检测 {healthInfo.checkedAt}</span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              disabled={healthInfo.loading}
+              onClick={() => void checkSystemHealth()}
+              className="touch-manipulation inline-flex min-h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-medium hover:bg-[var(--surface-hover)] disabled:opacity-50"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
+            >
+              <RefreshCw className={`h-3 w-3 ${healthInfo.loading ? 'animate-spin' : ''}`} />
+              <span>重新检查</span>
+            </button>
+          </div>
+
           <div
             role="tablist"
             aria-label="巡检与维护子模块"
