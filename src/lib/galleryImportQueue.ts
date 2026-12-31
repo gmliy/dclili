@@ -21,6 +21,179 @@ const MAX_IMPORT_IMAGES = Math.min(
   2000,
   Math.max(50, Number.parseInt(process.env.GALLERY_IMPORT_MAX_IMAGES || '500', 10) || 500),
 )
+const MAX_ARCHIVE_ENTRIES = 2500
+const MAX_SINGLE_ARCHIVE_FILE_BYTES = 50 * 1024 * 1024 // 50MB
+const MAX_TOTAL_ARCHIVE_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024 // 2GB
+const MAX_ARCHIVE_COMPRESSION_RATIO = 80
+
+function assertSafeArchiveEntryPath(rawEntryPath: string): void {
+  const entry = rawEntryPath.replace(/\\/g, '/')
+  if (!entry || entry.includes('\0')) {
+    throw new Error('压缩包包含非法空路径或空字节条目，已拦截')
+  }
+  if (entry.startsWith('/') || /^[a-zA-Z]:\//.test(entry)) {
+    throw new Error(`压缩包包含绝对路径条目（${entry.slice(0, 80)}），疑似路径穿越攻击，已拦截`)
+  }
+  const parts = entry.split('/')
+  if (parts.some((seg) => seg === '..')) {
+    throw new Error(`压缩包包含上级目录跳转条目（${entry.slice(0, 80)}），疑似 Zip Slip 攻击，已拦截`)
+  }
+}
+
+/**
+ * 解压前强制校验归档目录头，防止 Zip Slip（路径穿越/软链）与 Zip Bomb（条目数/体积/高压缩比爆炸）。
+ */
+async function validateArchiveBeforeExtract(archivePath: string, ext: string): Promise<void> {
+  if (ext === '.zip') {
+    const pyScript = `
+import json, sys, zipfile
+zf = zipfile.ZipFile(sys.argv[1])
+infos = zf.infolist()
+out = []
+for i in infos:
+    mode = (i.external_attr >> 16) & 0o170000
+    is_symlink = (mode == 0o120000)
+    out.append([i.filename, i.file_size, i.compress_size, is_symlink])
+print(json.dumps(out))
+`
+    try {
+      const { stdout } = await execFileAsync('python3', ['-c', pyScript, archivePath], {
+        timeout: 60_000,
+        maxBuffer: 20 * 1024 * 1024,
+      })
+      const entries = JSON.parse(stdout) as Array<[string, number, number, boolean]>
+      if (entries.length > MAX_ARCHIVE_ENTRIES) {
+        throw new Error(`压缩包条目数（${entries.length}）超过安全上限（${MAX_ARCHIVE_ENTRIES}），已拦截`)
+      }
+      let totalUncompressed = 0
+      for (const [name, fileSize, compressSize, isSymlink] of entries) {
+        assertSafeArchiveEntryPath(name)
+        if (isSymlink) {
+          throw new Error(`压缩包包含符号链接条目（${name.slice(0, 80)}），已拦截`)
+        }
+        if (fileSize > MAX_SINGLE_ARCHIVE_FILE_BYTES) {
+          throw new Error(
+            `压缩包单文件体积超过 ${Math.round(MAX_SINGLE_ARCHIVE_FILE_BYTES / 1024 / 1024)}MB 安全上限，已拦截`,
+          )
+        }
+        if (fileSize > 1024 * 1024 && compressSize > 0 && fileSize / compressSize > MAX_ARCHIVE_COMPRESSION_RATIO) {
+          throw new Error('检测到疑似 Zip Bomb（异常超高压缩比），已拦截')
+        }
+        totalUncompressed += fileSize
+        if (totalUncompressed > MAX_TOTAL_ARCHIVE_UNCOMPRESSED_BYTES) {
+          throw new Error('压缩包总解压体积超过 2GB 安全上限，已拦截')
+        }
+      }
+      return
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        throw err
+      }
+      // python3 不可用时降级用 unzip -Z -t
+      const { stdout } = await execFileAsync('unzip', ['-Z', '-l', archivePath], {
+        timeout: 60_000,
+        maxBuffer: 20 * 1024 * 1024,
+      })
+      const lines = stdout.split(/\r?\n/).filter((l) => /^[-dlbcpsrwxtST]{10}\s/.test(l))
+      if (lines.length > MAX_ARCHIVE_ENTRIES) {
+        throw new Error(`压缩包条目数超过安全上限（${MAX_ARCHIVE_ENTRIES}），已拦截`)
+      }
+      let totalUncompressed = 0
+      for (const line of lines) {
+        if (line.startsWith('l')) {
+          throw new Error('压缩包包含符号链接条目，已拦截')
+        }
+        const m = line.match(/^\S+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s+\S+\s+(.+)$/)
+        if (!m) continue
+        const size = Number(m[1]) || 0
+        const name = m[2]
+        assertSafeArchiveEntryPath(name)
+        if (size > MAX_SINGLE_ARCHIVE_FILE_BYTES) {
+          throw new Error('压缩包单文件体积超过 50MB 安全上限，已拦截')
+        }
+        totalUncompressed += size
+        if (totalUncompressed > MAX_TOTAL_ARCHIVE_UNCOMPRESSED_BYTES) {
+          throw new Error('压缩包总解压体积超过 2GB 安全上限，已拦截')
+        }
+      }
+      return
+    }
+  }
+
+  if (ext === '.tar.gz' || ext === '.tgz' || ext === '.tar') {
+    const flag = ext === '.tar' ? '-tvf' : '-tzvf'
+    const { stdout } = await execFileAsync('tar', [flag, archivePath], {
+      timeout: 60_000,
+      maxBuffer: 20 * 1024 * 1024,
+    })
+    const lines = stdout.split(/\r?\n/).filter((l) => l.trim().length > 0)
+    if (lines.length > MAX_ARCHIVE_ENTRIES) {
+      throw new Error(`归档条目数（${lines.length}）超过安全上限（${MAX_ARCHIVE_ENTRIES}），已拦截`)
+    }
+    let totalUncompressed = 0
+    for (const line of lines) {
+      if (line.startsWith('l') || line.startsWith('h')) {
+        throw new Error('归档包含符号链接或硬链接条目，已拦截')
+      }
+      const m = line.match(/^\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+(.+)$/)
+      if (!m) continue
+      const size = Number(m[1]) || 0
+      const name = m[2]
+      assertSafeArchiveEntryPath(name)
+      if (size > MAX_SINGLE_ARCHIVE_FILE_BYTES) {
+        throw new Error('归档单文件体积超过 50MB 安全上限，已拦截')
+      }
+      totalUncompressed += size
+      if (totalUncompressed > MAX_TOTAL_ARCHIVE_UNCOMPRESSED_BYTES) {
+        throw new Error('归档总解压体积超过 2GB 安全上限，已拦截')
+      }
+    }
+    return
+  }
+
+  if (ext === '.7z' || ext === '.rar') {
+    const cmd = ext === '.7z' ? '7z' : 'unrar'
+    const args = ext === '.7z' ? ['l', '-slt', '--', archivePath] : ['lt', '--', archivePath]
+    const { stdout } = await execFileAsync(cmd, args, {
+      timeout: 60_000,
+      maxBuffer: 20 * 1024 * 1024,
+    }).catch((err) => {
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        throw new Error(`服务器未安装 ${cmd}，请改用 .zip 或 .tar.gz 格式`)
+      }
+      throw err
+    })
+    let entryCount = 0
+    let totalUncompressed = 0
+    for (const line of stdout.split(/\r?\n/)) {
+      const pathMatch = line.match(/^\s*(?:Path|Name)\s*[:=]\s*(.+)$/)
+      if (pathMatch) {
+        const entryName = pathMatch[1].trim()
+        if (entryName !== archivePath && entryName !== path.basename(archivePath)) {
+          assertSafeArchiveEntryPath(entryName)
+          entryCount += 1
+          if (entryCount > MAX_ARCHIVE_ENTRIES) {
+            throw new Error(`归档条目数超过安全上限（${MAX_ARCHIVE_ENTRIES}），已拦截`)
+          }
+        }
+      }
+      if (/^\s*Type\s*:\s*.*Link/i.test(line) || /^\s*Attributes\s*=\s*.*L/i.test(line)) {
+        throw new Error('归档包含符号链接条目，已拦截')
+      }
+      const sizeMatch = line.match(/^\s*Size\s*[:=]\s*(\d+)\s*$/)
+      if (sizeMatch) {
+        const size = Number(sizeMatch[1]) || 0
+        if (size > MAX_SINGLE_ARCHIVE_FILE_BYTES) {
+          throw new Error('归档单文件体积超过 50MB 安全上限，已拦截')
+        }
+        totalUncompressed += size
+        if (totalUncompressed > MAX_TOTAL_ARCHIVE_UNCOMPRESSED_BYTES) {
+          throw new Error('归档总解压体积超过 2GB 安全上限，已拦截')
+        }
+      }
+    }
+  }
+}
 
 export function getImportRootDir(): string {
   const configured = process.env.GALLERY_IMPORT_DIR?.trim()
@@ -44,6 +217,7 @@ export function isImageExt(filename: string): boolean {
 }
 
 async function extractArchive(archivePath: string, ext: string, destDir: string): Promise<void> {
+  await validateArchiveBeforeExtract(archivePath, ext)
   if (ext === '.zip') {
     try {
       await execFileAsync('unzip', ['-qq', '-o', archivePath, '-d', destDir], {
@@ -143,7 +317,7 @@ async function collectFilesRecursively(
 
     if (stat.isDirectory()) {
       await collectFilesRecursively(fullPath, rootRealPath, out)
-    } else if (stat.isFile() && stat.size > 12) {
+    } else if (stat.isFile() && stat.size > 12 && stat.size <= MAX_SINGLE_ARCHIVE_FILE_BYTES) {
       out.push({
         fullPath: real,
         relPath: path.relative(rootRealPath, real),

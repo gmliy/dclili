@@ -5,7 +5,7 @@ import { withLock } from '@/lib/lock'
 import { createNotification } from '@/lib/notifications'
 import { sendAdminAlert } from '@/lib/webhook'
 import { formatDate, getPayloadClient } from '@/lib/payload'
-import { invalidateAdminAnalyticsCache } from '@/lib/runtimeCache'
+import { invalidateAdminAnalyticsCache, invalidateCreatorProfileCache } from '@/lib/runtimeCache'
 import type { Order, User } from '@/payload-types'
 
 export function generateOrderNo(): string {
@@ -143,12 +143,24 @@ export async function fulfillOrder(
 ): Promise<boolean> {
   return withLock(`order:${orderNo}`, async () => {
     const payload = await getPayloadClient()
-    const transactionID = await payload.db.beginTransaction?.()
-    const txReq = transactionID
-      ? ({ payload, transactionID, context: { skipOrderVipSync: true } } as never)
-      : undefined
+    const pool = (
+      payload.db as unknown as {
+        pool?: {
+          connect: () => Promise<{
+            query: (
+              text: string,
+              values?: unknown[],
+            ) => Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>
+            release: () => void
+          }>
+        }
+      }
+    ).pool
 
-    let committed = false
+    if (!pool) {
+      throw new Error('[payment] database pool unavailable')
+    }
+
     let notifyPayload: {
       userId: number
       planName: string
@@ -156,153 +168,153 @@ export async function fulfillOrder(
       nextExpiry: string | null
     } | null = null
 
+    const client = await pool.connect()
+    let committed = false
     try {
-      const orderRes = await payload.find({
-        collection: 'orders',
-        where: { orderNo: { equals: orderNo } },
-        limit: 1,
-        pagination: false,
-        depth: 1,
-        overrideAccess: true,
-        ...(txReq ? { req: txReq } : {}),
-      })
+      await client.query('BEGIN')
 
-      const order = orderRes.docs[0] as Order | undefined
-      if (!order) {
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+      const orderRes = await client.query(
+        `SELECT id, order_no, user_id, plan_name, duration_days, amount_cents, currency, provider, status
+         FROM "orders"
+         WHERE "order_no" = $1
+         LIMIT 1
+         FOR UPDATE`,
+        [orderNo],
+      )
+      const orderRow = orderRes.rows[0] as
+        | {
+            id: number
+            order_no: string
+            user_id: number | null
+            plan_name: string
+            duration_days: number
+            amount_cents: number
+            currency: string
+            provider: string
+            status: string
+          }
+        | undefined
+
+      if (!orderRow) {
+        await client.query('ROLLBACK')
         return false
       }
-      if (order.status === 'paid') {
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+      if (orderRow.status === 'paid') {
+        await client.query('ROLLBACK')
         return true
       }
-      if (order.status !== 'pending') {
-        console.warn(`[payment] refuse to fulfill non-pending order ${orderNo} (status=${order.status})`)
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+      if (orderRow.status !== 'pending') {
+        console.warn(`[payment] refuse to fulfill non-pending order ${orderNo} (status=${orderRow.status})`)
+        await client.query('ROLLBACK')
         return false
       }
 
       if (
         options.expectedProviders &&
         options.expectedProviders.length > 0 &&
-        !options.expectedProviders.includes(order.provider)
+        !options.expectedProviders.includes(orderRow.provider as Order['provider'])
       ) {
         console.error(
-          `[payment] provider mismatch for order ${orderNo}: expected=${options.expectedProviders.join(',')}, actual=${order.provider}`,
+          `[payment] provider mismatch for order ${orderNo}: expected=${options.expectedProviders.join(',')}, actual=${orderRow.provider}`,
         )
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+        await client.query('ROLLBACK')
         return false
       }
 
       if (
         typeof options.paidAmountCents === 'number' &&
         Number.isFinite(options.paidAmountCents) &&
-        options.paidAmountCents !== order.amountCents
+        options.paidAmountCents !== Number(orderRow.amount_cents)
       ) {
         console.error(
-          `[payment] amount mismatch for order ${orderNo}: expected=${order.amountCents}, paid=${options.paidAmountCents}`,
+          `[payment] amount mismatch for order ${orderNo}: expected=${orderRow.amount_cents}, paid=${options.paidAmountCents}`,
         )
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+        await client.query('ROLLBACK')
         return false
       }
 
       if (
         options.paidCurrency &&
-        options.paidCurrency.toUpperCase() !== String(order.currency).toUpperCase()
+        options.paidCurrency.toUpperCase() !== String(orderRow.currency).toUpperCase()
       ) {
         console.error(
-          `[payment] currency mismatch for order ${orderNo}: expected=${order.currency}, paid=${options.paidCurrency}`,
+          `[payment] currency mismatch for order ${orderNo}: expected=${orderRow.currency}, paid=${options.paidCurrency}`,
         )
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+        await client.query('ROLLBACK')
         return false
       }
 
-      const userId =
-        order.user && typeof order.user === 'object' ? order.user.id : order.user
-      if (typeof userId !== 'number' || !Number.isInteger(userId) || userId <= 0) {
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+      const userId = Number(orderRow.user_id)
+      if (!Number.isInteger(userId) || userId <= 0) {
+        await client.query('ROLLBACK')
         return false
       }
-      // 与卡密兑换共享 user:vip:<userId> 进程锁，防止在线支付回调与卡密兑换并发覆写 VIP 有效期
-      const vipGrantResult = await withLock(`user:vip:${userId}`, async () => {
-        const user = (await payload.findByID({
-          collection: 'users',
-          id: userId,
-          depth: 0,
-          overrideAccess: true,
-          ...(txReq ? { req: txReq } : {}),
-        })) as User | null
 
-        if (!user) {
-          return { status: 'missing_user' as const }
-        }
-
-        // 条件原子更新：仅当订单仍为 pending 时才流转为 paid，防多进程并发回调重复履约
-        const updatedOrder = await payload.update({
-          collection: 'orders',
-          where: {
-            and: [
-              { id: { equals: order.id } },
-              { status: { equals: 'pending' } },
-            ],
-          },
-          data: {
-            status: 'paid',
-            paidAt: new Date().toISOString(),
-            ...(options.providerTradeNo ? { providerTradeNo: options.providerTradeNo } : {}),
-          },
-          context: { skipOrderVipSync: true },
-          overrideAccess: true,
-          ...(txReq ? { req: txReq } : {}),
-        })
-
-        if (!updatedOrder.docs || updatedOrder.docs.length === 0) {
-          return { status: 'already_paid' as const }
-        }
-
-        const { nextRole, nextExpiry } = computeNextVipState(user, order.durationDays)
-
-        await payload.update({
-          collection: 'users',
-          id: user.id,
-          data: {
-            role: nextRole,
-            vipExpiresAt: nextExpiry,
-          },
-          overrideAccess: true,
-          ...(txReq ? { req: txReq } : {}),
-        })
-
-        return { status: 'fulfilled' as const, user, nextExpiry }
-      })
-
-      if (vipGrantResult.status === 'missing_user') {
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+      const userRes = await client.query(
+        `SELECT id, role, vip_expires_at FROM "users" WHERE "id" = $1 FOR UPDATE`,
+        [userId],
+      )
+      const userRow = userRes.rows[0] as
+        | { id: number; role: User['role']; vip_expires_at: string | Date | null }
+        | undefined
+      if (!userRow) {
+        await client.query('ROLLBACK')
         return false
       }
-      if (vipGrantResult.status === 'already_paid') {
-        if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+
+      // 原子条件更新：严格在数据库层要求 status = 'pending'，杜绝多进程并发回调重复履约
+      const paidAtIso = new Date().toISOString()
+      const updatedOrder = await client.query(
+        `UPDATE "orders"
+         SET "status" = 'paid',
+             "paid_at" = $1,
+             "provider_trade_no" = COALESCE($2, "provider_trade_no"),
+             "updated_at" = NOW()
+         WHERE "id" = $3 AND "status" = 'pending'
+         RETURNING "id"`,
+        [paidAtIso, options.providerTradeNo ?? null, orderRow.id],
+      )
+      if (!updatedOrder.rowCount || updatedOrder.rowCount === 0) {
+        await client.query('ROLLBACK')
         return true
       }
-      const { user, nextExpiry } = vipGrantResult
 
-      if (transactionID) {
-        await payload.db.commitTransaction?.(transactionID)
-      }
+      const currentExpiryIso =
+        userRow.vip_expires_at instanceof Date
+          ? userRow.vip_expires_at.toISOString()
+          : userRow.vip_expires_at ?? null
+      const { nextRole, nextExpiry } = computeNextVipState(
+        { role: userRow.role, vipExpiresAt: currentExpiryIso } as User,
+        Number(orderRow.duration_days),
+      )
+
+      await client.query(
+        `UPDATE "users"
+         SET "role" = $1,
+             "vip_expires_at" = $2,
+             "updated_at" = NOW()
+         WHERE "id" = $3`,
+        [nextRole, nextExpiry, userId],
+      )
+
+      await client.query('COMMIT')
       committed = true
       invalidateAdminAnalyticsCache()
+      invalidateCreatorProfileCache(userId)
 
       notifyPayload = {
-        userId: user.id,
-        planName: order.planName,
-        orderNo: order.orderNo,
+        userId,
+        planName: orderRow.plan_name,
+        orderNo: orderRow.order_no,
         nextExpiry,
       }
     } catch (txErr) {
-      if (transactionID && !committed) {
-        await payload.db.rollbackTransaction?.(transactionID).catch(() => {})
+      if (!committed) {
+        await client.query('ROLLBACK').catch(() => {})
       }
       throw txErr
+    } finally {
+      client.release()
     }
 
     if (notifyPayload) {

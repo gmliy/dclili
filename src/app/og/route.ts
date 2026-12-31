@@ -10,6 +10,8 @@ import {
   isDocScheduledForFuture,
   resolveAccessLevel,
 } from '@/lib/payload'
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { isBlockedPrivateHostAsync } from '@/lib/security'
 import { isProtectedMediaDoc, isProtectedMediaUrl } from '@/lib/seo'
 import type { Article, Gallery, Media, Video } from '@/payload-types'
 
@@ -121,19 +123,44 @@ async function readLocalMediaBuffer(media: Media): Promise<Buffer | null> {
     }
   }
 
-  // 若配置了外链或 S3 公有地址，尝试短超时拉取
+  // 若配置了外链或 S3 公有地址，尝试短超时拉取（含异步 DNS SSRF 校验 + 禁重定向 + 15MB 流式上限）
   const remoteUrl =
     getMediaUrl(media, 'large') || getMediaUrl(media, 'card') || getMediaUrl(media, 'original')
   if (remoteUrl && /^https?:\/\//i.test(remoteUrl) && !isProtectedMediaUrl(remoteUrl)) {
     try {
+      if (await isBlockedPrivateHostAsync(remoteUrl)) {
+        return null
+      }
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 4500)
-      const res = await fetch(remoteUrl, { signal: controller.signal })
+      const res = await fetch(remoteUrl, {
+        signal: controller.signal,
+        redirect: 'error',
+      })
       clearTimeout(timer)
-      if (res.ok) {
-        const arr = await res.arrayBuffer()
-        if (arr.byteLength > 0 && arr.byteLength <= 15 * 1024 * 1024) {
-          return Buffer.from(arr)
+      if (res.ok && res.body) {
+        const MAX_REMOTE_BYTES = 15 * 1024 * 1024
+        const contentLength = Number(res.headers.get('content-length') || 0)
+        if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_BYTES) {
+          await res.body.cancel().catch(() => {})
+          return null
+        }
+        const reader = res.body.getReader()
+        const chunks: Uint8Array[] = []
+        let total = 0
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (!value) continue
+          total += value.byteLength
+          if (total > MAX_REMOTE_BYTES) {
+            await reader.cancel().catch(() => {})
+            return null
+          }
+          chunks.push(value)
+        }
+        if (total > 0) {
+          return Buffer.concat(chunks, total)
         }
       }
     } catch {
@@ -307,6 +334,15 @@ async function renderBrandFallbackPng(logoText: string, siteName: string, sectio
 }
 
 async function handleOgRequest(request: Request, headOnly: boolean) {
+  const rate = checkRateLimit(request, 'og:image', {
+    limit: 60,
+    directLimit: 180,
+    windowMs: 60 * 1000,
+  })
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds)
+  }
+
   try {
     const { searchParams } = new URL(request.url)
     const rawType = (searchParams.get('type') || '').trim().toLowerCase()

@@ -34,6 +34,10 @@ function extractArticleMediaIds(doc: {
 export const Articles: CollectionConfig = {
   slug: 'articles',
   defaultSort: '-publishedAt',
+  forceSelect: {
+    accessLevel: true,
+    isVip: true,
+  },
   labels: {
     singular: '文章',
     plural: '文章管理',

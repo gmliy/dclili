@@ -19,7 +19,12 @@ import {
   testS3Connectivity,
 } from '@/lib/s3Presign'
 import { decryptSecret, encryptSecret, maskSecret } from '@/lib/secretVault'
-import { escapeHtml, forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import {
+  escapeHtml,
+  forbiddenOriginResponse,
+  isBlockedPrivateHostAsync,
+  isSameOriginRequest,
+} from '@/lib/security'
 
 export const dynamic = 'force-dynamic'
 
@@ -336,6 +341,19 @@ export async function POST(request: Request) {
     }
     if (!isValidHttpUrl(s3Endpoint)) {
       return NextResponse.json({ error: 'S3 Endpoint 格式无效，需以 http:// 或 https:// 开头' }, { status: 400 })
+    }
+    if (
+      s3Endpoint &&
+      process.env.ALLOW_PRIVATE_S3_ENDPOINT !== 'true' &&
+      (await isBlockedPrivateHostAsync(s3Endpoint))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'S3 Endpoint 不能指向本机、内网或保留地址（如使用自建内网 MinIO，请在 .env 设置 ALLOW_PRIVATE_S3_ENDPOINT=true）',
+        },
+        { status: 400 },
+      )
     }
     if (!isValidHttpUrl(s3PublicUrl)) {
       return NextResponse.json({ error: '公开 CDN 域名格式无效，需以 http:// 或 https:// 开头' }, { status: 400 })

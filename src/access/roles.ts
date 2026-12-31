@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import type { Access, FieldAccess, PayloadRequest, Where } from 'payload'
 
 type AuthUser = {
@@ -6,49 +7,129 @@ type AuthUser = {
   vipExpiresAt?: string | null
   sessionVersion?: number | null
   bannedUntil?: string | null
+  lockUntil?: string | null
+  emailVerified?: boolean | null
 }
 
-function decodeJwtSessionVersion(token: string | null | undefined): number | null {
-  if (!token) return null
-  const parts = token.trim().split('.')
-  if (parts.length !== 3) return null
-  try {
-    const decoded = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
-      sessionVersion?: unknown
-    }
-    const ver = Number(decoded.sessionVersion ?? 0)
-    return Number.isFinite(ver) ? ver : 0
-  } catch {
-    return null
+export type VerifiedPayloadJwt = {
+  id?: number | string
+  email?: string
+  collection?: string
+  sid?: string
+  sessionVersion?: number
+  exp?: number
+  iat?: number
+}
+
+let cachedDerivedSecret: { raw: string; derived: string } | null = null
+
+function getDerivedPayloadSecret(): string {
+  const raw = process.env.PAYLOAD_SECRET?.trim() || 'dclili-dev-secret-only-for-local-dev'
+  if (cachedDerivedSecret && cachedDerivedSecret.raw === raw) {
+    return cachedDerivedSecret.derived
   }
+  const derived = crypto.createHash('sha256').update(raw).digest('hex').slice(0, 32)
+  cachedDerivedSecret = { raw, derived }
+  return derived
 }
 
 /**
- * 从请求的 Authorization (JWT/Bearer) 或 Cookie (payload-token) 中提取 JWT 会话版本号。
+ * 按与 Payload extractJWT 完全一致的优先级提取唯一 JWT 字符串：
+ * 1. 仅接受精确大小写且单空格的 Authorization: JWT <token> 或 Bearer <token>；
+ * 2. 否则解析 Cookie 头，按后出现的同名 payload-token 覆盖前者（与 Payload parseCookies Map 行为一致）。
  */
-export function extractJwtSessionVersionFromHeaders(
+export function extractRawPayloadTokenFromHeaders(
   headers: { get?: (name: string) => string | null } | null | undefined,
-): number | null {
+): string | null {
   if (!headers?.get) return null
 
-  const authHeader = headers.get('authorization')?.trim()
+  const authHeader = headers.get('authorization')
   if (authHeader) {
-    const authMatch = authHeader.match(/^(?:JWT|Bearer)\s+([^\s]+)$/i)
-    if (authMatch?.[1]) {
-      const fromAuth = decodeJwtSessionVersion(authMatch[1])
-      if (fromAuth !== null) return fromAuth
+    if (authHeader.startsWith('JWT ')) {
+      const token = authHeader.slice(4).trim()
+      if (token) return token
+    } else if (authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice(7).trim()
+      if (token) return token
     }
   }
 
   const cookieHeader = headers.get('cookie')
   if (cookieHeader) {
-    const cookieMatch = cookieHeader.match(/(?:^|;\s*)payload-token=([^;]+)/)
-    if (cookieMatch?.[1]) {
-      return decodeJwtSessionVersion(cookieMatch[1])
+    let lastToken: string | null = null
+    for (const part of cookieHeader.split(';')) {
+      const eqIdx = part.indexOf('=')
+      if (eqIdx <= 0) continue
+      const name = part.slice(0, eqIdx).trim()
+      if (name === 'payload-token') {
+        const rawVal = part.slice(eqIdx + 1).trim()
+        if (rawVal) {
+          try {
+            lastToken = decodeURIComponent(rawVal)
+          } catch {
+            lastToken = rawVal
+          }
+        }
+      }
     }
+    if (lastToken) return lastToken
   }
 
   return null
+}
+
+/**
+ * 使用与 Payload 一致的 HS256 派生密钥对 JWT 执行签名与过期校验，返回可信载荷。
+ */
+export function verifyPayloadJwtToken(token: string | null | undefined): VerifiedPayloadJwt | null {
+  if (!token) return null
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as {
+      alg?: string
+    }
+    if (header?.alg !== 'HS256') return null
+
+    const expectedSig = crypto
+      .createHmac('sha256', getDerivedPayloadSecret())
+      .update(`${parts[0]}.${parts[1]}`)
+      .digest()
+    const actualSig = Buffer.from(parts[2], 'base64url')
+    if (actualSig.length !== expectedSig.length || !crypto.timingSafeEqual(actualSig, expectedSig)) {
+      return null
+    }
+
+    const payload = JSON.parse(
+      Buffer.from(parts[1], 'base64url').toString('utf8'),
+    ) as VerifiedPayloadJwt
+    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+      return null
+    }
+    return payload
+  } catch {
+    return null
+  }
+}
+
+export function verifyPayloadJwtFromHeaders(
+  headers: { get?: (name: string) => string | null } | null | undefined,
+): { present: boolean; payload: VerifiedPayloadJwt | null } {
+  const token = extractRawPayloadTokenFromHeaders(headers)
+  if (!token) return { present: false, payload: null }
+  return { present: true, payload: verifyPayloadJwtToken(token) }
+}
+
+/**
+ * 从请求的 Authorization (JWT/Bearer) 或 Cookie (payload-token) 中验签并提取 JWT 会话版本号。
+ */
+export function extractJwtSessionVersionFromHeaders(
+  headers: { get?: (name: string) => string | null } | null | undefined,
+): number | null {
+  const { present, payload } = verifyPayloadJwtFromHeaders(headers)
+  if (!present || !payload) return null
+  const ver = Number(payload.sessionVersion ?? 0)
+  return Number.isFinite(ver) ? ver : 0
 }
 
 /**
@@ -60,10 +141,12 @@ export const hasValidSessionVersion = (req: Pick<PayloadRequest, 'user' | 'heade
   if (!user) return false
   const dbSessionVersion = Number(user.sessionVersion ?? 0)
   if (!Number.isFinite(dbSessionVersion) || dbSessionVersion <= 0) return true
-  const tokenVersion = extractJwtSessionVersionFromHeaders(req.headers)
-  // 若无外部令牌（如内部 Local API 调用），放行；否则必须严格匹配
-  if (tokenVersion === null) return true
-  return tokenVersion === dbSessionVersion
+  const { present, payload } = verifyPayloadJwtFromHeaders(req.headers)
+  // 若无外部令牌（如内部 Local API 调用），放行；若存在外部令牌则必须验签成功且版本号严格匹配
+  if (!present) return true
+  if (!payload) return false
+  const tokenVersion = Number(payload.sessionVersion ?? 0)
+  return Number.isFinite(tokenVersion) && tokenVersion === dbSessionVersion
 }
 
 export const getVerifiedReqUser = (
@@ -74,6 +157,10 @@ export const getVerifiedReqUser = (
   if (user.bannedUntil) {
     const ms = Date.parse(user.bannedUntil)
     if (Number.isFinite(ms) && ms > Date.now()) return null
+  }
+  if (user.lockUntil) {
+    const lockMs = Date.parse(user.lockUntil)
+    if (Number.isFinite(lockMs) && lockMs > Date.now()) return null
   }
   if (!hasValidSessionVersion(req)) return null
   return user
@@ -117,15 +204,21 @@ export const isVipOrAdminUser = (user: AuthUser | null | undefined): boolean => 
 
 /**
  * 字段级读取权限控制（用于视频流地址、VIP 文章正文、VIP 图集图片列表等），
- * 防止通过 Payload REST API (/api/*) 或 GraphQL 绕过前台权限拦截。
+ * 采用 fail-closed 策略：当 doc 或访问级别字段缺失时仅放行管理员/有效 VIP，
+ * 防止通过 Payload REST ?select / ?where 或 GraphQL 绕过前台权限拦截。
  */
 export const canReadProtectedField: FieldAccess = ({ req, doc }) => {
-  const target = doc as { accessLevel?: string | null; isVip?: boolean | null } | null | undefined
-  const level = target?.accessLevel || (target?.isVip ? 'vip' : 'public')
-  if (level === 'public') return true
   const user = getVerifiedReqUser(req)
+  if (isVipOrAdminUser(user)) return true
+
+  const target = doc as { accessLevel?: string | null; isVip?: boolean | null } | null | undefined
+  if (!target || (target.accessLevel == null && target.isVip == null)) {
+    return false
+  }
+  const level = target.accessLevel || (target.isVip ? 'vip' : 'public')
+  if (level === 'public') return true
   if (level === 'login') return Boolean(user)
-  return isVipOrAdminUser(user)
+  return false
 }
 
 export const publishedOrAdmin: Access = ({ req }) => {

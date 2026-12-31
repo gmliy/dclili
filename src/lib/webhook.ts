@@ -1,4 +1,5 @@
 import { getServerUrl } from '@/lib/payload'
+import { isBlockedPrivateHostAsync, isValidTelegramBotToken } from '@/lib/security'
 import {
   maskSecret,
   readRuntimeWebhookSnapshot,
@@ -101,38 +102,50 @@ export async function sendAdminAlert(input: {
   const tasks: Promise<unknown>[] = []
 
   if (cfg.telegramConfigured) {
-    tasks.push(
-      fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: cfg.telegramChatId,
-          text: plainText,
-          disable_web_page_preview: true,
+    if (!isValidTelegramBotToken(cfg.telegramBotToken)) {
+      console.error('[webhook] Invalid Telegram bot token format, skipping push')
+    } else {
+      tasks.push(
+        fetch(`https://api.telegram.org/bot${cfg.telegramBotToken.trim()}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: cfg.telegramChatId,
+            text: plainText,
+            disable_web_page_preview: true,
+          }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(6_000),
+        }).catch((err) => {
+          console.error('[webhook] Telegram push failed:', err)
         }),
-        signal: AbortSignal.timeout(6_000),
-      }).catch((err) => {
-        console.error('[webhook] Telegram push failed:', err)
-      }),
-    )
+      )
+    }
   }
 
   if (cfg.genericConfigured) {
     tasks.push(
-      fetch(cfg.webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          msg_type: 'text',
-          msgtype: 'text',
-          title: input.title,
-          message: input.message || '',
-          link: fullLink,
-          content: { text: plainText },
-          text: { content: plainText },
-        }),
-        signal: AbortSignal.timeout(6_000),
-      }).catch((err) => {
+      (async () => {
+        if (await isBlockedPrivateHostAsync(cfg.webhookUrl)) {
+          console.error('[webhook] Blocked private/internal webhook URL')
+          return
+        }
+        await fetch(cfg.webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            msg_type: 'text',
+            msgtype: 'text',
+            title: input.title,
+            message: input.message || '',
+            link: fullLink,
+            content: { text: plainText },
+            text: { content: plainText },
+          }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(6_000),
+        })
+      })().catch((err) => {
         console.error('[webhook] generic push failed:', err)
       }),
     )

@@ -42,6 +42,10 @@ function extractGalleryMediaIds(doc: {
 export const Galleries: CollectionConfig = {
   slug: 'galleries',
   defaultSort: '-publishedAt',
+  forceSelect: {
+    accessLevel: true,
+    isVip: true,
+  },
   labels: {
     singular: '写真',
     plural: '写真管理',

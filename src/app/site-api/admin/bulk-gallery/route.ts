@@ -2,7 +2,7 @@ import { createWriteStream } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { Readable } from 'node:stream'
+import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { NextResponse } from 'next/server'
 
@@ -20,10 +20,30 @@ import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 
 export const dynamic = 'force-dynamic'
 
-async function writeWebFileToDisk(file: File, destPath: string): Promise<void> {
+const MAX_SINGLE_UPLOAD_BYTES = 500 * 1024 * 1024 // 500MB
+const MAX_TOTAL_UPLOAD_BYTES = 1024 * 1024 * 1024 // 1GB
+
+async function writeWebFileToDisk(
+  file: File,
+  destPath: string,
+  remainingTotalBytes: number,
+): Promise<number> {
+  const maxAllowed = Math.min(MAX_SINGLE_UPLOAD_BYTES, remainingTotalBytes)
+  let written = 0
+  const limiter = new Transform({
+    transform(chunk, _enc, cb) {
+      written += chunk.length
+      if (written > maxAllowed) {
+        cb(new Error('UPLOAD_SIZE_EXCEEDED'))
+        return
+      }
+      cb(null, chunk)
+    },
+  })
   const webStream = file.stream() as unknown as import('node:stream/web').ReadableStream
   const nodeReadable = Readable.fromWeb(webStream)
-  await pipeline(nodeReadable, createWriteStream(destPath))
+  await pipeline(nodeReadable, limiter, createWriteStream(destPath))
+  return written
 }
 
 async function resolveValidCategoryId(
@@ -277,14 +297,34 @@ export async function POST(request: Request) {
       }
 
       const savedPaths: string[] = []
+      let totalUploadedBytes = 0
       for (let i = 0; i < rawFiles.length; i += 1) {
         const file = rawFiles[i]
+        const remaining = MAX_TOTAL_UPLOAD_BYTES - totalUploadedBytes
+        if (remaining <= 0) {
+          await fs.rm(uploadTmpDir, { recursive: true, force: true }).catch(() => {})
+          return NextResponse.json(
+            { error: '单次上传总大小超过 1GB 上限，请改用服务器本地导入目录' },
+            { status: 413 },
+          )
+        }
         const safeName = path
           .basename(file.name || `file-${i}`)
           .replace(/[^\w.\-\u4e00-\u9fa5]/g, '_')
           .slice(-120)
         const destPath = path.join(uploadTmpDir, `${String(i).padStart(5, '0')}-${safeName}`)
-        await writeWebFileToDisk(file, destPath)
+        try {
+          totalUploadedBytes += await writeWebFileToDisk(file, destPath, remaining)
+        } catch (uploadErr) {
+          await fs.rm(uploadTmpDir, { recursive: true, force: true }).catch(() => {})
+          if (uploadErr instanceof Error && uploadErr.message === 'UPLOAD_SIZE_EXCEEDED') {
+            return NextResponse.json(
+              { error: '单文件超过 500MB 或总上传体积超过 1GB 上限，请改用服务器本地导入目录' },
+              { status: 413 },
+            )
+          }
+          throw uploadErr
+        }
         savedPaths.push(destPath)
       }
 

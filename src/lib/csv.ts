@@ -3,7 +3,7 @@
  */
 export function csvEscape(raw: unknown): string {
   const val = String(raw ?? '')
-  const safeVal = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val
+  const safeVal = /^[\s\t\r\n]*[=+\-@|]|^[\t\r\n]/.test(val) ? `'${val}` : val
   if (/[",\n\r]/.test(safeVal)) {
     return `"${safeVal.replace(/"/g, '""')}"`
   }

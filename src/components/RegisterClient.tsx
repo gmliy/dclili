@@ -9,6 +9,7 @@ import React, { Suspense, useEffect, useState } from 'react'
 import { Button, buttonClasses } from '@/components/ui/Button'
 import { FieldLabel, FormAlert, Input, PasswordInput } from '@/components/ui/FormControls'
 import { trackEvent } from '@/lib/analytics'
+import { sanitizeRelativeRedirect } from '@/lib/url'
 
 const TurnstileWidget = dynamic(
   () => import('@/components/TurnstileWidget').then((m) => m.TurnstileWidget),
@@ -18,11 +19,7 @@ const TurnstileWidget = dynamic(
 function RegisterForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const rawRedirect = searchParams.get('redirect') || '/account'
-  const redirect =
-    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/\\')
-      ? rawRedirect
-      : '/account'
+  const redirect = sanitizeRelativeRedirect(searchParams.get('redirect'), '/account')
 
   const [nickname, setNickname] = useState('')
   const [email, setEmail] = useState('')

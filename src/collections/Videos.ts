@@ -15,6 +15,10 @@ import { formatSlug } from '../utils/slugify'
 export const Videos: CollectionConfig = {
   slug: 'videos',
   defaultSort: '-publishedAt',
+  forceSelect: {
+    accessLevel: true,
+    isVip: true,
+  },
   labels: {
     singular: '视频',
     plural: '视频管理',

@@ -1,6 +1,6 @@
 import type { GlobalConfig } from 'payload'
 
-import { isAdmin } from '../access/roles'
+import { isAdmin, isAdminField } from '../access/roles'
 import { resolveUmamiConfig } from '../lib/analyticsConfig'
 import { invalidateSiteSettingsCache } from '../lib/runtimeCache'
 
@@ -175,6 +175,9 @@ export const SiteSettings: GlobalConfig = {
                   name: 'blockedEmailDomains',
                   label: '禁止注册邮箱域名（选填）',
                   type: 'textarea',
+                  access: {
+                    read: isAdminField,
+                  },
                   admin: {
                     width: '50%',
                     placeholder: '例如：tempmail.com, guerrillamail.com\n或每行填写一个域名',
@@ -185,6 +188,9 @@ export const SiteSettings: GlobalConfig = {
                   name: 'commentBlockedWords',
                   label: '评论敏感词（选填）',
                   type: 'textarea',
+                  access: {
+                    read: isAdminField,
+                  },
                   admin: {
                     width: '50%',
                     placeholder: '例如：广告词, 违禁词\n或每行填写一个敏感词',
@@ -1081,6 +1087,9 @@ export const SiteSettings: GlobalConfig = {
                   label: '启用上传与批量导入自动压缩',
                   type: 'checkbox',
                   defaultValue: true,
+                  access: {
+                    read: isAdminField,
+                  },
                   admin: {
                     width: '34%',
                     description: '自动转为轻量 WebP 并限制超大分辨率（GIF 动图自动跳过）',
@@ -1091,6 +1100,9 @@ export const SiteSettings: GlobalConfig = {
                   label: '压缩后保留未压缩原图备份',
                   type: 'checkbox',
                   defaultValue: false,
+                  access: {
+                    read: isAdminField,
+                  },
                   admin: {
                     width: '33%',
                     description: '开启后原图归档到服务器 ./media-originals/ 目录；关闭则不保留原图，最省硬盘',
@@ -1101,6 +1113,9 @@ export const SiteSettings: GlobalConfig = {
                   label: '导入成功后自动删除源压缩包',
                   type: 'checkbox',
                   defaultValue: true,
+                  access: {
+                    read: isAdminField,
+                  },
                   admin: {
                     width: '33%',
                     description: '浏览器上传的压缩包始终自动清理；开启后服务器 ./imports 中的源压缩包导入成功也会自动删除',
@@ -1118,6 +1133,9 @@ export const SiteSettings: GlobalConfig = {
                   defaultValue: 2400,
                   min: 800,
                   max: 4096,
+                  access: {
+                    read: isAdminField,
+                  },
                   admin: {
                     width: '50%',
                     description: '推荐 1920 或 2400；小于该尺寸的图片不会被放大',
@@ -1130,6 +1148,9 @@ export const SiteSettings: GlobalConfig = {
                   defaultValue: 80,
                   min: 50,
                   max: 95,
+                  access: {
+                    read: isAdminField,
+                  },
                   admin: {
                     width: '50%',
                     description: '数值越小体积越小、加载越快；推荐 75 ~ 82',
@@ -1142,6 +1163,9 @@ export const SiteSettings: GlobalConfig = {
               label: '批量导入去重策略',
               type: 'select',
               defaultValue: 'skip',
+              access: {
+                read: isAdminField,
+              },
               options: [
                 { label: '跳过已存在（skip，推荐）', value: 'skip' },
                 { label: '覆盖更新（overwrite）', value: 'overwrite' },

@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server'
 
 import { getCurrentUser, getPayloadClient } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
-import { forbiddenOriginResponse, isBlockedPrivateHost, isSameOriginRequest } from '@/lib/security'
+import {
+  forbiddenOriginResponse,
+  isBlockedPrivateHostAsync,
+  isSameOriginRequest,
+} from '@/lib/security'
 import type { Video } from '@/payload-types'
 
 type LinkCheckTarget = {
@@ -30,7 +34,7 @@ async function safeFetchWithRedirects(
 ): Promise<{ res?: Response; blockedError?: string }> {
   let currentUrl = initialUrl
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    if (isBlockedPrivateHost(currentUrl)) {
+    if (await isBlockedPrivateHostAsync(currentUrl)) {
       return { blockedError: '非法或内网地址已拦截' }
     }
     const res = await fetch(currentUrl, {
@@ -60,7 +64,7 @@ async function safeFetchWithRedirects(
 }
 
 async function probeVideoUrl(url: string): Promise<{ ok: boolean; status: number | null; error: string }> {
-  if (isBlockedPrivateHost(url)) {
+  if (await isBlockedPrivateHostAsync(url)) {
     return { ok: false, status: null, error: '非法或内网地址已拦截' }
   }
 

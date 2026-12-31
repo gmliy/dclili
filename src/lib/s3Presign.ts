@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 
+import { isBlockedPrivateHostAsync } from '@/lib/security'
 import {
   type BootS3Snapshot,
   decryptSecret,
@@ -276,8 +277,19 @@ export async function testS3Connectivity(): Promise<{ ok: boolean; status?: numb
       ],
       60,
     )
+    if (
+      process.env.ALLOW_PRIVATE_S3_ENDPOINT !== 'true' &&
+      (await isBlockedPrivateHostAsync(url))
+    ) {
+      return {
+        ok: false,
+        message:
+          'S3 Endpoint 指向本机或内网私网地址已被拦截（若使用自建内网 MinIO，请在 .env 设置 ALLOW_PRIVATE_S3_ENDPOINT=true）',
+      }
+    }
     const res = await fetch(url, {
       method: 'GET',
+      redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     })
     if (res.ok) {

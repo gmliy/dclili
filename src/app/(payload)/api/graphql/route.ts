@@ -2,7 +2,7 @@ import config from '@payload-config'
 import { GRAPHQL_POST, REST_OPTIONS } from '@payloadcms/next/routes'
 import type { NextRequest } from 'next/server'
 
-import { hasValidSessionVersion } from '@/access/roles'
+import { getVerifiedReqUser } from '@/access/roles'
 import { getPayloadClient } from '@/lib/payload'
 
 const graphqlPost = GRAPHQL_POST(config)
@@ -15,11 +15,8 @@ export const POST = async (req: NextRequest) => {
   try {
     const payload = await getPayloadClient()
     const { user } = await payload.auth({ headers: req.headers })
-    const typedUser = user as { role?: string; sessionVersion?: number | null } | null
-    if (
-      typedUser?.role !== 'admin' ||
-      !hasValidSessionVersion({ user: typedUser as never, headers: req.headers })
-    ) {
+    const verified = getVerifiedReqUser({ user: user as never, headers: req.headers })
+    if (verified?.role !== 'admin') {
       return new Response(JSON.stringify({ errors: [{ message: 'Forbidden' }] }), {
         status: 403,
         headers: FORBIDDEN_HEADERS,

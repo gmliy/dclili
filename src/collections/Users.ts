@@ -1,7 +1,8 @@
-import type { CollectionConfig } from 'payload'
+import { APIError, type CollectionConfig } from 'payload'
 
 import { getVerifiedReqUser, isAdmin, isAdminField, isAdminOrSelf } from '../access/roles'
 import {
+  getSiteSettingsCacheEntry,
   invalidateAdminAnalyticsCache,
   invalidateCommentsCache,
   invalidateContentListCache,
@@ -9,6 +10,7 @@ import {
   invalidateTaxonomyStatsCache,
 } from '../lib/runtimeCache'
 import { escapeHtml } from '../lib/security'
+import { getAccountBanStatus } from '../lib/userRestrictions'
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -31,6 +33,10 @@ export const Users: CollectionConfig = {
     tokenExpiration: 60 * 60 * 24 * 7, // 7 天登录态
     maxLoginAttempts: 10,
     lockTime: 15 * 60 * 1000, // 连续输错 10 次锁定 15 分钟，防止 /admin 与 /api/users/login 暴力撞库
+    cookies: {
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'Lax',
+    },
     forgotPassword: {
       generateEmailSubject: () => '重置你的 dclili 管理后台登录密码',
       generateEmailHTML: (args) => {
@@ -69,12 +75,52 @@ export const Users: CollectionConfig = {
     create: isAdmin,
     update: isAdminOrSelf,
     delete: isAdmin,
+    unlock: isAdmin,
     admin: ({ req }) => {
       const user = getVerifiedReqUser(req)
       return user?.role === 'admin'
     },
   },
   hooks: {
+    beforeLogin: [
+      async ({ req, user }) => {
+        const typedUser = user as {
+          role?: string | null
+          bannedUntil?: string | null
+          lockUntil?: string | null
+          emailVerified?: boolean | null
+        } | null
+        if (!typedUser || typedUser.role === 'admin') {
+          return user
+        }
+        const ban = getAccountBanStatus(typedUser as never)
+        if (ban.active) {
+          throw new APIError('账号已被封禁，无法登录', 403)
+        }
+        if (typedUser.lockUntil) {
+          const lockMs = Date.parse(typedUser.lockUntil)
+          if (Number.isFinite(lockMs) && lockMs > Date.now()) {
+            throw new APIError('账号已被临时锁定，请稍后再试', 403)
+          }
+        }
+        const cachedSettings = getSiteSettingsCacheEntry<{ requireEmailVerification?: boolean }>()
+        let requireEmailVerification = cachedSettings?.data?.requireEmailVerification
+        if (requireEmailVerification === undefined) {
+          const settingsDoc = (await req.payload
+            .findGlobal({
+              slug: 'site-settings',
+              depth: 0,
+              overrideAccess: true,
+            })
+            .catch(() => null)) as { requireEmailVerification?: boolean } | null
+          requireEmailVerification = settingsDoc?.requireEmailVerification === true
+        }
+        if (requireEmailVerification && typedUser.emailVerified === false) {
+          throw new APIError('请先完成邮箱验证后再登录', 403)
+        }
+        return user
+      },
+    ],
     beforeChange: [
       async ({ data, operation, originalDoc, req }) => {
         if (operation === 'create') {
@@ -120,8 +166,24 @@ export const Users: CollectionConfig = {
             nextData.email = originalDoc.email
           }
           if (typeof nextData.password === 'string' && nextData.password.length > 0) {
+            if (currentUser && currentUser.role !== 'admin' && !req.context?.allowPasswordChange) {
+              throw new APIError('请通过账户安全页面校验原密码后修改密码', 403)
+            }
             const prevVersion = Number((originalDoc as { sessionVersion?: number } | undefined)?.sessionVersion ?? 0)
             nextData.sessionVersion = (Number.isFinite(prevVersion) ? prevVersion : 0) + 1
+            nextData.sessions = []
+          }
+          // 设置未来封禁时间时，同步递增 sessionVersion 并清空 sessions 立即吊销旧会话
+          if (typeof nextData.bannedUntil === 'string' && nextData.bannedUntil.trim().length > 0) {
+            const banMs = Date.parse(nextData.bannedUntil)
+            const prevBan = (originalDoc as { bannedUntil?: string | null } | undefined)?.bannedUntil
+            if (Number.isFinite(banMs) && banMs > Date.now() && nextData.bannedUntil !== prevBan) {
+              const prevVersion = Number(
+                (nextData.sessionVersion ?? (originalDoc as { sessionVersion?: number } | undefined)?.sessionVersion) ?? 0,
+              )
+              nextData.sessionVersion = (Number.isFinite(prevVersion) ? prevVersion : 0) + 1
+              nextData.sessions = []
+            }
           }
           // 管理员手动勾选已验证时自动补全验证时间并清理旧令牌
           const prevVerified = (originalDoc as { emailVerified?: boolean | null } | undefined)?.emailVerified

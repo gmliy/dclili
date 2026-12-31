@@ -7,7 +7,14 @@ import { isEmailConfigured, sendEmail } from '@/lib/email'
 import { createNotification } from '@/lib/notifications'
 import { getCurrentUser, getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
-import { escapeHtml, forbiddenOriginResponse, isSameOriginRequest, sanitizeHref } from '@/lib/security'
+import {
+  escapeHtml,
+  forbiddenOriginResponse,
+  isBlockedPrivateHostAsync,
+  isSameOriginRequest,
+  isValidTelegramBotToken,
+  sanitizeHref,
+} from '@/lib/security'
 import { readRuntimeWebhookSnapshot } from '@/lib/secretVault'
 import { getEffectiveWebhookConfig, saveRuntimeWebhookConfig, sendAdminAlert } from '@/lib/webhook'
 import type { User } from '@/payload-types'
@@ -233,9 +240,22 @@ export async function POST(request: Request) {
           ? body.webhookUrl.trim().slice(0, 500)
           : existingSnap?.webhookUrl || ''
 
+      if (nextToken && !isValidTelegramBotToken(nextToken)) {
+        return NextResponse.json(
+          { error: 'Telegram Bot Token 格式无效，应为 数字:密钥 格式' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
+
       if (rawHook && !/^https?:\/\/[^\s]+$/i.test(rawHook)) {
         return NextResponse.json(
           { error: 'Webhook 地址格式无效，需以 http:// 或 https:// 开头' },
+          { status: 400, headers: PRIVATE_NO_STORE },
+        )
+      }
+      if (rawHook && (await isBlockedPrivateHostAsync(rawHook))) {
+        return NextResponse.json(
+          { error: 'Webhook 地址不能指向本机、内网或保留地址' },
           { status: 400, headers: PRIVATE_NO_STORE },
         )
       }

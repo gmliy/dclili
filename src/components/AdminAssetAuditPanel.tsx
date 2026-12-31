@@ -4,6 +4,8 @@ import { AlertTriangle, CheckCircle2, Download, ExternalLink, ImageOff, Loader2,
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
+import { csvEscape } from '@/lib/csv'
+
 type AuditCollection = 'videos' | 'galleries' | 'articles' | 'series'
 
 type AuditItem = {
@@ -110,7 +112,6 @@ export function AdminAssetAuditPanel({
 
   const handleExportAuditCsv = () => {
     if (!result || result.items.length === 0) return
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
     const header = ['频道', 'ID', '标题', '发布状态', '异常项', '后台修复路径', '前台路径']
     const rows = filteredItems.map((it) => [
       COL_LABEL[it.collection],
@@ -121,7 +122,7 @@ export function AdminAssetAuditPanel({
       it.adminUrl,
       it.href,
     ])
-    const csv = `\uFEFF${[header.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n')}`
+    const csv = `\uFEFF${[header.map(csvEscape).join(','), ...rows.map((r) => r.map(csvEscape).join(','))].join('\r\n')}`
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')

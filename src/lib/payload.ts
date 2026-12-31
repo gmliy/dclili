@@ -385,7 +385,15 @@ const getCurrentUserCached = cache(async (): Promise<User | null> => {
     const dbSessionVersion = Number(typedUser.sessionVersion ?? 0)
     if (dbSessionVersion > 0) {
       const tokenVersion = extractJwtSessionVersionFromHeaders(requestHeaders)
-      if (tokenVersion !== null && tokenVersion !== dbSessionVersion) {
+      if (tokenVersion === null || tokenVersion !== dbSessionVersion) {
+        return null
+      }
+    }
+
+    // 开启注册邮箱验证时，未验证邮箱的非管理员会话拒绝放行
+    if (typedUser.role !== 'admin' && typedUser.emailVerified === false) {
+      const settings = await getSiteSettings()
+      if (settings.requireEmailVerification) {
         return null
       }
     }

@@ -53,8 +53,22 @@ const bootS3 = getBootS3Config()
 const s3Enabled = bootS3.enabled
 const s3PublicUrl = bootS3.publicUrl
 
+const serverURL = (
+  process.env.SERVER_URL ||
+  process.env.NEXT_PUBLIC_SERVER_URL ||
+  'http://localhost:3000'
+).replace(/\/+$/, '')
+
+const csrfOrigins = [serverURL]
+if (serverURL.startsWith('http://localhost:')) {
+  csrfOrigins.push(serverURL.replace('http://localhost:', 'http://127.0.0.1:'))
+} else if (serverURL.startsWith('http://127.0.0.1:')) {
+  csrfOrigins.push(serverURL.replace('http://127.0.0.1:', 'http://localhost:'))
+}
+
 export default buildConfig({
-  serverURL: (process.env.SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, ''),
+  serverURL,
+  csrf: csrfOrigins,
   admin: {
     user: Users.slug,
     avatar: 'default',

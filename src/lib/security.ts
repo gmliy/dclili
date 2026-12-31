@@ -1,3 +1,4 @@
+import dns from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { NextResponse } from 'next/server'
 
@@ -90,7 +91,57 @@ function isPrivateIPv4Parts(parts: number[]): boolean {
 }
 
 /**
- * 校验外部探测 URL 是否指向本机或内网私网地址，防止服务端 SSRF 探测。
+ * 校验给定 IPv4 / IPv6 字符串是否属于私网、回环、链路本地、云元数据或保留地址段
+ *（包含 IPv4-mapped ::ffff:0:0/96、IPv4-compatible ::/96、NAT64 64:ff9b::/96 与 64:ff9b:1::/48）。
+ */
+export function isBlockedIpAddress(rawIp: string): boolean {
+  const host = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0]
+  const ipVer = isIP(host)
+  if (ipVer === 4) {
+    return isPrivateIPv4Parts(host.split('.').map(Number))
+  }
+  if (ipVer === 6) {
+    if (
+      host === '::' ||
+      host === '::0' ||
+      host === '::1' ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('ff') ||
+      /^fe[89ab]/i.test(host) ||
+      /^0:0:0:0:0:0:0:(0|1)$/.test(host)
+    ) {
+      return true
+    }
+    // IPv4-mapped (::ffff:...)、IPv4-compatible (::...)、NAT64 (64:ff9b::... / 64:ff9b:1::...)
+    if (
+      host.startsWith('64:ff9b:') ||
+      host.startsWith('::ffff:') ||
+      host.startsWith('0:0:0:0:0:ffff:')
+    ) {
+      const mappedDotted = host.match(/(\d+\.\d+\.\d+\.\d+)$/)
+      if (mappedDotted) {
+        return isPrivateIPv4Parts(mappedDotted[1].split('.').map(Number))
+      }
+      const mappedHex = host.match(/([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i)
+      if (mappedHex) {
+        const hi = Number.parseInt(mappedHex[1], 16)
+        const lo = Number.parseInt(mappedHex[2], 16)
+        return isPrivateIPv4Parts([(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff])
+      }
+      return true
+    }
+    // 拦截 ::/96 IPv4-compatible 地址（如 ::127.0.0.1 或 ::7f00:1）
+    if (/^::(?:\d+\.\d+\.\d+\.\d+|[0-9a-f]{1,4}:[0-9a-f]{1,4}|[0-9a-f]{1,4})$/i.test(host)) {
+      return true
+    }
+    return false
+  }
+  return true
+}
+
+/**
+ * 校验外部探测 URL（同步字面量检查）是否指向本机或内网私网地址，防止服务端 SSRF 探测。
  */
 export function isBlockedPrivateHost(rawUrl: string): boolean {
   try {
@@ -113,34 +164,44 @@ export function isBlockedPrivateHost(rawUrl: string): boolean {
     ) {
       return true
     }
-    if (isIP(host) === 4) {
-      return isPrivateIPv4Parts(host.split('.').map(Number))
-    }
-    if (isIP(host) === 6) {
-      if (
-        host.startsWith('fc') ||
-        host.startsWith('fd') ||
-        host.startsWith('ff') ||
-        /^fe[89ab]/i.test(host) ||
-        /^0:0:0:0:0:0:0:(0|1)$/.test(host)
-      ) {
-        return true
-      }
-      const mappedDotted = host.match(/^(?:::ffff:|0:0:0:0:0:ffff:)(\d+\.\d+\.\d+\.\d+)$/i)
-      if (mappedDotted) {
-        return isPrivateIPv4Parts(mappedDotted[1].split('.').map(Number))
-      }
-      const mappedHex = host.match(/^(?:::ffff:|0:0:0:0:0:ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i)
-      if (mappedHex) {
-        const hi = Number.parseInt(mappedHex[1], 16)
-        const lo = Number.parseInt(mappedHex[2], 16)
-        return isPrivateIPv4Parts([(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff])
-      }
+    if (isIP(host) !== 0) {
+      return isBlockedIpAddress(host)
     }
     return false
   } catch {
     return true
   }
+}
+
+/**
+ * 异步 DNS 感知 SSRF 校验：除字面量检查外，解析全部 A/AAAA 记录并拦截任意指向内网/回环/云元数据 IP 的域名。
+ */
+export async function isBlockedPrivateHostAsync(rawUrl: string): Promise<boolean> {
+  if (isBlockedPrivateHost(rawUrl)) return true
+  try {
+    const parsed = new URL(rawUrl)
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.+$/, '')
+    if (isIP(host) !== 0) {
+      return isBlockedIpAddress(host)
+    }
+    const records = await dns.lookup(host, { all: true, verbatim: true })
+    if (!Array.isArray(records) || records.length === 0) {
+      return true
+    }
+    return records.some((rec) => isBlockedIpAddress(rec.address))
+  } catch {
+    return true
+  }
+}
+
+/**
+ * 校验 Telegram Bot Token 格式，防止 URL 路径/查询参数注入。
+ */
+export function isValidTelegramBotToken(token: string): boolean {
+  return /^\d+:[A-Za-z0-9_-]{20,120}$/.test(token.trim())
 }
 
 /**

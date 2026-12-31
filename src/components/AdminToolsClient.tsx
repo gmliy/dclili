@@ -1,5 +1,6 @@
 'use client'
 
+import { csvEscape } from '@/lib/csv'
 import {
   Activity,
   AlertTriangle,
@@ -4344,7 +4345,6 @@ export function AdminToolsClient({
                   <button
                     type="button"
                     onClick={() => {
-                      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
                       const header = ['视频ID', '标题', '线路名称', '异常链接', '错误原因', '耗时(ms)', '后台编辑路径']
                       const rows = linkResult.broken.map((b) => [
                         b.videoId,
@@ -4355,7 +4355,7 @@ export function AdminToolsClient({
                         typeof b.latencyMs === 'number' ? b.latencyMs : '',
                         b.adminUrl,
                       ])
-                      const csv = `\uFEFF${[header.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n')}`
+                      const csv = `\uFEFF${[header.map(csvEscape).join(','), ...rows.map((r) => r.map(csvEscape).join(','))].join('\r\n')}`
                       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
                       const url = URL.createObjectURL(blob)
                       const a = document.createElement('a')

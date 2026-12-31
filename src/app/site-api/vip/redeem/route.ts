@@ -4,7 +4,7 @@ import { withLock } from '@/lib/lock'
 import { createNotification } from '@/lib/notifications'
 import { formatDate, getCurrentUser, getPayloadClient } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
-import { invalidateAdminAnalyticsCache } from '@/lib/runtimeCache'
+import { invalidateAdminAnalyticsCache, invalidateCreatorProfileCache } from '@/lib/runtimeCache'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
 import type { RedeemCode, User } from '@/payload-types'
 
@@ -45,129 +45,138 @@ export async function POST(request: Request) {
     return await withLock(`user:vip:${sessionUser.id}`, () =>
       withLock(`redeem:${normalizedCode}`, async () => {
       const payload = await getPayloadClient()
-      const transactionID = await payload.db.beginTransaction?.()
-      const txReq = transactionID ? ({ payload, transactionID, context: {} } as never) : undefined
+      const pool = (
+        payload.db as unknown as {
+          pool?: {
+            connect: () => Promise<{
+              query: (
+                text: string,
+                values?: unknown[],
+              ) => Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>
+              release: () => void
+            }>
+          }
+        }
+      ).pool
+      if (!pool) {
+        return NextResponse.json({ error: '数据库连接不可用' }, { status: 500 })
+      }
 
+      const client = await pool.connect()
       let committed = false
+      let durationDays = 30
+      let nextExpiryIso: string | null = null
+      let freshUserId = sessionUser.id
       try {
-        // 在事务内重新读取最新用户状态，避免并发请求覆盖有效期或误消耗永久 VIP 卡密
-        const freshUser = (await payload.findByID({
-          collection: 'users',
-          id: sessionUser.id,
-          depth: 0,
-          overrideAccess: true,
-          ...(txReq ? { req: txReq } : {}),
-        })) as User | null
+        await client.query('BEGIN')
+
+        // 在事务内行锁读取最新用户状态，杜绝多进程并发覆写 VIP 有效期
+        const userRes = await client.query(
+          `SELECT id, role, vip_expires_at FROM "users" WHERE "id" = $1 FOR UPDATE`,
+          [sessionUser.id],
+        )
+        const freshUser = userRes.rows[0] as
+          | { id: number; role: User['role']; vip_expires_at: string | Date | null }
+          | undefined
 
         if (!freshUser) {
-          if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+          await client.query('ROLLBACK')
           return NextResponse.json({ error: '用户不存在' }, { status: 401 })
         }
+        freshUserId = freshUser.id
 
         const alreadyLifetime =
-          freshUser.role === 'admin' || (freshUser.role === 'vip' && !freshUser.vipExpiresAt)
+          freshUser.role === 'admin' || (freshUser.role === 'vip' && !freshUser.vip_expires_at)
         if (alreadyLifetime) {
-          if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+          await client.query('ROLLBACK')
           return NextResponse.json(
             { error: '您当前已拥有永久 VIP / 管理员权限，无需消耗兑换码' },
             { status: 400 },
           )
         }
 
-        const res = await payload.find({
-          collection: 'redeem-codes',
-          where: {
-            code: { equals: normalizedCode },
-          },
-          limit: 1,
-          pagination: false,
-          depth: 0,
-          overrideAccess: true,
-          ...(txReq ? { req: txReq } : {}),
-        })
-
-        const redeemDoc = res.docs[0] as RedeemCode | undefined
+        const codeRes = await client.query(
+          `SELECT id, status, duration_days FROM "redeem_codes" WHERE "code" = $1 LIMIT 1 FOR UPDATE`,
+          [normalizedCode],
+        )
+        const redeemDoc = codeRes.rows[0] as
+          | { id: number; status: RedeemCode['status']; duration_days: number }
+          | undefined
         if (!redeemDoc) {
-          if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+          await client.query('ROLLBACK')
           return NextResponse.json({ error: '兑换码不存在，请核对后重试' }, { status: 404 })
         }
         if (redeemDoc.status !== 'unused') {
-          if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+          await client.query('ROLLBACK')
           return NextResponse.json({ error: '该兑换码已被使用或已作废' }, { status: 409 })
         }
 
-        // 条件原子更新：仅当 status 仍为 unused 时才消耗卡密，防止多进程并发重复兑换
-        const consumed = await payload.update({
-          collection: 'redeem-codes',
-          where: {
-            and: [
-              { id: { equals: redeemDoc.id } },
-              { status: { equals: 'unused' } },
-            ],
-          },
-          data: {
-            status: 'used',
-            usedBy: freshUser.id,
-            usedAt: new Date().toISOString(),
-          },
-          overrideAccess: true,
-          ...(txReq ? { req: txReq } : {}),
-        })
+        // 原子条件更新：严格在数据库层校验 status = 'unused'，杜绝多进程并发双花
+        const consumed = await client.query(
+          `UPDATE "redeem_codes"
+           SET "status" = 'used',
+               "used_by_id" = $1,
+               "used_at" = $2,
+               "updated_at" = NOW()
+           WHERE "id" = $3 AND "status" = 'unused'
+           RETURNING "id"`,
+          [freshUser.id, new Date().toISOString(), redeemDoc.id],
+        )
 
-        if (!consumed.docs || consumed.docs.length === 0) {
-          if (transactionID) await payload.db.rollbackTransaction?.(transactionID)
+        if (!consumed.rowCount || consumed.rowCount === 0) {
+          await client.query('ROLLBACK')
           return NextResponse.json({ error: '该兑换码已被使用或已作废' }, { status: 409 })
         }
 
-        const parsedDays = Number(redeemDoc.durationDays)
-        const durationDays = Number.isFinite(parsedDays) && parsedDays >= 0 ? Math.floor(parsedDays) : 30
-        let nextExpiryIso: string | null = null
+        const parsedDays = Number(redeemDoc.duration_days)
+        durationDays = Number.isFinite(parsedDays) && parsedDays >= 0 ? Math.floor(parsedDays) : 30
         if (durationDays > 0) {
           const now = Date.now()
-          const currentExpiry = freshUser.vipExpiresAt ? new Date(freshUser.vipExpiresAt).getTime() : 0
+          const currentExpiry = freshUser.vip_expires_at
+            ? new Date(freshUser.vip_expires_at).getTime()
+            : 0
           const baseTime = currentExpiry > now ? currentExpiry : now
           nextExpiryIso = new Date(baseTime + durationDays * 24 * 60 * 60 * 1000).toISOString()
         }
 
-        await payload.update({
-          collection: 'users',
-          id: freshUser.id,
-          data: {
-            role: 'vip',
-            vipExpiresAt: nextExpiryIso,
-          },
-          overrideAccess: true,
-          ...(txReq ? { req: txReq } : {}),
-        })
+        await client.query(
+          `UPDATE "users"
+           SET "role" = 'vip',
+               "vip_expires_at" = $1,
+               "updated_at" = NOW()
+           WHERE "id" = $2`,
+          [nextExpiryIso, freshUser.id],
+        )
 
-        if (transactionID) {
-          await payload.db.commitTransaction?.(transactionID)
-        }
+        await client.query('COMMIT')
         committed = true
         invalidateAdminAnalyticsCache()
-
-        await createNotification({
-          recipientId: freshUser.id,
-          type: 'vip',
-          title: durationDays === 0 ? 'VIP 卡密兑换成功（永久 VIP）' : `VIP 卡密兑换成功（+${durationDays} 天）`,
-          message: nextExpiryIso
-            ? `当前 VIP 有效期已顺延至 ${formatDate(nextExpiryIso)}`
-            : '您已获得永久 VIP 会员权益',
-          link: '/account',
-        })
-
-        return NextResponse.json({
-          ok: true,
-          durationDays,
-          vipExpiresAt: nextExpiryIso,
-          role: 'vip',
-        })
+        invalidateCreatorProfileCache(freshUserId)
       } catch (txErr) {
-        if (transactionID && !committed) {
-          await payload.db.rollbackTransaction?.(transactionID).catch(() => {})
+        if (!committed) {
+          await client.query('ROLLBACK').catch(() => {})
         }
         throw txErr
+      } finally {
+        client.release()
       }
+
+      await createNotification({
+        recipientId: freshUserId,
+        type: 'vip',
+        title: durationDays === 0 ? 'VIP 卡密兑换成功（永久 VIP）' : `VIP 卡密兑换成功（+${durationDays} 天）`,
+        message: nextExpiryIso
+          ? `当前 VIP 有效期已顺延至 ${formatDate(nextExpiryIso)}`
+          : '您已获得永久 VIP 会员权益',
+        link: '/account',
+      })
+
+      return NextResponse.json({
+        ok: true,
+        durationDays,
+        vipExpiresAt: nextExpiryIso,
+        role: 'vip',
+      })
       }),
     )
   } catch (err) {

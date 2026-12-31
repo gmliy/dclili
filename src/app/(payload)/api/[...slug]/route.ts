@@ -10,9 +10,17 @@ import {
 } from '@payloadcms/next/routes'
 import { NextResponse, type NextRequest } from 'next/server'
 
+import { getVerifiedReqUser } from '@/access/roles'
+import { getPayloadClient } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 
+const restGet = REST_GET(config)
 const restPost = REST_POST(config)
+const restDelete = REST_DELETE(config)
+const restPatch = REST_PATCH(config)
+const restPut = REST_PUT(config)
+
+const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
 
 type RouteContext = {
   params: Promise<{
@@ -20,18 +28,79 @@ type RouteContext = {
   }>
 }
 
-export const GET = REST_GET(config)
+function isLockedDocumentsPath(slug: string[]): boolean {
+  return (slug[0] || '').toLowerCase() === 'payload-locked-documents'
+}
+
+async function requireVerifiedAdminForRest(req: NextRequest): Promise<NextResponse | null> {
+  try {
+    const payload = await getPayloadClient()
+    const { user } = await payload.auth({ headers: req.headers })
+    const verified = getVerifiedReqUser({ user: user as never, headers: req.headers })
+    if (verified?.role === 'admin') {
+      return null
+    }
+  } catch {
+    // fall through to 403
+  }
+  return NextResponse.json(
+    { error: '仅管理员可访问该接口' },
+    { status: 403, headers: NO_STORE_HEADERS },
+  )
+}
+
+export const GET = async (req: NextRequest, context: RouteContext) => {
+  const { slug = [] } = await context.params
+  if (isLockedDocumentsPath(slug)) {
+    const denied = await requireVerifiedAdminForRest(req)
+    if (denied) return denied
+  }
+  return restGet(req, context)
+}
 
 export const POST = async (req: NextRequest, context: RouteContext) => {
   const { slug = [] } = await context.params
   const routePath = slug.join('/').toLowerCase()
 
+  if (isLockedDocumentsPath(slug)) {
+    const denied = await requireVerifiedAdminForRest(req)
+    if (denied) return denied
+  }
+
   // 禁止直接调用 Payload 原生密码找回与重置接口，强制走带 Turnstile 与限流的 /site-api/auth/*
   if (routePath === 'users/forgot-password' || routePath === 'users/reset-password') {
     return NextResponse.json(
       { error: '请通过前台安全页面执行该操作' },
-      { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
+      { status: 403, headers: NO_STORE_HEADERS },
     )
+  }
+
+  // 守卫原生 refresh-token：校验封禁/锁定与已验签 sessionVersion，防止已吊销旧会话复活
+  if (routePath === 'users/refresh-token') {
+    const rate = checkRateLimit(req, 'payload:auth:refresh', {
+      limit: 30,
+      directLimit: 120,
+      windowMs: 15 * 60 * 1000,
+    })
+    if (!rate.allowed) {
+      return rateLimitExceededResponse(rate.retryAfterSeconds)
+    }
+    try {
+      const payload = await getPayloadClient()
+      const { user } = await payload.auth({ headers: req.headers })
+      const verified = getVerifiedReqUser({ user: user as never, headers: req.headers })
+      if (!verified) {
+        return NextResponse.json(
+          { error: '会话已失效，请重新登录' },
+          { status: 401, headers: NO_STORE_HEADERS },
+        )
+      }
+    } catch {
+      return NextResponse.json(
+        { error: '会话校验失败，请重新登录' },
+        { status: 401, headers: NO_STORE_HEADERS },
+      )
+    }
   }
 
   // 对 Payload 原生登录接口（供 /admin 后台使用）施加 IP 频率限制，防止暴力撞库
@@ -49,7 +118,31 @@ export const POST = async (req: NextRequest, context: RouteContext) => {
   return restPost(req, context)
 }
 
-export const DELETE = REST_DELETE(config)
-export const PATCH = REST_PATCH(config)
-export const PUT = REST_PUT(config)
+export const DELETE = async (req: NextRequest, context: RouteContext) => {
+  const { slug = [] } = await context.params
+  if (isLockedDocumentsPath(slug)) {
+    const denied = await requireVerifiedAdminForRest(req)
+    if (denied) return denied
+  }
+  return restDelete(req, context)
+}
+
+export const PATCH = async (req: NextRequest, context: RouteContext) => {
+  const { slug = [] } = await context.params
+  if (isLockedDocumentsPath(slug)) {
+    const denied = await requireVerifiedAdminForRest(req)
+    if (denied) return denied
+  }
+  return restPatch(req, context)
+}
+
+export const PUT = async (req: NextRequest, context: RouteContext) => {
+  const { slug = [] } = await context.params
+  if (isLockedDocumentsPath(slug)) {
+    const denied = await requireVerifiedAdminForRest(req)
+    if (denied) return denied
+  }
+  return restPut(req, context)
+}
+
 export const OPTIONS = REST_OPTIONS(config)

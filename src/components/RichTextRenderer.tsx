@@ -7,6 +7,7 @@ import {
 } from '@payloadcms/richtext-lexical/react'
 
 import { getMediaUrl } from '@/lib/payload'
+import { sanitizeHref } from '@/lib/url'
 import type { Media } from '@/payload-types'
 
 const internalDocToHref = ({ linkNode }: { linkNode: SerializedLinkNode }): string => {
@@ -24,9 +25,32 @@ const internalDocToHref = ({ linkNode }: { linkNode: SerializedLinkNode }): stri
 
 function createJsxConverters(directPresign: boolean): JSXConvertersFunction<DefaultNodeTypes> {
   const mediaOpts = directPresign ? { directPresign: true } : undefined
+  const baseLinkConverters = LinkJSXConverter({ internalDocToHref })
   return ({ defaultConverters }) => ({
     ...defaultConverters,
-    ...LinkJSXConverter({ internalDocToHref }),
+    ...baseLinkConverters,
+    link: (args) => {
+      if (args.node.fields.linkType !== 'internal') {
+        const safeUrl = sanitizeHref(args.node.fields.url, '#')
+        const patchedNode = {
+          ...args.node,
+          fields: { ...args.node.fields, url: safeUrl },
+        }
+        const conv = baseLinkConverters.link
+        return typeof conv === 'function' ? conv({ ...args, node: patchedNode }) : null
+      }
+      const conv = baseLinkConverters.link
+      return typeof conv === 'function' ? conv(args) : null
+    },
+    autolink: (args) => {
+      const safeUrl = sanitizeHref(args.node.fields.url, '#')
+      const patchedNode = {
+        ...args.node,
+        fields: { ...args.node.fields, url: safeUrl },
+      }
+      const conv = baseLinkConverters.autolink
+      return typeof conv === 'function' ? conv({ ...args, node: patchedNode }) : null
+    },
     upload: ({ node }) => {
       const uploadDoc = node.value as Media | number | null | undefined
       if (!uploadDoc || typeof uploadDoc !== 'object') return null

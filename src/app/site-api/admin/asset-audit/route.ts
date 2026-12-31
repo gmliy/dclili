@@ -4,7 +4,11 @@ import { recordAdminAudit } from '@/lib/auditLog'
 import { getCurrentUser, getPayloadClient, getServerUrl } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { createPresignedS3GetUrl, isS3SignedUrlEnabled } from '@/lib/s3Presign'
-import { forbiddenOriginResponse, isBlockedPrivateHost, isSameOriginRequest } from '@/lib/security'
+import {
+  forbiddenOriginResponse,
+  isBlockedPrivateHostAsync,
+  isSameOriginRequest,
+} from '@/lib/security'
 import type { Article, Gallery, Media, Series, Video } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -61,7 +65,7 @@ async function safeProbeRequest(
   }
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    if (hop > 0 && isBlockedPrivateHost(currentUrl)) {
+    if (hop > 0 && (await isBlockedPrivateHostAsync(currentUrl))) {
       return { blockedError: '重定向至内网地址已拦截' }
     }
     let headers = extraHeaders
@@ -104,7 +108,7 @@ async function probeImageUrl(
   url: string,
   extraHeaders?: Record<string, string>,
 ): Promise<{ ok: boolean; status: number | null; error?: string }> {
-  if (isBlockedPrivateHost(url)) {
+  if (await isBlockedPrivateHostAsync(url)) {
     return { ok: true, status: null } // 内网/本地开发环境 URL 跳过外网探测避免误报
   }
   try {

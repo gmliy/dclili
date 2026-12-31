@@ -73,6 +73,7 @@ export async function POST(request: Request) {
       data: {
         password: newPassword,
       } as Record<string, unknown>,
+      context: { allowPasswordChange: true },
       overrideAccess: true,
     })
 

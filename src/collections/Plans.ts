@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { isAdmin } from '../access/roles'
+import { getVerifiedReqUser, isAdmin } from '../access/roles'
 import { invalidatePlansCache } from '../lib/runtimeCache'
 import { formatSlug } from '../utils/slugify'
 
@@ -16,7 +16,14 @@ export const Plans: CollectionConfig = {
     defaultColumns: ['name', 'priceCents', 'originalPriceCents', 'currency', 'durationDays', 'active', 'sortOrder'],
   },
   access: {
-    read: () => true,
+    read: ({ req }) => {
+      if (getVerifiedReqUser(req)?.role === 'admin') return true
+      return {
+        active: {
+          equals: true,
+        },
+      }
+    },
     create: isAdmin,
     update: isAdmin,
     delete: isAdmin,
