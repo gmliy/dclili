@@ -246,7 +246,7 @@ export function HomeHeroSection({
         ) : fallbackLeadGallery ? (
           <Link
             prefetch={false}
-            href={`/galleries/${encodeURIComponent(fallbackLeadGallery.slug)}`}
+            href={`/photos/${encodeURIComponent(fallbackLeadGallery.slug)}`}
             className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[16/10] lg:aspect-auto lg:h-[480px] xl:h-[510px]"
             style={{ backgroundColor: 'var(--surface-muted)' }}
           >
@@ -522,7 +522,7 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
       <div className="md:col-span-5">
         <Link
           prefetch={false}
-          href={`/galleries/${encodeURIComponent(lead.slug)}`}
+          href={`/photos/${encodeURIComponent(lead.slug)}`}
           className="group relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[456px] xl:h-[484px]"
           style={{ backgroundColor: 'var(--surface-muted)' }}
         >
@@ -582,7 +582,7 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
               </div>
               <Link
                 prefetch={false}
-                href={`/galleries/${encodeURIComponent(gallery.slug)}`}
+                href={`/photos/${encodeURIComponent(gallery.slug)}`}
                 className="relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[222px] xl:h-[236px]"
                 style={{ backgroundColor: 'var(--surface-muted)' }}
               >
@@ -647,7 +647,7 @@ export function HomePortraitTile({
 
       <Link
         prefetch={false}
-        href={`/galleries/${encodeURIComponent(gallery.slug)}`}
+        href={`/photos/${encodeURIComponent(gallery.slug)}`}
         className="block cursor-pointer transition-opacity active:opacity-80"
       >
         <div

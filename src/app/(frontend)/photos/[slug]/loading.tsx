@@ -1,4 +1,4 @@
-export default function GalleryDetailLoading() {
+export default function PhotoDetailLoading() {
   return (
     <div className="space-y-9 sm:space-y-11" role="status" aria-busy="true" aria-label="图集加载中">
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-10">

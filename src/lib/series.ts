@@ -383,7 +383,7 @@ export async function fetchSeriesContainingItem(
                 id: g.id,
                 title: g.title,
                 slug: g.slug,
-                href: `/galleries/${encodeURIComponent(g.slug)}`,
+                href: `/photos/${encodeURIComponent(g.slug)}`,
               })
             }
           }

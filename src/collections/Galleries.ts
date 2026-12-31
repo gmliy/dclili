@@ -118,7 +118,7 @@ export const Galleries: CollectionConfig = {
               type: 'system',
               title: `你的图集投稿已审核通过：${String(doc.title || '').slice(0, 40)}`,
               message: '作品已正式发布，点击查看前台展示页面。',
-              link: doc.slug ? `/galleries/${encodeURIComponent(String(doc.slug))}` : '/account',
+              link: doc.slug ? `/photos/${encodeURIComponent(String(doc.slug))}` : '/account',
               req,
             })
           }
@@ -201,7 +201,7 @@ export const Galleries: CollectionConfig = {
         if (req.context?.skipIndexNow) return
         if (doc?.status !== 'published' || !doc?.slug) return
         if (doc.publishedAt && new Date(doc.publishedAt).getTime() > Date.now()) return
-        void notifyIndexNow([`/galleries/${encodeURIComponent(String(doc.slug))}`], req.payload)
+        void notifyIndexNow([`/photos/${encodeURIComponent(String(doc.slug))}`], req.payload)
       },
     ],
     afterDelete: [

@@ -840,7 +840,7 @@ export function AdminBulkContentPanel({
                   {item.slug && (
                     <>
                       <a
-                        href={`/${collection}/${encodeURIComponent(item.slug)}`}
+                        href={`/${collection === 'galleries' ? 'photos' : collection}/${encodeURIComponent(item.slug)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         title="在新窗口预览前台页面"
@@ -857,7 +857,7 @@ export function AdminBulkContentPanel({
                         title="复制前台访问链接"
                         getText={async () => {
                           const origin = typeof window !== 'undefined' ? window.location.origin : ''
-                          return `${origin}/${collection}/${encodeURIComponent(item.slug)}`
+                          return `${origin}/${collection === 'galleries' ? 'photos' : collection}/${encodeURIComponent(item.slug)}`
                         }}
                         onError={(msg) => onMessage('err', msg)}
                         className="min-h-[36px]"

@@ -8,6 +8,7 @@ import {
   invalidateTaxonomyStatsCache,
 } from '../lib/runtimeCache'
 import { formatSlug } from '../utils/slugify'
+import { validateCategorySlug } from '../lib/reservedSlugs'
 
 async function revalidateLayoutForNav() {
   invalidateSiteSettingsCache()
@@ -84,11 +85,12 @@ export const Categories: CollectionConfig = {
       required: true,
       unique: true,
       index: true,
+      validate: validateCategorySlug,
       hooks: {
         beforeValidate: [formatSlug('name')],
       },
       admin: {
-        description: '留空将根据分类名称自动生成，建议简短易读',
+        description: '留空将根据分类名称自动生成，前台访问路径为 /<slug>（不可使用系统保留路径）',
       },
     },
     {
@@ -126,7 +128,7 @@ export const Categories: CollectionConfig = {
       hasMany: true,
       admin: {
         description:
-          '可选关联该分类下的写真/图集、视频或文章；访问 /categories/<slug> 时将按选择顺序置顶展示在对应区块最前（自动去重且仅展示已发布项，留空则走默认置顶 + 最新排序）',
+          '可选关联该分类下的写真/图集、视频或文章；访问 /<slug> 时将按选择顺序置顶展示在对应区块最前（自动去重且仅展示已发布项，留空则走默认置顶 + 最新排序）',
       },
     },
   ],

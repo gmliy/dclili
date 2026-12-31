@@ -286,7 +286,7 @@ export async function GET(request: Request) {
           likes: g.likeCount ?? 0,
           bookmarks: g.bookmarkCount ?? 0,
           publishedAt: g.publishedAt || '',
-          path: `/galleries/${encodeURIComponent(g.slug)}`,
+          path: `/photos/${encodeURIComponent(g.slug)}`,
         })),
         ...(articlesRes.docs as Article[]).map((a) => ({
           type: '文章',

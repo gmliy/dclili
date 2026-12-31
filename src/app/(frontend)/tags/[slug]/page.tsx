@@ -172,7 +172,7 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
     path: tagPath,
     items: [
       ...videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
-      ...galleries.map((g) => ({ name: g.title, path: `/galleries/${encodeURIComponent(g.slug)}` })),
+      ...galleries.map((g) => ({ name: g.title, path: `/photos/${encodeURIComponent(g.slug)}` })),
       ...articles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
     ],
     baseUrl: serverUrl,
@@ -313,7 +313,7 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
                 {galleriesRes.totalDocs > galleries.length && (
                   <Link
                     prefetch={false}
-                    href={`/galleries?tag=${encodeURIComponent(tag.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
+                    href={`/photos?tag=${encodeURIComponent(tag.slug)}${activeSort !== 'latest' ? `&sort=${activeSort}` : ''}`}
                     className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >

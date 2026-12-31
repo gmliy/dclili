@@ -116,7 +116,7 @@ export default async function SubmitPage() {
       typeLabel: g.galleryType === 'portrait' ? '写真' : '图集',
       title: g.title,
       status: g.status,
-      href: g.status === 'published' && g.slug ? `/galleries/${encodeURIComponent(g.slug)}` : null,
+      href: g.status === 'published' && g.slug ? `/photos/${encodeURIComponent(g.slug)}` : null,
       createdAt: g.createdAt || '',
     })),
     ...(myArticlesRes.docs as Article[]).map((a) => ({

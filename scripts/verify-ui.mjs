@@ -1778,26 +1778,26 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /vip identity card, redeem card & 2x2 perks hierarchy', JSON.stringify(vipCheck))
     }
 
-    // Assert clicking gallery card from /photosets lands at window.scrollY === 0, 3-mode viewer (15/batch), simplified breadcrumb & Share dialog
+    // Assert clicking gallery card from /photos lands at window.scrollY === 0, 3-mode viewer (15/batch), simplified breadcrumb & Share dialog
     if (gallerySlugs.length > 0) {
       const targetSlug = multiImageGallerySlug || gallerySlugs[0].slug
-      await page.goto(`${BASE_URL}/photosets`, { waitUntil: 'networkidle' })
+      await page.goto(`${BASE_URL}/photos`, { waitUntil: 'networkidle' })
       await page.evaluate(() => window.scrollTo(0, 420))
       await page.waitForTimeout(120)
-      const targetCardLink = page.locator(`a[href="/galleries/${encodeURIComponent(targetSlug)}"]`).first()
+      const targetCardLink = page.locator(`a[href="/photos/${encodeURIComponent(targetSlug)}"]`).first()
       if ((await targetCardLink.count()) > 0) {
         await targetCardLink.click()
-        await page.waitForURL((u) => u.pathname.startsWith('/galleries/'), { timeout: 10000 })
+        await page.waitForURL((u) => u.pathname.startsWith('/photos/'), { timeout: 10000 })
         await page.locator('[data-testid="breadcrumb-desktop"]').waitFor({ state: 'visible', timeout: 10000 })
         await page.waitForTimeout(200)
         const scrollY = await page.evaluate(() => window.scrollY)
         if (scrollY === 0) {
-          pass('[Desktop-1440] list -> /galleries/[slug] scrollY === 0', `scrollY=${scrollY}`)
+          pass('[Desktop-1440] list -> /photos/[slug] scrollY === 0', `scrollY=${scrollY}`)
         } else {
-          fail('[Desktop-1440] list -> /galleries/[slug] scrollY === 0', `scrollY=${scrollY}`)
+          fail('[Desktop-1440] list -> /photos/[slug] scrollY === 0', `scrollY=${scrollY}`)
         }
       } else {
-        await page.goto(`${BASE_URL}/galleries/${encodeURIComponent(targetSlug)}`, {
+        await page.goto(`${BASE_URL}/photos/${encodeURIComponent(targetSlug)}`, {
           waitUntil: 'networkidle',
         })
         await page.locator('[data-testid="breadcrumb-desktop"]').waitFor({ state: 'visible', timeout: 10000 })
@@ -2159,9 +2159,9 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /categories no breadcrumb/title overlap & 4-col gallery cards', JSON.stringify(categoriesPageCheck))
     }
 
-    // Assert /categories/[slug] PC open editorial header (no gray box), 3:4 portrait thumb (64x84), switcher dropdown & full-width 3-col articles
+    // Assert /[categorySlug] PC open editorial header (no gray box), 3:4 portrait thumb (64x84), switcher dropdown & full-width 3-col articles
     if (categorySlug) {
-      await page.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, {
+      await page.goto(`${BASE_URL}/${encodeURIComponent(categorySlug)}`, {
         waitUntil: 'networkidle',
       })
       const catCheck = await page.evaluate((expectedCat) => {
@@ -2279,9 +2279,9 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /notifications 1440px 2-col layout (240px sidebar + min-h-420px card)', JSON.stringify(notifPcCheck))
     }
 
-    // Assert unified 3-channel pure-text editorial headers (/photosets, /videos, /articles): no icons, conditional breadcrumb, unit counts & dynamic category/tag linkage
+    // Assert unified 3-channel pure-text editorial headers (/photos, /videos, /articles): no icons, conditional breadcrumb, unit counts & dynamic category/tag linkage
     for (const ch of [
-      { path: '/photosets', title: '写真', unit: '套', expectAction: '模特专栏' },
+      { path: '/photos', title: '写真', unit: '套', expectAction: '模特专栏' },
       { path: '/videos', title: '视频', unit: '部', expectAction: '模特专栏' },
       { path: '/articles', title: '文章', unit: '篇', expectAction: null },
     ]) {
@@ -2421,15 +2421,15 @@ async function runFrontendPolishSuite(browser, token) {
 
     await page.goto(`${BASE_URL}/galleries`, { waitUntil: 'networkidle' })
     const redirectedPath = new URL(page.url()).pathname
-    if (redirectedPath === '/photosets') {
-      pass('[Desktop-1440] /galleries redirects to unified /photosets', `pathname=${redirectedPath}`)
+    if (redirectedPath === '/photos') {
+      pass('[Desktop-1440] /galleries redirects to unified /photos', `pathname=${redirectedPath}`)
     } else {
-      fail('[Desktop-1440] /galleries redirects to unified /photosets', `pathname=${redirectedPath}`)
+      fail('[Desktop-1440] /galleries redirects to unified /photos', `pathname=${redirectedPath}`)
     }
 
-    // Assert /galleries/models & /videos/models new segmented copy & real model aggregation (modelName + tag fallback, never admin)
+    // Assert /photos/models & /videos/models new segmented copy & real model aggregation (modelName + tag fallback, never admin)
     for (const mp of [
-      { path: '/galleries/models', expectSort: '作品最多|图片最多', expectModels: ['CI模特林小柔', 'CI标签模特'] },
+      { path: '/photos/models', expectSort: '作品最多|图片最多', expectModels: ['CI模特林小柔', 'CI标签模特'] },
       { path: '/videos/models', expectSort: '作品最多|播放最多', expectModels: ['CI模特林小柔'] },
     ]) {
       await page.goto(`${BASE_URL}${mp.path}`, { waitUntil: 'networkidle' })
@@ -2650,15 +2650,15 @@ async function runFrontendPolishSuite(browser, token) {
     const routes = [
       '/',
       '/categories',
-      '/photosets',
+      '/photos',
       '/videos',
       '/articles',
-      '/galleries/models',
+      '/photos/models',
       '/videos/models',
       ...(articleSlug ? [`/articles/${encodeURIComponent(articleSlug)}`] : []),
       ...(videoSlug ? [`/videos/${encodeURIComponent(videoSlug)}`] : []),
-      ...(gallerySlugs[0] ? [`/galleries/${encodeURIComponent(gallerySlugs[0].slug)}`] : []),
-      ...(categorySlug ? [`/categories/${encodeURIComponent(categorySlug)}`] : []),
+      ...(gallerySlugs[0] ? [`/photos/${encodeURIComponent(gallerySlugs[0].slug)}`] : []),
+      ...(categorySlug ? [`/${encodeURIComponent(categorySlug)}`] : []),
       '/account',
       '/account?tab=history',
       '/vip',
@@ -2785,9 +2785,9 @@ async function runFrontendPolishSuite(browser, token) {
         fail(`[Frontend ${vp.name}px] / ContinueViewing shows category name & object-top`, JSON.stringify(homeHistoryCheck))
       }
 
-      // 4-viewport verification: /categories/[slug] open header (no gray box), 3:4 cover & switcher
+      // 4-viewport verification: /[categorySlug] open header (no gray box), 3:4 cover & switcher
       if (categorySlug) {
-        await vpPage.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
+        await vpPage.goto(`${BASE_URL}/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
         const vpCatCheck = await vpPage.evaluate((isMobileVp) => {
           const oldBanner = document.querySelector('[data-testid="category-hero-banner"]')
           const heroHeader = document.querySelector('[data-testid="category-hero-header"]')
@@ -2821,8 +2821,8 @@ async function runFrontendPolishSuite(browser, token) {
         }
       }
 
-      // 4-viewport verification: /photosets, /videos, /articles pure-text header & compact filter controls
-      for (const chPath of ['/photosets', '/videos', '/articles']) {
+      // 4-viewport verification: /photos, /videos, /articles pure-text header & compact filter controls
+      for (const chPath of ['/photos', '/videos', '/articles']) {
         await vpPage.goto(`${BASE_URL}${chPath}`, { waitUntil: 'networkidle' })
         const vpChCheck = await vpPage.evaluate(() => {
           const header = document.querySelector('[data-testid="channel-header"]')
@@ -3182,7 +3182,7 @@ async function runFrontendPolishSuite(browser, token) {
             const vipLinks = nav.querySelectorAll('a[href="/vip"]').length
             const has2x2Grid = nav.querySelectorAll('.grid.grid-cols-2').length > 0
             const hasDuplicateChannelLinks =
-              nav.querySelectorAll('a[href="/photosets"], a[href="/videos"], a[href="/articles"]').length > 0
+              nav.querySelectorAll('a[href="/photos"], a[href="/photosets"], a[href="/videos"], a[href="/articles"]').length > 0
             const navHeadings = Array.from(nav.querySelectorAll('p')).map((el) => (el.textContent || '').trim())
             const linkTexts = Array.from(nav.querySelectorAll('a')).map((el) =>
               (el.textContent || '').replace(/\d+\+?$/, '').trim(),
@@ -3217,7 +3217,7 @@ async function runFrontendPolishSuite(browser, token) {
                 hasNoGroupTitles &&
                 hasExpectedUpper &&
                 catCollapsedByDefault &&
-                modelHref === '/galleries/models' &&
+                modelHref === '/photos/models' &&
                 hasExpectedLower &&
                 hasFooterSetting,
               left: Math.round(r.left),
@@ -3253,7 +3253,8 @@ async function runFrontendPolishSuite(browser, token) {
               ok:
                 toggle?.getAttribute('aria-expanded') === 'true' &&
                 catItems.length > 0 &&
-                firstHref.startsWith('/categories/') &&
+                firstHref.startsWith('/') &&
+                !firstHref.startsWith('/categories/') &&
                 allLink?.getAttribute('href') === '/categories' &&
                 (allLink?.textContent || '').includes('查看全部分类'),
               count: catItems.length,
@@ -3267,26 +3268,27 @@ async function runFrontendPolishSuite(browser, token) {
             fail(`[Frontend ${vp.name}px] left drawer expands real categories list`, JSON.stringify(expandedCatCheck))
           }
 
-          // Click first real category -> navigates to /categories/[slug] and closes drawer
+          // Click first real category -> navigates to /[categorySlug] and closes drawer
+          const expectedCatHref = await vpPage.locator('[data-testid="drawer-category-item"]').first().getAttribute('href')
           await vpPage.locator('[data-testid="drawer-category-item"]').first().click()
-          await vpPage.waitForURL(/\/categories\/.+/, { timeout: 10000 })
+          await vpPage.waitForURL((u) => expectedCatHref ? u.pathname === expectedCatHref : u.pathname !== '/', { timeout: 10000 })
           await vpPage.waitForLoadState('networkidle')
           const catNavCheck = await vpPage.evaluate(() => ({
             pathname: window.location.pathname,
             drawerClosed: !document.querySelector('[data-testid="mobile-nav-drawer"]'),
             overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
           }))
-          if (catNavCheck.pathname.startsWith('/categories/') && catNavCheck.drawerClosed && catNavCheck.overflowPx === 0) {
+          if (catNavCheck.pathname === expectedCatHref && !catNavCheck.pathname.startsWith('/categories/') && catNavCheck.drawerClosed && catNavCheck.overflowPx === 0) {
             pass(`[Frontend ${vp.name}px] drawer category click navigates & auto-closes`, JSON.stringify(catNavCheck))
           } else {
             fail(`[Frontend ${vp.name}px] drawer category click navigates & auto-closes`, JSON.stringify(catNavCheck))
           }
 
-          // Re-open drawer and click 「模特」 -> navigates to /galleries/models (not /creators), zero overflow
+          // Re-open drawer and click 「模特」 -> navigates to /photos/models (not /creators), zero overflow
           await vpPage.locator('[data-testid="mobile-menu-trigger"]:visible').first().click()
           await vpPage.locator('[data-testid="mobile-nav-drawer"]').waitFor({ state: 'visible', timeout: 5000 })
-          await vpPage.locator('[data-testid="mobile-nav-drawer"] nav a[href="/galleries/models"]').first().click()
-          await vpPage.waitForURL(/\/galleries\/models/, { timeout: 10000 })
+          await vpPage.locator('[data-testid="mobile-nav-drawer"] nav a[href="/photos/models"]').first().click()
+          await vpPage.waitForURL(/\/photos\/models/, { timeout: 10000 })
           await vpPage.waitForLoadState('networkidle')
           const modelNavCheck = await vpPage.evaluate(() => {
             const switcher = document.querySelector('[data-testid="models-channel-switcher"]')
@@ -3302,15 +3304,15 @@ async function runFrontendPolishSuite(browser, token) {
             }
           })
           if (
-            modelNavCheck.pathname === '/galleries/models' &&
+            modelNavCheck.pathname === '/photos/models' &&
             modelNavCheck.notCreators &&
             modelNavCheck.drawerClosed &&
             modelNavCheck.overflowPx === 0 &&
             modelNavCheck.hasVideoSwitch
           ) {
-            pass(`[Frontend ${vp.name}px] drawer 模特 navigates to /galleries/models with clean mobile switcher`, JSON.stringify(modelNavCheck))
+            pass(`[Frontend ${vp.name}px] drawer 模特 navigates to /photos/models with clean mobile switcher`, JSON.stringify(modelNavCheck))
           } else {
-            fail(`[Frontend ${vp.name}px] drawer 模特 navigates to /galleries/models with clean mobile switcher`, JSON.stringify(modelNavCheck))
+            fail(`[Frontend ${vp.name}px] drawer 模特 navigates to /photos/models with clean mobile switcher`, JSON.stringify(modelNavCheck))
           }
 
           // Return to homepage for subsequent search overlay checks
@@ -3417,7 +3419,7 @@ async function runFrontendPolishSuite(browser, token) {
 
         // Mobile (375px): gallery 3-mode viewer (单张 / 连看 / 缩略图), footer copy & collapse reset to 15 near top
         if (multiImageGallerySlug) {
-          await vpPage.goto(`${BASE_URL}/galleries/${encodeURIComponent(multiImageGallerySlug)}`, { waitUntil: 'networkidle' })
+          await vpPage.goto(`${BASE_URL}/photos/${encodeURIComponent(multiImageGallerySlug)}`, { waitUntil: 'networkidle' })
           const mSwitcher = vpPage.locator('[data-testid="gallery-mode-switcher"]')
           await mSwitcher.waitFor({ state: 'visible', timeout: 8000 })
           const mModeTexts = (await mSwitcher.locator('button').allInnerTexts()).map((t) => t.trim())
@@ -3580,9 +3582,9 @@ async function runFrontendPolishSuite(browser, token) {
           }
         }
 
-        // Mobile (375px): /categories/[slug] compact mobile article rows & simplified breadcrumb
+        // Mobile (375px): /[categorySlug] compact mobile article rows & simplified breadcrumb
         if (categorySlug) {
-          await vpPage.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
+          await vpPage.goto(`${BASE_URL}/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
           const mCatCheck = await vpPage.evaluate((expectedCat) => {
             const mobileList = document.querySelector('[data-testid="category-articles-mobile-list"]')
             const desktopGrid = document.querySelector('[data-testid="category-articles-grid"]')
@@ -3611,6 +3613,84 @@ async function runFrontendPolishSuite(browser, token) {
 
       // 375px & 1440px: /videos/[slug] breadcrumb-to-player spacing (>=12px) & BackToTopButton geometry/transition checks
       if (vp.width === 375 || vp.width === 1440) {
+        // URL architecture: canonical 200 routes, 301/308 legacy redirects with query preservation, and 404 check
+        const targetPhotoSlug = multiImageGallerySlug || gallerySlugs[0]?.slug
+        const canonicalRoutes = [
+          { path: '/photos', expectTestId: '[data-testid="channel-header"]' },
+          { path: '/photos/models', expectTestId: '[data-testid="models-channel-switcher"]' },
+          ...(targetPhotoSlug
+            ? [{ path: `/photos/${encodeURIComponent(targetPhotoSlug)}`, expectTestId: '[data-testid="gallery-detail-header"]' }]
+            : []),
+          ...(categorySlug
+            ? [{ path: `/${encodeURIComponent(categorySlug)}`, expectTestId: '[data-testid="category-detail-page"]' }]
+            : []),
+        ]
+        for (const cr of canonicalRoutes) {
+          const resp = await vpPage.goto(`${BASE_URL}${cr.path}`, { waitUntil: 'networkidle' })
+          const status = resp?.status() ?? 0
+          const hasMarker = (await vpPage.locator(cr.expectTestId).count()) > 0
+          const overflowPx = await vpPage.evaluate(() =>
+            Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+          )
+          if (status === 200 && hasMarker && overflowPx <= 2) {
+            pass(`[URL ${vp.name}px] canonical ${cr.path} -> 200`, `status=${status}, overflow=${overflowPx}`)
+          } else {
+            fail(`[URL ${vp.name}px] canonical ${cr.path} -> 200`, `status=${status}, hasMarker=${hasMarker}, overflow=${overflowPx}`)
+          }
+        }
+
+        const redirectCases = [
+          { from: '/photosets?sort=views&page=1', expectPath: '/photos', expectParams: { sort: 'views', page: '1' } },
+          { from: '/galleries?sort=views', expectPath: '/photos', expectParams: { sort: 'views' } },
+          { from: '/galleries/models?sort=photos', expectPath: '/photos/models', expectParams: { sort: 'photos' } },
+          ...(targetPhotoSlug
+            ? [
+                {
+                  from: `/galleries/${encodeURIComponent(targetPhotoSlug)}?ref=legacy`,
+                  expectPath: `/photos/${encodeURIComponent(targetPhotoSlug)}`,
+                  expectParams: { ref: 'legacy' },
+                },
+              ]
+            : []),
+          ...(categorySlug
+            ? [
+                {
+                  from: `/categories/${encodeURIComponent(categorySlug)}?type=galleries&sort=views`,
+                  expectPath: `/${encodeURIComponent(categorySlug)}`,
+                  expectParams: { type: 'galleries', sort: 'views' },
+                },
+              ]
+            : []),
+        ]
+        for (const rc of redirectCases) {
+          const rawRes = await fetch(`${BASE_URL}${rc.from}`, { redirect: 'manual' })
+          const isPermRedirect = rawRes.status === 301 || rawRes.status === 308
+          const resp = await vpPage.goto(`${BASE_URL}${rc.from}`, { waitUntil: 'networkidle' })
+          const finalUrl = new URL(vpPage.url())
+          const paramsOk = Object.entries(rc.expectParams).every(([k, v]) => finalUrl.searchParams.get(k) === v)
+          const pathOk = finalUrl.pathname === rc.expectPath
+          const finalStatus = resp?.status() ?? 0
+          if (isPermRedirect && pathOk && paramsOk && finalStatus === 200) {
+            pass(
+              `[URL ${vp.name}px] redirect ${rc.from} -> ${rc.expectPath}`,
+              `redirectStatus=${rawRes.status}, final=${finalUrl.pathname}${finalUrl.search}`,
+            )
+          } else {
+            fail(
+              `[URL ${vp.name}px] redirect ${rc.from} -> ${rc.expectPath}`,
+              `redirectStatus=${rawRes.status}, finalStatus=${finalStatus}, final=${finalUrl.pathname}${finalUrl.search}`,
+            )
+          }
+        }
+
+        const notFoundRes = await vpPage.goto(`${BASE_URL}/non-existent-path-check-404`, { waitUntil: 'networkidle' })
+        const notFoundStatus = notFoundRes?.status() ?? 0
+        if (notFoundStatus === 404) {
+          pass(`[URL ${vp.name}px] /non-existent-path-check-404 -> 404`, `status=${notFoundStatus}`)
+        } else {
+          fail(`[URL ${vp.name}px] /non-existent-path-check-404 -> 404`, `status=${notFoundStatus}`)
+        }
+
         if (videoSlug) {
           await vpPage.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, { waitUntil: 'networkidle' })
           const videoGapCheck = await vpPage.evaluate(() => {

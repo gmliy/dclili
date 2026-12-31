@@ -116,7 +116,7 @@ export function CategorySwitcher({ categories, currentSlug }: CategorySwitcherPr
                   prefetch={false}
                   key={cat.id}
                   role="menuitem"
-                  href={`/categories/${encodeURIComponent(cat.slug)}`}
+                  href={`/${encodeURIComponent(cat.slug)}`}
                   onClick={() => setOpen(false)}
                   className="flex min-h-[34px] items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors hover:bg-[var(--surface-subtle)]"
                   style={{

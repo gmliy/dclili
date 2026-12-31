@@ -366,12 +366,12 @@ export async function POST(request: Request) {
         }),
       ])
 
-      const paths: string[] = ['/', '/videos', '/photosets', '/galleries', '/articles', '/series', '/creators', '/explore']
+      const paths: string[] = ['/', '/videos', '/photos', '/photos/models', '/articles', '/series', '/creators', '/explore']
       for (const doc of videosRes.docs as Array<{ slug?: string | null }>) {
         if (doc.slug) paths.push(`/videos/${encodeURIComponent(doc.slug)}`)
       }
       for (const doc of galleriesRes.docs as Array<{ slug?: string | null }>) {
-        if (doc.slug) paths.push(`/galleries/${encodeURIComponent(doc.slug)}`)
+        if (doc.slug) paths.push(`/photos/${encodeURIComponent(doc.slug)}`)
       }
       for (const doc of articlesRes.docs as Array<{ slug?: string | null }>) {
         if (doc.slug) paths.push(`/articles/${encodeURIComponent(doc.slug)}`)

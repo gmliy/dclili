@@ -17,7 +17,7 @@ const internalDocToHref = ({ linkNode }: { linkNode: SerializedLinkNode }): stri
   if (!slug) return '#'
 
   if (relationTo === 'articles') return `/articles/${encodeURIComponent(slug)}`
-  if (relationTo === 'galleries') return `/galleries/${encodeURIComponent(slug)}`
+  if (relationTo === 'galleries') return `/photos/${encodeURIComponent(slug)}`
   if (relationTo === 'videos') return `/videos/${encodeURIComponent(slug)}`
   return '#'
 }

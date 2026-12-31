@@ -295,7 +295,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
   const breadcrumbItems = [
     { label: '首页', href: '/' },
     ...(categories[0]
-      ? [{ label: categories[0].name, href: `/categories/${encodeURIComponent(categories[0].slug)}` }]
+      ? [{ label: categories[0].name, href: `/${encodeURIComponent(categories[0].slug)}` }]
       : []),
   ]
 

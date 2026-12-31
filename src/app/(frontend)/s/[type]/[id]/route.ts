@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 
 const TYPE_MAP = {
   v: { collection: 'videos', prefix: '/videos' },
-  g: { collection: 'galleries', prefix: '/galleries' },
+  g: { collection: 'galleries', prefix: '/photos' },
   a: { collection: 'articles', prefix: '/articles' },
   c: { collection: 'series', prefix: '/series' },
 } as const

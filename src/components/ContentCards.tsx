@@ -325,7 +325,7 @@ export function GalleryCard({
 
       <Link
         prefetch={false}
-        href={`/galleries/${encodeURIComponent(gallery.slug)}`}
+        href={`/photos/${encodeURIComponent(gallery.slug)}`}
         className="block cursor-pointer transition-opacity active:opacity-75"
       >
         <div

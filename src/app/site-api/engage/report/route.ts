@@ -163,7 +163,7 @@ export async function POST(request: Request) {
 
     const targetLink =
       targetType !== 'comments' && targetDoc?.slug?.trim()
-        ? `/${targetType}/${encodeURIComponent(targetDoc.slug.trim())}`
+        ? `/${targetType === 'galleries' ? 'photos' : targetType}/${encodeURIComponent(targetDoc.slug.trim())}`
         : '/admin/collections/reports'
 
     await notifyAdmins({

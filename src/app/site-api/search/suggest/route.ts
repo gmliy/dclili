@@ -131,7 +131,7 @@ export async function GET(request: Request) {
         type: 'galleries' as const,
         id: g.id,
         title: g.title,
-        href: `/galleries/${encodeURIComponent(g.slug)}`,
+        href: `/photos/${encodeURIComponent(g.slug)}`,
         badge: g.galleryType === 'portrait' ? '写真' : '图集',
       })),
       ...(articlesRes.docs as Article[]).map((a) => ({

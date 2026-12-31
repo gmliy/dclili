@@ -75,7 +75,7 @@ type CustomDrawerNavGroup = {
 
 const EXPLORE_LINKS = [
   { href: '/tags', label: '标签', icon: Hash },
-  { href: '/galleries/models', label: '模特', icon: Users },
+  { href: '/photos/models', label: '模特', icon: Users },
   { href: '/series', label: '合集', icon: Layers },
 ] as const
 
@@ -87,6 +87,8 @@ const ADMIN_LINKS = [
 const KNOWN_HREFS = new Set<string>([
   '/',
   '/videos',
+  '/photos',
+  '/photos/models',
   '/photosets',
   '/galleries',
   '/articles',
@@ -240,8 +242,10 @@ export function SiteHeaderMobileDrawer({
   if (typeof document === 'undefined') return null
 
   const isActive = (href: string) => isNavHrefActive(pathname, href)
-  const isModelActive = isActive('/galleries/models') || isActive('/videos/models')
-  const isCategoriesActive = isActive('/categories')
+  const isModelActive =
+    isActive('/photos/models') || isActive('/galleries/models') || isActive('/videos/models')
+  const isCategoriesActive =
+    isActive('/categories') || categories.some((c) => isActive(`/${encodeURIComponent(c.slug)}`))
 
   const toggleCatNode = (idKey: string) => {
     setExpandedCatIds((prev) => ({ ...prev, [idKey]: !prev[idKey] }))
@@ -261,7 +265,7 @@ export function SiteHeaderMobileDrawer({
   const renderCategoryNodes = (nodes: CategoryTreeNode[], depth: number) =>
     nodes.map((node) => {
       const idKey = String(node.id)
-      const href = `/categories/${encodeURIComponent(node.slug)}`
+      const href = `/${encodeURIComponent(node.slug)}`
       const active = isActive(href)
       const hasChildren = node.children.length > 0
       const isExpanded = Boolean(expandedCatIds[idKey])
@@ -448,7 +452,7 @@ export function SiteHeaderMobileDrawer({
             {EXPLORE_LINKS.map((item) => {
               const Icon = item.icon
               const active =
-                item.href === '/galleries/models' ? isModelActive : isActive(item.href)
+                item.href === '/photos/models' ? isModelActive : isActive(item.href)
               return (
                 <Link
                   prefetch={false}

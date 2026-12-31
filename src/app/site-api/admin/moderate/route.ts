@@ -189,7 +189,7 @@ export async function POST(request: Request) {
           typeof doc.author === 'object' && doc.author ? doc.author.id : doc.author
         if (typeof authorId === 'number' && authorId > 0 && authorId !== user.id) {
           const finalSlug = updated?.slug || doc.slug || ''
-          const detailLink = finalSlug ? `/${type}/${encodeURIComponent(finalSlug)}` : '/'
+          const detailLink = finalSlug ? `/${type === 'galleries' ? 'photos' : type}/${encodeURIComponent(finalSlug)}` : '/'
           await createNotification({
             recipientId: authorId,
             actorId: user.id,

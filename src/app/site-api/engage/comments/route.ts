@@ -265,7 +265,7 @@ export async function POST(request: Request) {
     if (autoApproved) {
       try {
         const link = targetDoc?.slug
-          ? `/${targetType}/${encodeURIComponent(String(targetDoc.slug))}`
+          ? `/${targetType === 'galleries' ? 'photos' : targetType}/${encodeURIComponent(String(targetDoc.slug))}`
           : ''
         const notifiedIds = new Set<number>([user.id])
 

@@ -31,7 +31,7 @@ export default async function CategoriesPage() {
     name: '全部栏目分类',
     description: '按栏目分类浏览全站视频、图集、写真与专栏文章',
     path: '/categories',
-    items: categories.map((c) => ({ name: c.name, path: `/categories/${encodeURIComponent(c.slug)}` })),
+    items: categories.map((c) => ({ name: c.name, path: `/${encodeURIComponent(c.slug)}` })),
     baseUrl,
   })
 
@@ -77,7 +77,7 @@ export default async function CategoriesPage() {
             <Link
               prefetch={false}
               key={c.id}
-              href={`/categories/${encodeURIComponent(c.slug)}`}
+              href={`/${encodeURIComponent(c.slug)}`}
               data-testid="category-card"
               className="card-interactive group flex flex-col overflow-hidden rounded-[12px] text-left"
             >

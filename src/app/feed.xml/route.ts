@@ -104,7 +104,7 @@ async function buildFeedXml(baseUrl: string): Promise<string> {
   }
 
   for (const g of galleriesRes.docs as Gallery[]) {
-    const link = `${baseUrl}/galleries/${encodeURIComponent(g.slug)}`
+    const link = `${baseUrl}/photos/${encodeURIComponent(g.slug)}`
     const allowFallbackPreview =
       resolveAccessLevel(g) === 'public' || Number(g.freePreviewCount ?? 2) > 0
     const fallbackImageRef = allowFallbackPreview ? g.images?.[0]?.image : null

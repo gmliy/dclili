@@ -143,7 +143,7 @@ export default async function ExplorePage() {
     path: '/explore',
     items: [
       ...hotVideos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
-      ...hotGalleries.map((g) => ({ name: g.title, path: `/galleries/${encodeURIComponent(g.slug)}` })),
+      ...hotGalleries.map((g) => ({ name: g.title, path: `/photos/${encodeURIComponent(g.slug)}` })),
       ...latestArticles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
     ],
     baseUrl,
@@ -230,7 +230,7 @@ export default async function ExplorePage() {
                   <Link
       prefetch={false}
                     key={topic.id}
-                    href={`/categories/${encodeURIComponent(topic.slug)}`}
+                    href={`/${encodeURIComponent(topic.slug)}`}
                     className="card-interactive group flex overflow-hidden"
                   >
                     <div
@@ -300,7 +300,7 @@ export default async function ExplorePage() {
                 title="视觉画廊精选"
                 subtitle="VISUAL GALLERY"
                 description="自然比例呈现的高清人像写真与摄影图集"
-                href="/galleries?sort=views"
+                href="/photos?sort=views"
                 actionLabel="探索全部画廊"
               />
               <MasonryGallery

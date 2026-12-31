@@ -6,7 +6,7 @@ import React from 'react'
 
 const PREVIEW_PREFIX: Record<string, string> = {
   videos: '/videos',
-  galleries: '/galleries',
+  galleries: '/photos',
   articles: '/articles',
 }
 

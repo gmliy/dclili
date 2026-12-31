@@ -31,7 +31,7 @@ export type BottomNavTab = {
 
 export const DEFAULT_HEADER_NAV_ITEMS: NavItem[] = [
   { href: '/', label: '首页' },
-  { href: '/photosets', label: '写真' },
+  { href: '/photos', label: '写真' },
   { href: '/videos', label: '视频' },
   { href: '/articles', label: '文章' },
 ]
@@ -49,7 +49,8 @@ export function mergeHeaderNavItems(customItems: ReadonlyArray<NavItem>, maxItem
   })
 
   for (const item of customItems) {
-    const key = normalizeComparableHref(item.href)
+    const rawKey = normalizeComparableHref(item.href)
+    const key = rawKey === '/photosets' || rawKey === '/galleries' ? '/photos' : rawKey
     const existingIdx = indexByHref.get(key)
     if (existingIdx !== undefined) {
       if (item.children && item.children.length > 0 && !merged[existingIdx].children) {
@@ -68,7 +69,7 @@ export function mergeHeaderNavItems(customItems: ReadonlyArray<NavItem>, maxItem
 export const DEFAULT_MOBILE_BOTTOM_NAV_ITEMS: BottomNavTab[] = [
   { href: '/', label: '首页', icon: 'home' },
   { href: '/videos', label: '视频', icon: 'film' },
-  { href: '/photosets', label: '写真', icon: 'camera' },
+  { href: '/photos', label: '写真', icon: 'camera' },
   { href: '/articles', label: '文章', icon: 'file-text' },
   { href: '/account', label: '我的', icon: 'user', isAccountPreset: true, isDefaultAccount: true },
 ]
@@ -76,8 +77,8 @@ export const DEFAULT_MOBILE_BOTTOM_NAV_ITEMS: BottomNavTab[] = [
 export const PRESET_BOTTOM_NAV_ROUTES: Record<MobileBottomNavPresetPage, string> = {
   home: '/',
   videos: '/videos',
-  photosets: '/photosets',
-  galleries: '/galleries',
+  photosets: '/photos',
+  galleries: '/photos',
   articles: '/articles',
   explore: '/explore',
   series: '/series',
@@ -160,8 +161,10 @@ export function isNavHrefActive(pathname: string, href: string): boolean {
   const current = safeDecodePath(normalizeComparableHref(pathname))
   const target = safeDecodePath(normalizeComparableHref(href))
   if (target === '/') return current === '/'
-  if (target === '/photosets') {
+  if (target === '/photos' || target === '/photosets' || target === '/galleries') {
     return (
+      current === '/photos' ||
+      current.startsWith('/photos/') ||
       current === '/photosets' ||
       current.startsWith('/photosets/') ||
       current === '/galleries' ||
@@ -174,7 +177,7 @@ export function isNavHrefActive(pathname: string, href: string): boolean {
 type CategoryRef = number | Pick<Category, 'slug'> & { name?: string | null } | null | undefined
 
 /**
- * 将 Payload categories 关系字段解析为真实前台分类页路径：/categories/<encoded-slug>
+ * 将 Payload categories 关系字段解析为真实前台分类页路径：/<encoded-slug>
  */
 export function resolveCategoryHref(
   category: CategoryRef,
@@ -189,7 +192,7 @@ export function resolveCategoryHref(
   }
   const slug = rawSlug?.trim()
   if (!slug) return null
-  return `/categories/${encodeURIComponent(slug)}`
+  return `/${encodeURIComponent(slug)}`
 }
 
 type RawNavChildInput = {

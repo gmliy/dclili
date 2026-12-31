@@ -78,7 +78,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
             >
               <Link
                 prefetch={false}
-                href="/galleries/models"
+                href="/photos/models"
                 className="inline-flex h-8 items-center whitespace-nowrap rounded-full px-3.5 font-medium transition-all hover:text-[var(--text)] sm:h-7 sm:px-3"
                 style={{ color: 'var(--text-muted)' }}
               >

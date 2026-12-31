@@ -81,7 +81,7 @@ export default async function SeriesDetailPage({ params }: SeriesDetailProps) {
     image: publicCoverUrl,
     items: [
       ...videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
-      ...galleries.map((g) => ({ name: g.title, path: `/galleries/${encodeURIComponent(g.slug)}` })),
+      ...galleries.map((g) => ({ name: g.title, path: `/photos/${encodeURIComponent(g.slug)}` })),
       ...articles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
     ],
     baseUrl: serverUrl,

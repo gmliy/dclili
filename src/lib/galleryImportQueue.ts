@@ -371,7 +371,7 @@ async function processSingleJob(job: InternalJob): Promise<void> {
       const adminUrl = `/admin/collections/galleries/${existingGallery.id}`
       const viewUrl =
         existingGallery.status === 'published' && existingGallery.slug
-          ? `/galleries/${encodeURIComponent(existingGallery.slug)}`
+          ? `/photos/${encodeURIComponent(existingGallery.slug)}`
           : null
       job.retryTask = null
       touchJob(job, {
@@ -609,7 +609,7 @@ async function processSingleJob(job: InternalJob): Promise<void> {
 
     const adminUrl = `/admin/collections/galleries/${savedGallery.id}`
     const viewUrl =
-      task.status === 'published' ? `/galleries/${encodeURIComponent(savedGallery.slug)}` : null
+      task.status === 'published' ? `/photos/${encodeURIComponent(savedGallery.slug)}` : null
 
     job.retryTask = null
     touchJob(job, {

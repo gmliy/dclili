@@ -398,7 +398,7 @@ export async function POST(request: Request) {
           id: g.id,
           title: g.title || `图集 #${g.id}`,
           status: g.status || 'draft',
-          href: `/galleries/${encodeURIComponent(g.slug)}`,
+          href: `/photos/${encodeURIComponent(g.slug)}`,
           adminUrl: `/admin/collections/galleries/${g.id}`,
           issues,
           categories,

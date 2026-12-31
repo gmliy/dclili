@@ -791,8 +791,8 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
         source: item.source,
         href:
           item.source === 'modelName'
-            ? `/photosets?model=${encodeURIComponent(item.name)}`
-            : `/photosets?tag=${encodeURIComponent(item.tagSlug)}`,
+            ? `/photos?model=${encodeURIComponent(item.name)}`
+            : `/photos?tag=${encodeURIComponent(item.tagSlug)}`,
         bio: item.bio,
         avatarUrl: avatar,
         coverUrl: cover,

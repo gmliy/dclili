@@ -93,7 +93,7 @@ export const Comments: CollectionConfig = {
                 author?: number | { id: number } | null
               } | null
               const link = typedTarget?.slug
-                ? `/${targetType}/${encodeURIComponent(String(typedTarget.slug))}`
+                ? `/${targetType === 'galleries' ? 'photos' : targetType}/${encodeURIComponent(String(typedTarget.slug))}`
                 : ''
               const actorName = getDisplayName(commenter as User | null)
               const contentPreview = String(doc?.content || '').slice(0, 80)

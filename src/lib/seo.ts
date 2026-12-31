@@ -164,6 +164,7 @@ function resolveOgSectionFromPath(path: string | null | undefined): string | nul
   if (!path) return null
   const clean = path.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/'
   if (clean === '/videos' || clean.startsWith('/videos/')) return 'videos'
+  if (clean === '/photos' || clean.startsWith('/photos/')) return 'photosets'
   if (clean === '/photosets' || clean.startsWith('/photosets/')) return 'photosets'
   if (clean === '/galleries' || clean.startsWith('/galleries/')) return 'galleries'
   if (clean === '/articles' || clean.startsWith('/articles/')) return 'articles'

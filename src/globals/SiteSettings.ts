@@ -274,7 +274,7 @@ export const SiteSettings: GlobalConfig = {
               },
               admin: {
                 description:
-                  '可自由增删、改名或拖拽排序；支持直接关联站内分类（自动解析为 /categories/<slug>）或自定义站内/外部链接',
+                  '可自由增删、改名或拖拽排序；支持直接关联站内分类（自动解析为 /<slug>）或自定义站内/外部链接',
               },
               fields: [
                 {
@@ -322,7 +322,7 @@ export const SiteSettings: GlobalConfig = {
                   hasMany: false,
                   admin: {
                     condition: (_data, siblingData) => siblingData?.linkType === 'category',
-                    description: '直接从分类集合选择，前台自动解析为 /categories/<slug>',
+                    description: '直接从分类集合选择，前台自动解析为 /<slug>',
                   },
                   validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
                     if (siblingData?.linkType === 'category' && !value) {
@@ -337,7 +337,7 @@ export const SiteSettings: GlobalConfig = {
                   type: 'text',
                   admin: {
                     condition: (_data, siblingData) => (siblingData?.linkType || 'custom') !== 'category',
-                    placeholder: '例如：/videos 或 /categories/portrait 或 https://...',
+                    placeholder: '例如：/videos 或 /portrait 或 https://...',
                   },
                   validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
                     if ((siblingData?.linkType || 'custom') !== 'category') {
@@ -402,7 +402,7 @@ export const SiteSettings: GlobalConfig = {
                       hasMany: false,
                       admin: {
                         condition: (_data, siblingData) => siblingData?.linkType === 'category',
-                        description: '直接从分类集合选择，前台自动解析为 /categories/<slug>',
+                        description: '直接从分类集合选择，前台自动解析为 /<slug>',
                       },
                       validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
                         if (siblingData?.linkType === 'category' && !value) {
@@ -417,7 +417,7 @@ export const SiteSettings: GlobalConfig = {
                       type: 'text',
                       admin: {
                         condition: (_data, siblingData) => (siblingData?.linkType || 'custom') !== 'category',
-                        placeholder: '例如：/categories/japanese',
+                        placeholder: '例如：/japanese',
                       },
                       validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
                         if ((siblingData?.linkType || 'custom') !== 'category') {
@@ -512,8 +512,8 @@ export const SiteSettings: GlobalConfig = {
                   options: [
                     { label: '首页 (/)', value: 'home' },
                     { label: '视频 (/videos)', value: 'videos' },
-                    { label: '写真 (/photosets)', value: 'photosets' },
-                    { label: '图集 (/galleries)', value: 'galleries' },
+                    { label: '写真 (/photos)', value: 'photosets' },
+                    { label: '图集 (/photos)', value: 'galleries' },
                     { label: '文章 (/articles)', value: 'articles' },
                     { label: '发现 (/explore)', value: 'explore' },
                     { label: '合集 (/series)', value: 'series' },
@@ -544,7 +544,7 @@ export const SiteSettings: GlobalConfig = {
                   hasMany: false,
                   admin: {
                     condition: (_data, siblingData) => siblingData?.linkType === 'category',
-                    description: '直接从分类集合选择，前台自动解析为 /categories/<slug>',
+                    description: '直接从分类集合选择，前台自动解析为 /<slug>',
                   },
                   validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
                     if (siblingData?.linkType === 'category' && !value) {

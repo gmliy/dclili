@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next'
 
 import { getPayloadClient, getPublishedWhere, getServerUrl } from '@/lib/payload'
+import { isReservedCategorySlug } from '@/lib/reservedSlugs'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
 import { getCategoryChannelStats, getTagChannelStats } from '@/lib/taxonomyStats'
 
@@ -64,14 +65,13 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/`, changeFrequency: 'daily', priority: 1 },
     { url: `${baseUrl}/explore`, changeFrequency: 'daily', priority: 0.9 },
     { url: `${baseUrl}/videos`, changeFrequency: 'daily', priority: 0.9 },
-    { url: `${baseUrl}/photosets`, changeFrequency: 'daily', priority: 0.9 },
-    { url: `${baseUrl}/galleries`, changeFrequency: 'daily', priority: 0.9 },
+    { url: `${baseUrl}/photos`, changeFrequency: 'daily', priority: 0.9 },
     { url: `${baseUrl}/articles`, changeFrequency: 'daily', priority: 0.9 },
     { url: `${baseUrl}/series`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${baseUrl}/creators`, changeFrequency: 'daily', priority: 0.8 },
     { url: `${baseUrl}/categories`, changeFrequency: 'weekly', priority: 0.7 },
     { url: `${baseUrl}/tags`, changeFrequency: 'weekly', priority: 0.7 },
-    { url: `${baseUrl}/galleries/models`, changeFrequency: 'weekly', priority: 0.7 },
+    { url: `${baseUrl}/photos/models`, changeFrequency: 'weekly', priority: 0.7 },
     { url: `${baseUrl}/videos/models`, changeFrequency: 'weekly', priority: 0.7 },
     { url: `${baseUrl}/vip`, changeFrequency: 'weekly', priority: 0.6 },
     { url: `${baseUrl}/about`, changeFrequency: 'monthly', priority: 0.5 },
@@ -137,7 +137,7 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
     // 三大内容频道并行分页扫描，缩短冷启动 Sitemap 生成耗时，再按固定顺序合并并受总上限约束
     const [videoEntries, galleryEntries, articleEntries] = await Promise.all([
       collectContentEntries('videos', 'videos'),
-      collectContentEntries('galleries', 'galleries'),
+      collectContentEntries('galleries', 'photos'),
       collectContentEntries('articles', 'articles'),
     ])
     for (const bucket of [videoEntries, galleryEntries, articleEntries]) {
@@ -188,10 +188,10 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
           }),
         forEachSitemapPage('categories', false, 1000, (docs) => {
           for (const doc of docs) {
-            if (!doc.slug) continue
+            if (!doc.slug || isReservedCategorySlug(doc.slug)) continue
             if (activeCatSlugs && !activeCatSlugs.has(doc.slug)) continue
             categoryEntries.push({
-              url: `${baseUrl}/categories/${encodeURIComponent(doc.slug)}`,
+              url: `${baseUrl}/${encodeURIComponent(doc.slug)}`,
               lastModified: doc.updatedAt || undefined,
               changeFrequency: 'weekly',
               priority: 0.6,
@@ -233,9 +233,8 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
       [`${baseUrl}/explore`]: channelLatest.global,
       [`${baseUrl}/videos`]: channelLatest.videos,
       [`${baseUrl}/videos/models`]: channelLatest.videos,
-      [`${baseUrl}/photosets`]: channelLatest.galleries,
-      [`${baseUrl}/galleries`]: channelLatest.galleries,
-      [`${baseUrl}/galleries/models`]: channelLatest.galleries,
+      [`${baseUrl}/photos`]: channelLatest.galleries,
+      [`${baseUrl}/photos/models`]: channelLatest.galleries,
       [`${baseUrl}/articles`]: channelLatest.articles,
       [`${baseUrl}/series`]: channelLatest.series,
       [`${baseUrl}/creators`]: channelLatest.global,

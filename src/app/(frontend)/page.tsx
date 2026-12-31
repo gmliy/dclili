@@ -347,7 +347,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     heroCompanions.push({
       key: `hc-g-${g.id}`,
       kind: 'gallery',
-      href: `/galleries/${encodeURIComponent(g.slug)}`,
+      href: `/photos/${encodeURIComponent(g.slug)}`,
       title: g.title,
       categoryName: extractCategories(g.categories)[0]?.name || '写真',
       imageUrl: imgUrl,
@@ -554,7 +554,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             <section className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
                 title="热门写真"
-                href={`/photosets${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
+                href={`/photos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
                 actionLabel="全部写真"
               />
               <HomePhotoFeature galleries={hotGalleries} />
@@ -566,7 +566,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             <section className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
                 title="最新画廊"
-                href={`/galleries${categoryQuery}`}
+                href={`/photos${categoryQuery}`}
                 actionLabel="全部图集"
               />
               <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4 xl:grid-cols-5">

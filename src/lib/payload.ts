@@ -1176,7 +1176,7 @@ export async function getRecentViewHistoryItems(
           key: `galleries:${g.id}`,
           targetType: 'galleries',
           title: g.title,
-          href: `/galleries/${encodeURIComponent(g.slug)}`,
+          href: `/photos/${encodeURIComponent(g.slug)}`,
           categoryName,
           badge: categoryName || (g.galleryType === 'portrait' ? '写真' : '图集'),
           coverUrl: getMediaUrl(g.coverImage, 'thumbnail'),

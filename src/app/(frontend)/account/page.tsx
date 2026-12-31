@@ -449,7 +449,7 @@ export default async function AccountPage({
       typeLabel: g.galleryType === 'portrait' ? '写真' : '图集',
       title: g.title,
       status: g.status,
-      href: g.status === 'published' && g.slug ? `/galleries/${encodeURIComponent(g.slug)}` : null,
+      href: g.status === 'published' && g.slug ? `/photos/${encodeURIComponent(g.slug)}` : null,
       createdAt: g.createdAt || '',
     })),
     ...(myArticlesRes.docs as Article[]).map((a) => ({
@@ -508,7 +508,7 @@ export default async function AccountPage({
         targetId: g.id,
         folder,
         title: g.title,
-        href: `/galleries/${encodeURIComponent(g.slug)}`,
+        href: `/photos/${encodeURIComponent(g.slug)}`,
         coverUrl: getMediaUrl(g.coverImage, 'card') || getMediaUrl(g.coverImage, 'thumbnail'),
         meta: `${imgCount}P · ${formatDate(g.publishedAt || g.createdAt)}`,
       })
@@ -570,7 +570,7 @@ export default async function AccountPage({
           key: `${prefix}-g-${g.id}`,
           targetType: 'galleries',
           title: g.title,
-          href: `/galleries/${encodeURIComponent(g.slug)}`,
+          href: `/photos/${encodeURIComponent(g.slug)}`,
           coverUrl: getMediaUrl(g.coverImage, 'card') || getMediaUrl(g.coverImage, 'thumbnail'),
           badge: imgCount > 0 ? `${imgCount}P` : '写真',
           meta: dateStr ? `${catName} · ${dateStr}` : catName,

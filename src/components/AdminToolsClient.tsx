@@ -4106,7 +4106,7 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
 
             <input
               type="text"
-              placeholder="点击跳转链接（选填，例如 /vip 或 /photosets）"
+              placeholder="点击跳转链接（选填，例如 /vip 或 /photos）"
               value={broadcastLink}
               onChange={(e) => setBroadcastLink(e.target.value)}
               className="h-10 w-full rounded-[6px] border px-3 text-base sm:text-sm"

@@ -129,7 +129,7 @@ export async function fetchPrevNextItems(
           id: doc.id,
           title: doc.title,
           slug: doc.slug,
-          href: `/${collection}/${encodeURIComponent(doc.slug)}`,
+          href: `/${collection === 'galleries' ? 'photos' : collection}/${encodeURIComponent(doc.slug)}`,
         }
       }
 

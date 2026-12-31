@@ -123,7 +123,7 @@ export default async function NotificationsPage() {
   for (const g of galleriesRes.docs as Gallery[]) {
     resolvedMap.set(`galleries#${g.id}`, {
       label: g.title ? `《${g.title}》` : '写真/图集作品',
-      href: g.slug ? `/galleries/${encodeURIComponent(g.slug)}` : null,
+      href: g.slug ? `/photos/${encodeURIComponent(g.slug)}` : null,
     })
   }
   for (const a of articlesRes.docs as Article[]) {
