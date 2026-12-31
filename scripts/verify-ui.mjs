@@ -37,7 +37,14 @@ async function gotoDetailWithDiagnostics(page, url, label, timeout = 30000) {
       method: req.method(),
       resourceType: req.resourceType(),
       startedAt: Date.now(),
+      responseStatus: null,
     })
+  }
+  const onResponse = (res) => {
+    const info = pending.get(res.request())
+    if (info) {
+      info.responseStatus = res.status()
+    }
   }
   const onFinished = (req) => {
     pending.delete(req)
@@ -54,6 +61,7 @@ async function gotoDetailWithDiagnostics(page, url, label, timeout = 30000) {
     })
   }
   page.on('request', onRequest)
+  page.on('response', onResponse)
   page.on('requestfinished', onFinished)
   page.on('requestfailed', onFailed)
   try {
@@ -63,6 +71,7 @@ async function gotoDetailWithDiagnostics(page, url, label, timeout = 30000) {
     const stillPending = Array.from(pending.values()).map((p) => ({
       method: p.method,
       resourceType: p.resourceType,
+      responseStatus: p.responseStatus,
       elapsedMs: now - p.startedAt,
       url: p.url,
     }))
@@ -74,6 +83,7 @@ async function gotoDetailWithDiagnostics(page, url, label, timeout = 30000) {
     throw err
   } finally {
     page.off('request', onRequest)
+    page.off('response', onResponse)
     page.off('requestfinished', onFinished)
     page.off('requestfailed', onFailed)
   }

@@ -67,21 +67,34 @@ export async function POST(request: Request) {
     return forbiddenOriginResponse()
   }
 
-  const user = await getCurrentUser()
-
-  // 全局频率限制，防止恶意刷量写爆数据库（直连模式提高阈值避免多人共享桶导致统计失效）
-  const globalRate = checkRateLimit(request, 'engage:view:global', {
-    limit: 60,
-    directLimit: 600,
-    windowMs: 60 * 1000,
-    ...(user ? { keySuffix: `u:${user.id}` } : {}),
-  })
-  if (!globalRate.allowed) {
-    return NextResponse.json({ ok: true, skipped: true })
-  }
+  const startedAt = Date.now()
+  let stage = 'request.json'
+  let debugMeta: Record<string, unknown> = {}
+  const slowWatchdog = setTimeout(() => {
+    console.error('[engage/view] SLOW/STUCK >2500ms', {
+      stage,
+      elapsedMs: Date.now() - startedAt,
+      ...debugMeta,
+    })
+  }, 2500)
 
   try {
     const rawBody = await request.json().catch(() => null)
+    stage = 'getCurrentUser'
+    const user = await getCurrentUser()
+    debugMeta.userId = user?.id ?? null
+
+    // 全局频率限制，防止恶意刷量写爆数据库（直连模式提高阈值避免多人共享桶导致统计失效）
+    const globalRate = checkRateLimit(request, 'engage:view:global', {
+      limit: 60,
+      directLimit: 600,
+      windowMs: 60 * 1000,
+      ...(user ? { keySuffix: `u:${user.id}` } : {}),
+    })
+    if (!globalRate.allowed) {
+      return NextResponse.json({ ok: true, skipped: true })
+    }
+
     if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
       return NextResponse.json({ error: '请求体格式无效' }, { status: 400 })
     }
@@ -99,6 +112,7 @@ export async function POST(request: Request) {
     const progressOnly = body.progressOnly === true
     const historyOnly = body.historyOnly === true
     const skipViewIncrement = progressOnly || historyOnly
+    debugMeta = { ...debugMeta, targetType, targetId, historyOnly, progressOnly }
     const rawProgress = Number(body.progressSeconds)
     const progressSeconds =
       Number.isFinite(rawProgress) && rawProgress >= 0 ? Math.min(86_400, Math.floor(rawProgress)) : null
@@ -110,7 +124,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '无效参数' }, { status: 400 })
     }
 
+    stage = 'getPayloadClient'
     const payload = await getPayloadClient()
+    stage = 'findByID'
     const doc = (await payload
       .findByID({
         collection: targetType,
@@ -139,6 +155,7 @@ export async function POST(request: Request) {
           ...(user ? { keySuffix: `u:${user.id}` } : {}),
         }).allowed
 
+    stage = 'tasks'
     const initialViewCount = Number(doc.viewCount) || 0
     const viewTask =
       !skipViewIncrement && perItemAllowed
@@ -161,6 +178,7 @@ export async function POST(request: Request) {
           let upserted = false
           if (dbWithPool?.pool?.query) {
             try {
+              stage = 'history:pool.query'
               await dbWithPool.pool.query(
                 `INSERT INTO "view_history"
                    ("user_id", "target_type", "target_id", "unique_key", "last_viewed_at", "progress_seconds", "duration_seconds", "created_at", "updated_at")
@@ -173,16 +191,19 @@ export async function POST(request: Request) {
                 [user.id, targetType, targetId, uniqueKey, nowIso, progressSeconds, durationSeconds],
               )
               upserted = true
-            } catch {
+            } catch (sqlErr) {
+              console.warn('[engage/view] history upsert fallback:', sqlErr instanceof Error ? sqlErr.message : sqlErr)
               // 底层直连或缺少唯一索引时安全降级到 Payload 标准读写路径
             }
           }
           if (!upserted) {
+            stage = 'history:withLock'
             await withLock(`history:${user.id}:${targetType}:${targetId}`, async () => {
               const progressPatch = {
                 ...(progressSeconds !== null ? { progressSeconds } : {}),
                 ...(durationSeconds !== null ? { durationSeconds } : {}),
               }
+              stage = 'history:payload.find'
               const existing = await payload.find({
                 collection: 'view-history',
                 where: { uniqueKey: { equals: uniqueKey } },
@@ -193,6 +214,7 @@ export async function POST(request: Request) {
                 overrideAccess: true,
               })
               if (existing.docs.length > 0) {
+                stage = 'history:payload.update'
                 await payload.update({
                   collection: 'view-history',
                   id: existing.docs[0].id,
@@ -200,6 +222,7 @@ export async function POST(request: Request) {
                   overrideAccess: true,
                 })
               } else {
+                stage = 'history:payload.create'
                 await payload.create({
                   collection: 'view-history',
                   data: {
@@ -220,10 +243,13 @@ export async function POST(request: Request) {
       : Promise.resolve()
 
     const [nextViewCount] = await Promise.all([viewTask, dailyViewTask, historyTask])
+    stage = 'done'
 
     return NextResponse.json({ ok: true, viewCount: nextViewCount })
   } catch (err) {
     console.error('[engage/view] error:', err)
     return NextResponse.json({ ok: false }, { status: 500 })
+  } finally {
+    clearTimeout(slowWatchdog)
   }
 }
