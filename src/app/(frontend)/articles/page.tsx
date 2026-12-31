@@ -6,7 +6,7 @@ import { ArticleCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { resolveAccessFilter, resolveSort } from '@/components/FilterBar'
 import { Pagination } from '@/components/Pagination'
-import { buildAccessFilterWhere, fetchArticlesForList, getCachedCategories, getCachedTags, getPublishedWhere, getServerUrl, getSiteSettings } from '@/lib/payload'
+import { buildAccessFilterWhere, fetchArticlesForList, getCachedCategories, getCachedTags, getPayloadClient, getPublishedWhere, getServerUrl, getSiteSettings } from '@/lib/payload'
 import { preloadArticleCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
 import { getCategoryChannelStats, getTagChannelStats } from '@/lib/taxonomyStats'
@@ -96,7 +96,25 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
       getTagChannelStats().catch(() => []),
     ])
     const catId = categorySlug ? categories.find((c) => c.slug === categorySlug)?.id : undefined
-    const tagId = tagSlug ? tags.find((t) => t.slug === tagSlug)?.id : undefined
+    let matchedTagDoc = tagSlug ? tags.find((t) => t.slug === tagSlug) : undefined
+    if (tagSlug && !matchedTagDoc) {
+      const payload = await getPayloadClient()
+      const tagFallback = await payload
+        .find({
+          collection: 'tags',
+          where: { slug: { equals: tagSlug } },
+          limit: 1,
+          pagination: false,
+          depth: 0,
+        })
+        .catch(() => null)
+      const doc = tagFallback?.docs?.[0]
+      if (doc) {
+        matchedTagDoc = doc
+        tags = [...tags, doc]
+      }
+    }
+    const tagId = matchedTagDoc?.id
     articlesRes = await fetchArticlesData(catId, tagId)
   }
 

@@ -2451,7 +2451,7 @@ async function runFrontendPolishSuite(browser, token) {
               const r = b.getBoundingClientRect()
               return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px' && r.height >= 44
             })
-          const sidebarHidden = !sidebar || getComputedStyle(sidebar).display === 'none'
+          const sidebarHidden = !sidebar || sidebar.getBoundingClientRect().width === 0
           return {
             ok: Boolean(tabs && framelessAndTall && sidebarHidden),
             tabCount: tabBtns.length,

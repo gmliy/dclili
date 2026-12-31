@@ -44,7 +44,7 @@ const CHANNEL_META: Record<
   photosets: {
     icon: Images,
     unit: '套',
-    defaultSubtitle: '精选高清人像写真与摄影图集，支持瀑布流浏览与无损灯箱',
+    defaultSubtitle: '精选高清写真作品与摄影图集，支持瀑布流浏览与无损灯箱',
   },
   videos: {
     icon: Film,

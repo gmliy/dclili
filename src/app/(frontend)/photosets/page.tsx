@@ -11,6 +11,7 @@ import {
   fetchGalleriesForList,
   getCachedCategories,
   getCachedTags,
+  getPayloadClient,
   getPublishedWhere,
   getServerUrl,
   getSiteSettings,
@@ -116,7 +117,25 @@ export default async function PhotosetsPage({ searchParams }: PhotosetsPageProps
       getTagChannelStats().catch(() => []),
     ])
     const catId = categorySlug ? categories.find((c) => c.slug === categorySlug)?.id : undefined
-    const tagId = tagSlug ? tags.find((t) => t.slug === tagSlug)?.id : undefined
+    let matchedTagDoc = tagSlug ? tags.find((t) => t.slug === tagSlug) : undefined
+    if (tagSlug && !matchedTagDoc) {
+      const payload = await getPayloadClient()
+      const tagFallback = await payload
+        .find({
+          collection: 'tags',
+          where: { slug: { equals: tagSlug } },
+          limit: 1,
+          pagination: false,
+          depth: 0,
+        })
+        .catch(() => null)
+      const doc = tagFallback?.docs?.[0]
+      if (doc) {
+        matchedTagDoc = doc
+        tags = [...tags, doc]
+      }
+    }
+    const tagId = matchedTagDoc?.id
     const modelTagId = activeModel ? tags.find((t) => t.name === activeModel)?.id : undefined
     galleriesRes = await fetchPhotosetsData(catId, tagId, modelTagId)
   }
