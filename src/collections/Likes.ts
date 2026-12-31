@@ -18,7 +18,7 @@ export const Likes: CollectionConfig = {
   ],
   access: {
     read: isAdmin,
-    create: isAdmin,
+    create: () => false,
     update: isAdmin,
     delete: isAdmin,
   },
@@ -48,6 +48,11 @@ export const Likes: CollectionConfig = {
       type: 'number',
       required: true,
       index: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/EngagementTargetCell#EngagementTargetCell',
+        },
+      },
     },
     {
       name: 'uniqueKey',

@@ -464,7 +464,7 @@ export async function POST(request: Request) {
       await recordAdminAudit({
         payload,
         operator: admin,
-        action: 'redeem_manage',
+        action: 'user_vip_grant',
         targetType: 'users',
         targetCount: 1,
         summary: `用户管理页为 ${target.email} 开通/延期 VIP（${durationDays === 0 ? '永久' : `${durationDays} 天`}）${note ? ` · ${note}` : ''}`,

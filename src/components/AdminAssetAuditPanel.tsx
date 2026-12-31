@@ -136,17 +136,17 @@ export function AdminAssetAuditPanel({
 
   return (
     <section
-      className="space-y-4 rounded-[8px] border p-5"
+      className="space-y-4 rounded-[10px] border p-4 sm:p-5"
       style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text)' }}>
-            <ImageOff className="h-4 w-4" />
-            全站失效资源与 404 封面巡检
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
+            <ImageOff className="h-4 w-4 shrink-0" />
+            404 资源巡检
           </h3>
           <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            一键扫描视频、图集、文章、专题中缺失封面、坏图引用、缺少视频源、空图集、空正文与 404 封面链接。
+            扫描视频、写真、文章、专题中缺失封面、坏图引用、空内容与 404 封面链接。
           </p>
         </div>
 
@@ -166,11 +166,11 @@ export function AdminAssetAuditPanel({
                 type="button"
                 disabled={scanning}
                 onClick={() => setScope(opt.key)}
-                className="min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors"
+                className="touch-manipulation min-h-8 whitespace-nowrap rounded-[5px] border-0 px-2.5 text-xs font-medium transition-colors"
                 style={
                   scope === opt.key
                     ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { color: 'var(--text-secondary)' }
+                    : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
                 }
               >
                 {opt.label}
@@ -182,10 +182,11 @@ export function AdminAssetAuditPanel({
             type="button"
             disabled={scanning}
             onClick={runAudit}
-            className="btn-primary inline-flex min-h-9 items-center gap-1.5 px-4 text-xs disabled:opacity-50"
+            className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
           >
             {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5" />}
-            {scanning ? '巡检扫描中...' : '开始全站巡检'}
+            {scanning ? '巡检中...' : '开始巡检'}
           </button>
         </div>
       </div>
@@ -200,9 +201,9 @@ export function AdminAssetAuditPanel({
             checked={checkCoverHttp}
             onChange={(e) => setCheckCoverHttp(e.target.checked)}
             disabled={scanning}
-            className="h-4 w-4 rounded border"
+            className="h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
           />
-          <span>同时对封面 URL 执行 HTTP 404 探测（最多前 60 张独立封面）</span>
+          <span>探测封面 HTTP 404（最多前 60 张）</span>
         </label>
         <label
           className="inline-flex cursor-pointer items-center gap-2 text-xs"
@@ -213,9 +214,9 @@ export function AdminAssetAuditPanel({
             checked={checkSeoGaps}
             onChange={(e) => setCheckSeoGaps(e.target.checked)}
             disabled={scanning}
-            className="h-4 w-4 rounded border"
+            className="h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
           />
-          <span>同时检查内容级 SEO 缺失（无简介 / 无 SEO 描述）</span>
+          <span>检查 SEO 描述缺失</span>
         </label>
       </div>
 

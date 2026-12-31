@@ -14,6 +14,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ChineseDatePicker } from '@/components/ui/AdminControls'
+import {
+  AUDIT_ACTION_LABELS,
+  formatAuditActionLabel,
+  formatAuditTargetLabel,
+} from '@/lib/auditLabels'
 
 type AuditLogItem = {
   id: number
@@ -26,60 +31,7 @@ type AuditLogItem = {
   createdAt: string
 }
 
-const ACTION_LABELS: Record<string, string> = {
-  bulk_content: '批量内容管理',
-  schedule_action: '排期调整',
-  moderate_approve: '稿件审核通过',
-  moderate_reject: '稿件驳回清理',
-  moderate_comment_approve: '评论审核通过',
-  moderate_comment_delete: '删除评论',
-  moderate_report_resolve: '处理举报',
-  moderate_report_dismiss: '忽略举报',
-  redeem_batch_create: '批量生成卡密',
-  redeem_manage: '卡密批次管理',
-  vip_remind: 'VIP 到期提醒',
-  site_config_update: '公告与站点配置',
-  seo_config_update: 'SEO 与社媒配置',
-  update_system_integrations: '服务与密钥集成',
-  update_webhook_alert: '推送告警配置',
-  indexnow_test: 'IndexNow 推送测试',
-  indexnow_batch: 'IndexNow 批量推送',
-  image_settings_update: '图片压缩配置',
-  'site.hot_keyword.add': '设为推荐热词',
-  'search_logs.clear': '清理搜索日志',
-  'search_logs.blacklist': '拉黑搜索热词',
-  'search_logs.delete_keyword': '删除搜索热词',
-  'asset_audit.run': '全站资源巡检',
-  orphan_media_delete: '孤儿媒体清理',
-  compress_media: '历史图片压缩',
-  bulk_video_import: '批量导入视频',
-  bulk_gallery_import: '批量导入图集',
-  maintenance_run: '系统定时维护',
-  broadcast_send: '全站群发通知',
-  user_ban: '封禁用户账号',
-  user_unban: '解封用户账号',
-  user_reset_password: '重置用户密码',
-  order_status_update: '人工调整订单状态',
-}
-
-const TARGET_LABELS: Record<string, string> = {
-  videos: '视频',
-  galleries: '图集',
-  articles: '文章',
-  series: '专题合集',
-  comments: '评论',
-  reports: '举报',
-  users: '用户',
-  orders: '支付订单',
-  'redeem-codes': 'VIP 卡密',
-  'site-settings': '站点配置',
-  'system-integrations': '服务集成',
-  'search-logs': '搜索日志',
-  media: '媒体文件',
-  notifications: '站内通知',
-  all: '全站内容',
-  mixed: '混合内容',
-}
+const ACTION_LABELS: Record<string, string> = AUDIT_ACTION_LABELS
 
 const FIELD_LABELS: Record<string, string> = {
   siteName: '站点名称',
@@ -493,14 +445,14 @@ export function AdminAuditLogsPanel({
                             color: 'var(--text)',
                           }}
                         >
-                          {ACTION_LABELS[item.action] || item.action}
+                          {formatAuditActionLabel(item.action, item.summary)}
                         </span>
                         {item.targetType && (
                           <span
                             className="tabular-nums rounded-[4px] px-1.5 py-0.5 text-[11px]"
                             style={{ backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                           >
-                            {TARGET_LABELS[item.targetType] || item.targetType} · {item.targetCount} 条
+                            {formatAuditTargetLabel(item.targetType)} · {item.targetCount} 条
                           </span>
                         )}
                         <span className="font-medium" style={{ color: 'var(--text)' }}>

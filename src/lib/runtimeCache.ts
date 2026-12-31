@@ -466,3 +466,20 @@ export function invalidateMediaMetaCache(filename?: string | null, mediaId?: num
   }
   invalidateCacheByPrefix('media:meta:')
 }
+
+export function invalidateAllRuntimeCaches(): void {
+  store.siteSettingsEpoch += 1
+  store.siteSettingsEntry = null
+  store.siteSettingsInFlight = null
+  store.taxonomyStatsEpoch += 1
+  taxonomyStatsEntries.clear()
+  taxonomyStatsInFlight.clear()
+  genericEntries.clear()
+  heavyEntries.clear()
+  mediaMetaEntries.clear()
+  genericInFlight.clear()
+  for (const ns of namespaceEpochs.keys()) {
+    bumpNamespaceEpoch(ns)
+  }
+  keyEpochs.clear()
+}

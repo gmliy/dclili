@@ -1,13 +1,55 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 
 import { recordAdminAudit } from '@/lib/auditLog'
+import { invalidateIntegrationsCache } from '@/lib/integrations'
 import { withLock } from '@/lib/lock'
 import { createNotification } from '@/lib/notifications'
 import { formatDateTime, getCurrentUser, getPayloadClient } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
-import { invalidateAdminAnalyticsCache } from '@/lib/runtimeCache'
+import { invalidateAdminAnalyticsCache, invalidateAllRuntimeCaches } from '@/lib/runtimeCache'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+
+function readSystemMetrics() {
+  let disk: { usedBytes: number; totalBytes: number; usedPercent: number } | null = null
+  try {
+    const stat = fs.statfsSync(process.cwd())
+    const totalBytes = Number(stat.blocks) * Number(stat.bsize)
+    const availBytes = Number(stat.bavail) * Number(stat.bsize)
+    const usedBytes = Math.max(0, totalBytes - availBytes)
+    if (Number.isFinite(totalBytes) && totalBytes > 0) {
+      disk = {
+        usedBytes,
+        totalBytes,
+        usedPercent: Math.min(100, Math.max(0, Math.round((usedBytes / totalBytes) * 100))),
+      }
+    }
+  } catch {
+    disk = null
+  }
+
+  const totalMemBytes = os.totalmem()
+  const freeMemBytes = os.freemem()
+  const usedMemBytes = Math.max(0, totalMemBytes - freeMemBytes)
+  const rssBytes = process.memoryUsage().rss
+
+  return {
+    disk,
+    memory: {
+      rssBytes,
+      usedBytes: usedMemBytes,
+      totalBytes: totalMemBytes,
+      usedPercent:
+        totalMemBytes > 0
+          ? Math.min(100, Math.max(0, Math.round((usedMemBytes / totalMemBytes) * 100)))
+          : 0,
+    },
+    uptimeSeconds: Math.max(0, Math.floor(process.uptime())),
+  }
+}
 
 export const dynamic = 'force-dynamic'
 
@@ -149,6 +191,7 @@ export async function GET(req: Request) {
           scheduledGalleriesRes.totalDocs +
           scheduledArticlesRes.totalDocs,
       },
+      systemMetrics: readSystemMetrics(),
     }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('[admin/maintenance] 查询失败:', error)
@@ -178,6 +221,7 @@ export async function POST(req: Request) {
   }
 
   let body: {
+    action?: 'revalidate' | 'cleanup'
     expirePendingOrders?: boolean
     demoteExpiredVips?: boolean
     notifyExpiringVips?: boolean
@@ -190,6 +234,35 @@ export async function POST(req: Request) {
     }
   } catch {
     body = {}
+  }
+
+  if (body.action === 'revalidate') {
+    try {
+      invalidateAllRuntimeCaches()
+      invalidateIntegrationsCache()
+      try {
+        revalidatePath('/', 'layout')
+      } catch {
+        // 忽略非 RSC 渲染上下文中的 revalidatePath 异常
+      }
+      const adminUser = isCronAuthorized(req) ? null : await getCurrentUser()
+      const payload = await getPayloadClient()
+      await recordAdminAudit({
+        payload,
+        operator: adminUser ? { id: adminUser.id, email: adminUser.email } : { email: 'cron' },
+        action: 'cache_revalidate',
+        targetType: 'cache',
+        targetCount: 1,
+        summary: '手动刷新全站运行时与页面缓存',
+      })
+      return NextResponse.json(
+        { ok: true, revalidatedAt: new Date().toISOString() },
+        { headers: ADMIN_NO_STORE_HEADERS },
+      )
+    } catch (error) {
+      console.error('[admin/maintenance] 缓存刷新失败:', error)
+      return NextResponse.json({ error: '缓存刷新失败' }, { status: 500, headers: ADMIN_NO_STORE_HEADERS })
+    }
   }
 
   const expirePendingOrders = body.expirePendingOrders !== false

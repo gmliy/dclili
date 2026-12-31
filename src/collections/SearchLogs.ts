@@ -51,12 +51,22 @@ export const SearchLogs: CollectionConfig = {
       type: 'checkbox',
       defaultValue: true,
       index: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/SearchHasResultsCell#SearchHasResultsCell',
+        },
+      },
     },
     {
       name: 'channel',
       label: '搜索频道',
       type: 'text',
       defaultValue: 'all',
+      admin: {
+        components: {
+          Cell: '/components/payload/SearchChannelCell#SearchChannelCell',
+        },
+      },
     },
   ],
   timestamps: true,

@@ -14,7 +14,7 @@ export const Bookmarks: CollectionConfig = {
   },
   access: {
     read: isAdmin,
-    create: isAdmin,
+    create: () => false,
     update: isAdmin,
     delete: isAdmin,
   },
@@ -47,6 +47,11 @@ export const Bookmarks: CollectionConfig = {
       type: 'number',
       required: true,
       index: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/EngagementTargetCell#EngagementTargetCell',
+        },
+      },
     },
     {
       name: 'uniqueKey',

@@ -29,6 +29,11 @@ export const AdminAuditLogs: CollectionConfig = {
       type: 'text',
       required: true,
       index: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/AuditActionCell#AuditActionCell',
+        },
+      },
     },
     {
       name: 'operator',
@@ -48,6 +53,11 @@ export const AdminAuditLogs: CollectionConfig = {
       label: '作用对象',
       type: 'text',
       index: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/AuditTargetTypeCell#AuditTargetTypeCell',
+        },
+      },
     },
     {
       name: 'targetCount',
@@ -60,6 +70,11 @@ export const AdminAuditLogs: CollectionConfig = {
       label: '操作摘要',
       type: 'text',
       required: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/AuditSummaryCell#AuditSummaryCell',
+        },
+      },
     },
     {
       name: 'details',

@@ -926,6 +926,10 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     '/admin/collections/redeem-codes',
     '/admin/collections/comments',
     '/admin/collections/reports',
+    '/admin/collections/admin-audit-logs',
+    '/admin/collections/search-logs',
+    '/admin/collections/likes',
+    '/admin/collections/bookmarks',
     '/admin/globals/site-settings',
     '/admin/globals/system-integrations',
     '/admin/account',
@@ -943,6 +947,18 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
 
     if (routePath === '/admin/collections/redeem-codes') {
       await checkRedeemCodesAdminRefactor(authPage, vpName)
+    }
+
+    if (routePath === '/admin/collections/admin-audit-logs') {
+      await checkAdminAuditLogsRefactor(authPage, vpName)
+    }
+
+    if (routePath === '/admin/collections/search-logs') {
+      await checkSearchLogsRefactor(authPage, vpName)
+    }
+
+    if (routePath === '/admin/collections/likes' || routePath === '/admin/collections/bookmarks') {
+      await checkEngagementCollectionRefactor(authPage, vpName, routePath)
     }
 
     if (routePath === '/admin/collections/videos' && !isMobile) {
@@ -1045,12 +1061,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     }
 
     if (routePath === '/admin/maintenance') {
-      const subCount = await authPage.locator('[aria-label="巡检与维护子模块"] [role="tab"]').count()
-      if (subCount === 3) {
-        pass(`[${vpName}] /admin/maintenance merged 3 sub-tabs`, `subCount=${subCount}`)
-      } else {
-        fail(`[${vpName}] /admin/maintenance merged 3 sub-tabs`, `subCount=${subCount}`)
-      }
+      await checkMaintenanceRefactor(authPage, vpName)
     }
   }
 
@@ -1446,6 +1457,168 @@ async function checkRedeemCodesAdminRefactor(page, vpName) {
   }
 }
 
+async function checkAdminAuditLogsRefactor(page, vpName) {
+  await page.waitForSelector('.table, .collection-list__no-results', { timeout: 15000 }).catch(() => null)
+  const metrics = await page.evaluate(() => {
+    const rawActions = [
+      'moderate_report_resolve',
+      'moderate_report_dismiss',
+      'redeem_batch_create',
+      'redeem_manage',
+      'user_vip_grant',
+      'update_system_integrations',
+      'update_site_settings',
+    ]
+    const rawTargets = [
+      'users',
+      'reports',
+      'redeem-codes',
+      'system-integrations',
+      'site-settings',
+      'galleries',
+      'videos',
+      'articles',
+      'comments',
+      'orders',
+      'media',
+    ]
+    const actionBadges = Array.from(document.querySelectorAll('.dc-audit-action-badge')).map((el) =>
+      (el.textContent || '').trim(),
+    )
+    const targetBadges = Array.from(document.querySelectorAll('.dc-audit-target-badge')).map((el) =>
+      (el.textContent || '').trim(),
+    )
+    const leakedAction = actionBadges.find((t) => rawActions.includes(t)) || null
+    const leakedTarget = targetBadges.find((t) => rawTargets.includes(t)) || null
+    return {
+      actionCount: actionBadges.length,
+      targetCount: targetBadges.length,
+      leakedAction,
+      leakedTarget,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+
+  if (!metrics.leakedAction && !metrics.leakedTarget && metrics.overflow <= 1) {
+    pass(`[${vpName}] /admin/collections/admin-audit-logs localized cells & no overflow`, JSON.stringify(metrics))
+  } else {
+    fail(`[${vpName}] /admin/collections/admin-audit-logs localized cells & no overflow`, JSON.stringify(metrics))
+  }
+}
+
+async function checkSearchLogsRefactor(page, vpName) {
+  await page.waitForSelector('.table, .collection-list__no-results', { timeout: 15000 }).catch(() => null)
+  const metrics = await page.evaluate(() => {
+    const rawChannels = ['all', 'galleries', 'photos', 'videos', 'articles', 'tags']
+    const channels = Array.from(document.querySelectorAll('.dc-search-channel-badge')).map((el) =>
+      (el.textContent || '').trim(),
+    )
+    const results = Array.from(document.querySelectorAll('.dc-search-result-badge')).map((el) =>
+      (el.textContent || '').trim(),
+    )
+    const leakedChannel = channels.find((c) => rawChannels.includes(c.toLowerCase())) || null
+    return {
+      channelCount: channels.length,
+      resultCount: results.length,
+      leakedChannel,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+
+  if (!metrics.leakedChannel && metrics.overflow <= 1) {
+    pass(`[${vpName}] /admin/collections/search-logs Chinese channels & result badges`, JSON.stringify(metrics))
+  } else {
+    fail(`[${vpName}] /admin/collections/search-logs Chinese channels & result badges`, JSON.stringify(metrics))
+  }
+}
+
+async function checkEngagementCollectionRefactor(page, vpName, routePath) {
+  await page.waitForSelector('.table, .collection-list__no-results', { timeout: 15000 }).catch(() => null)
+  const metrics = await page.evaluate((rp) => {
+    const createLink = document.querySelector(`a[href="${rp}/create"], a[href*="${rp}/create"]`)
+    const rows = document.querySelectorAll('.table tbody tr').length
+    const targetCells = document.querySelectorAll('.dc-target-cell').length
+    const frontLinks = document.querySelectorAll('.dc-target-cell__front').length
+    const editLinks = document.querySelectorAll('.dc-target-cell__edit').length
+    return {
+      hasCreateBtn: Boolean(createLink),
+      rows,
+      targetCells,
+      frontLinks,
+      editLinks,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  }, routePath)
+
+  const targetOk = metrics.rows === 0 || (metrics.targetCells >= metrics.rows && metrics.frontLinks >= metrics.rows)
+  if (!metrics.hasCreateBtn && targetOk && metrics.overflow <= 1) {
+    pass(`[${vpName}] ${routePath} content title links & no create button`, JSON.stringify(metrics))
+  } else {
+    fail(`[${vpName}] ${routePath} content title links & no create button`, JSON.stringify(metrics))
+  }
+}
+
+async function checkMaintenanceRefactor(page, vpName) {
+  await page.locator('[aria-label="巡检与维护子模块"] [role="tab"]').first().waitFor({ state: 'visible', timeout: 15000 })
+  await page.locator('[data-testid="maintenance-system-metrics"]').waitFor({ state: 'visible', timeout: 15000 }).catch(() => null)
+
+  const info = await page.evaluate(() => {
+    const tabs = Array.from(document.querySelectorAll('[aria-label="巡检与维护子模块"] [role="tab"]'))
+    const tabLabels = tabs.map((el) => (el.textContent || '').trim())
+    const tabsBorderless = tabs.every((el) => {
+      const st = window.getComputedStyle(el)
+      return st.borderTopWidth === '0px' && st.borderLeftWidth === '0px' && st.borderRightWidth === '0px'
+    })
+    const metricsEl = document.querySelector('[data-testid="maintenance-system-metrics"]')
+    const metricsText = metricsEl ? (metricsEl.textContent || '').trim() : ''
+    const hasDisk = metricsText.includes('磁盘占用')
+    const hasMem = metricsText.includes('内存占用')
+    const hasUptime = metricsText.includes('运行时长')
+    const hasRevalidate = Boolean(document.querySelector('[data-testid="maintenance-revalidate-btn"]'))
+    return {
+      tabCount: tabs.length,
+      tabLabels,
+      tabsBorderless,
+      hasDisk,
+      hasMem,
+      hasUptime,
+      hasRevalidate,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+
+  const expectedLabels = ['图片与存储', '死链测活', '例行清理']
+  const labelsMatch =
+    info.tabCount === 3 && expectedLabels.every((lbl, idx) => info.tabLabels[idx] === lbl)
+
+  if (
+    labelsMatch &&
+    info.tabsBorderless &&
+    info.hasDisk &&
+    info.hasMem &&
+    info.hasUptime &&
+    info.hasRevalidate &&
+    info.overflow <= 1
+  ) {
+    pass(`[${vpName}] /admin/maintenance underline tabs, system metrics & zero overflow`, JSON.stringify(info))
+  } else {
+    fail(`[${vpName}] /admin/maintenance underline tabs, system metrics & zero overflow`, JSON.stringify(info))
+  }
+
+  // Switch through the other two tabs and ensure zero horizontal overflow
+  for (const label of ['死链测活', '例行清理']) {
+    const tabBtn = page.locator('[aria-label="巡检与维护子模块"] [role="tab"]', { hasText: label }).first()
+    await tabBtn.click()
+    await page.waitForTimeout(300)
+    const tabOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    if (tabOverflow <= 1) {
+      pass(`[${vpName}] /admin/maintenance tab「${label}」zero overflow`, `overflow=${tabOverflow}px`)
+    } else {
+      fail(`[${vpName}] /admin/maintenance tab「${label}」zero overflow`, `overflow=${tabOverflow}px`)
+    }
+  }
+}
+
 async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   console.log(`\n=== Running Playwright Admin Tablet Suite: ${vpName} (${viewport.width}x${viewport.height}) ===`)
   const authCtx = await browser.newContext({
@@ -1490,6 +1663,10 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   const customAdminViews = [
     '/admin/collections/users',
     '/admin/collections/redeem-codes',
+    '/admin/collections/admin-audit-logs',
+    '/admin/collections/search-logs',
+    '/admin/collections/likes',
+    '/admin/collections/bookmarks',
     '/admin/globals/site-settings',
     '/admin/globals/system-integrations',
     '/admin/moderation',
@@ -1510,6 +1687,22 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
 
     if (routePath === '/admin/collections/redeem-codes') {
       await checkRedeemCodesAdminRefactor(page, vpName)
+    }
+
+    if (routePath === '/admin/collections/admin-audit-logs') {
+      await checkAdminAuditLogsRefactor(page, vpName)
+    }
+
+    if (routePath === '/admin/collections/search-logs') {
+      await checkSearchLogsRefactor(page, vpName)
+    }
+
+    if (routePath === '/admin/collections/likes' || routePath === '/admin/collections/bookmarks') {
+      await checkEngagementCollectionRefactor(page, vpName, routePath)
+    }
+
+    if (routePath === '/admin/maintenance') {
+      await checkMaintenanceRefactor(page, vpName)
     }
 
     if (routePath === '/admin/globals/site-settings') {

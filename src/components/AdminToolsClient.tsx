@@ -652,6 +652,11 @@ export function AdminToolsClient({
     stalePendingOrders: number
     expiredVipUsers: number
     scheduledContent: { videos: number; galleries: number; articles: number; total: number }
+    systemMetrics?: {
+      disk: { usedBytes: number; totalBytes: number; usedPercent: number } | null
+      memory: { rssBytes: number; usedBytes: number; totalBytes: number; usedPercent: number }
+      uptimeSeconds: number
+    }
   } | null>(null)
 
   const [orphanData, setOrphanData] = useState<{
@@ -1349,10 +1354,38 @@ export function AdminToolsClient({
   }, [showMsg])
 
   useEffect(() => {
-    if (activeTab === 'inspect' && inspectSubTab === 'maintenance' && !maintenanceStats) {
+    if (activeTab === 'inspect' && !maintenanceStats) {
       void handleLoadMaintenance(true)
     }
-  }, [activeTab, inspectSubTab, maintenanceStats, handleLoadMaintenance])
+  }, [activeTab, maintenanceStats, handleLoadMaintenance])
+
+  const handleRevalidateCache = async () => {
+    setBusyKey('revalidate-cache')
+    try {
+      const res = await fetch('/site-api/admin/maintenance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'revalidate' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || '缓存刷新失败')
+      showMsg('ok', '全站缓存已刷新，最新配置与内容已生效')
+    } catch (err) {
+      showMsg('err', err instanceof Error ? err.message : '缓存刷新失败')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const formatUptime = (sec: number): string => {
+    if (!Number.isFinite(sec) || sec < 60) return `${Math.max(0, Math.floor(sec))} 秒`
+    const days = Math.floor(sec / 86400)
+    const hours = Math.floor((sec % 86400) / 3600)
+    const mins = Math.floor((sec % 3600) / 60)
+    if (days > 0) return `${days} 天 ${hours} 小时`
+    if (hours > 0) return `${hours} 小时 ${mins} 分钟`
+    return `${mins} 分钟`
+  }
 
   const handleRunMaintenance = async () => {
     setConfirmMaintenance(false)
@@ -3618,71 +3651,186 @@ export function AdminToolsClient({
         </div>
       )}
 
-      {/* Tab 4: 巡检与维护（合并媒体压缩与孤儿清理 / 资源与死链测活 / 过期订单与 VIP 清理） */}
+      {/* Tab 4: 维护巡检（图片与存储 / 死链测活 / 例行清理） */}
       {activeTab === 'inspect' && (
         <div className="space-y-5">
-          {/* 系统健康检查摘要条 */}
+          {/* 服务健康检查与系统指标概览 */}
           <div
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border px-4 py-3"
+            className="space-y-3 rounded-[10px] border p-4 sm:p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--text)' }}>
-                <Activity className="h-3.5 w-3.5" />
-                服务健康检查
-              </span>
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
-                style={{
-                  backgroundColor:
-                    healthInfo.ok === true
-                      ? 'var(--success-soft)'
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                  <Activity className="h-4 w-4 shrink-0" />
+                  服务健康检查
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor:
+                      healthInfo.ok === true
+                        ? 'var(--success-soft)'
+                        : healthInfo.ok === false
+                          ? 'var(--danger-soft)'
+                          : 'var(--surface-subtle)',
+                    color:
+                      healthInfo.ok === true
+                        ? 'var(--success)'
+                        : healthInfo.ok === false
+                          ? 'var(--danger)'
+                          : 'var(--text-muted)',
+                  }}
+                >
+                  {healthInfo.loading
+                    ? '检测中...'
+                    : healthInfo.ok === true
+                      ? '运行正常'
                       : healthInfo.ok === false
-                        ? 'var(--danger-soft)'
-                        : 'var(--surface-subtle)',
-                  color:
-                    healthInfo.ok === true
-                      ? 'var(--success)'
-                      : healthInfo.ok === false
-                        ? 'var(--danger)'
-                        : 'var(--text-muted)',
-                }}
-              >
-                {healthInfo.loading
-                  ? '检测中...'
-                  : healthInfo.ok === true
-                    ? '运行正常'
-                    : healthInfo.ok === false
-                      ? `异常 (${healthInfo.status || 'error'})`
-                      : '待检测'}
-              </span>
-              {healthInfo.checkedAt ? (
-                <span style={{ color: 'var(--text-muted)' }}>最近检测 {healthInfo.checkedAt}</span>
-              ) : null}
+                        ? `异常 (${healthInfo.status || 'error'})`
+                        : '待检测'}
+                </span>
+                {healthInfo.checkedAt ? (
+                  <span className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {healthInfo.checkedAt}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="maintenance-revalidate-btn"
+                  disabled={busyKey === 'revalidate-cache'}
+                  onClick={() => void handleRevalidateCache()}
+                  className="touch-manipulation inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-2.5 text-xs font-medium hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
+                >
+                  {busyKey === 'revalidate-cache' ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3 w-3" />
+                  )}
+                  <span>刷新缓存</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={healthInfo.loading || busyKey === 'check-maintenance'}
+                  onClick={() => {
+                    void checkSystemHealth()
+                    void handleLoadMaintenance(true)
+                  }}
+                  className="touch-manipulation inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-2.5 text-xs font-medium hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
+                >
+                  <RefreshCw className={`h-3 w-3 ${healthInfo.loading ? 'animate-spin' : ''}`} />
+                  <span>重新检查</span>
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              disabled={healthInfo.loading}
-              onClick={() => void checkSystemHealth()}
-              className="touch-manipulation inline-flex min-h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs font-medium hover:bg-[var(--surface-hover)] disabled:opacity-50"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
-            >
-              <RefreshCw className={`h-3 w-3 ${healthInfo.loading ? 'animate-spin' : ''}`} />
-              <span>重新检查</span>
-            </button>
+
+            {maintenanceStats?.systemMetrics ? (
+              <div
+                data-testid="maintenance-system-metrics"
+                className="grid grid-cols-1 gap-2.5 border-t pt-3 sm:grid-cols-3"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <div
+                  className="rounded-[8px] border px-3.5 py-2.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span>磁盘占用</span>
+                    {maintenanceStats.systemMetrics.disk ? (
+                      <span className="tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        {maintenanceStats.systemMetrics.disk.usedPercent}%
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="tabular-nums mt-1 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                    {maintenanceStats.systemMetrics.disk
+                      ? `${formatBytes(maintenanceStats.systemMetrics.disk.usedBytes)} / ${formatBytes(maintenanceStats.systemMetrics.disk.totalBytes)}`
+                      : '不可用'}
+                  </div>
+                  {maintenanceStats.systemMetrics.disk ? (
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--surface-muted)' }}>
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${maintenanceStats.systemMetrics.disk.usedPercent}%`,
+                          backgroundColor:
+                            maintenanceStats.systemMetrics.disk.usedPercent >= 85
+                              ? 'var(--danger)'
+                              : maintenanceStats.systemMetrics.disk.usedPercent >= 70
+                                ? 'var(--warning)'
+                                : 'var(--accent)',
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                <div
+                  className="rounded-[8px] border px-3.5 py-2.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span>内存占用</span>
+                    <span className="tabular-nums font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      {maintenanceStats.systemMetrics.memory.usedPercent}%
+                    </span>
+                  </div>
+                  <div className="tabular-nums mt-1 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                    {formatBytes(maintenanceStats.systemMetrics.memory.usedBytes)} / {formatBytes(maintenanceStats.systemMetrics.memory.totalBytes)}
+                    <span className="ml-1.5 text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                      · 进程 {formatBytes(maintenanceStats.systemMetrics.memory.rssBytes)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--surface-muted)' }}>
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${maintenanceStats.systemMetrics.memory.usedPercent}%`,
+                        backgroundColor:
+                          maintenanceStats.systemMetrics.memory.usedPercent >= 85
+                            ? 'var(--danger)'
+                            : maintenanceStats.systemMetrics.memory.usedPercent >= 75
+                              ? 'var(--warning)'
+                              : 'var(--accent)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  className="rounded-[8px] border px-3.5 py-2.5"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span>运行时长</span>
+                    <Clock className="h-3 w-3 shrink-0" />
+                  </div>
+                  <div className="tabular-nums mt-1 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                    {formatUptime(maintenanceStats.systemMetrics.uptimeSeconds)}
+                  </div>
+                  <div className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    当前应用进程持续运行
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <div
             role="tablist"
             aria-label="巡检与维护子模块"
-            className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b"
+            className="dc-no-scrollbar flex items-center gap-6 overflow-x-auto border-b"
             style={{ borderColor: 'var(--border)' }}
           >
             {(
               [
-                { key: 'media', label: '媒体压缩与孤儿清理', icon: <Trash2 className="h-3.5 w-3.5" /> },
-                { key: 'links', label: '资源与死链测活', icon: <Link2 className="h-3.5 w-3.5" /> },
-                { key: 'maintenance', label: '过期订单与 VIP 清理', icon: <Clock className="h-3.5 w-3.5" /> },
+                { key: 'media', label: '图片与存储', icon: <HardDrive className="h-3.5 w-3.5 shrink-0" /> },
+                { key: 'links', label: '死链测活', icon: <Link2 className="h-3.5 w-3.5 shrink-0" /> },
+                { key: 'maintenance', label: '例行清理', icon: <Clock className="h-3.5 w-3.5 shrink-0" /> },
               ] as const
             ).map((sub) => {
               const active = inspectSubTab === sub.key
@@ -3693,7 +3841,7 @@ export function AdminToolsClient({
                   role="tab"
                   aria-selected={active}
                   onClick={() => switchInspectSub(sub.key)}
-                  className="touch-manipulation relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 py-2 text-[13px] transition-colors"
+                  className="touch-manipulation relative inline-flex min-h-[42px] shrink-0 appearance-none items-center gap-1.5 whitespace-nowrap border-0 bg-transparent px-0 py-2 text-[13px] shadow-none transition-colors"
                   style={{
                     color: active ? 'var(--text)' : 'var(--text-muted)',
                     fontWeight: active ? 600 : 500,
@@ -3713,38 +3861,39 @@ export function AdminToolsClient({
           </div>
 
           {inspectSubTab === 'media' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div
-            className="space-y-4 rounded-[6px] border p-5"
+            className="space-y-4 rounded-[10px] border p-4 sm:p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0">
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  图片压缩画质、尺寸与原图保留设置
+                <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
+                  <Wrench className="h-4 w-4 shrink-0" />
+                  压缩参数设置
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-pretty" style={{ color: 'var(--text-muted)' }}>
-                  实时控制单图上传、压缩包导入与历史大图压缩的画质和尺寸；临时压缩包导入完成后自动清理。
+                  控制单图上传、压缩包导入与历史大图压缩的画质和尺寸。
                 </p>
               </div>
               <button
                 type="button"
                 disabled={busyKey === 'save-img-cfg'}
                 onClick={() => void handleSaveImageSettings()}
-                className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:min-h-9"
+                className="touch-manipulation inline-flex min-h-9 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:w-auto"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
               >
                 {busyKey === 'save-img-cfg' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                保存压缩设置
+                保存设置
               </button>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text)' }}>
                   最大长边像素（800 ~ 4096 px）
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="number"
                     min={800}
@@ -3752,7 +3901,7 @@ export function AdminToolsClient({
                     step={100}
                     value={imgCfg.maxDimension}
                     onChange={(e) => setImgCfg((prev) => ({ ...prev, maxDimension: Number(e.target.value) || 2400 }))}
-                    className="h-9 w-28 rounded-[6px] border px-2.5 text-base sm:text-xs"
+                    className="h-9 w-24 shrink-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
                     style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
                   />
                   <div className="flex flex-wrap gap-1.5">
@@ -3761,9 +3910,10 @@ export function AdminToolsClient({
                         key={preset}
                         type="button"
                         onClick={() => setImgCfg((prev) => ({ ...prev, maxDimension: preset }))}
-                        className="touch-manipulation min-h-[36px] rounded border px-2.5 text-xs sm:min-h-7 sm:px-2 sm:text-[11px]"
+                        className="touch-manipulation min-h-8 rounded-[6px] border px-2.5 text-xs sm:min-h-7 sm:px-2 sm:text-[11px]"
                         style={{
                           borderColor: imgCfg.maxDimension === preset ? 'var(--accent)' : 'var(--border)',
+                          backgroundColor: imgCfg.maxDimension === preset ? 'var(--surface-subtle)' : 'var(--surface)',
                           color: imgCfg.maxDimension === preset ? 'var(--text)' : 'var(--text-muted)',
                         }}
                       >
@@ -3774,9 +3924,9 @@ export function AdminToolsClient({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text)' }}>
-                  WebP 压缩画质：<strong>{imgCfg.webpQuality}%</strong>（50 ~ 95，推荐 75 ~ 82）
+                  WebP 压缩画质：<strong className="tabular-nums">{imgCfg.webpQuality}%</strong>（推荐 75 ~ 82）
                 </label>
                 <input
                   type="range"
@@ -3790,45 +3940,45 @@ export function AdminToolsClient({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 pt-1 @2xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 pt-1 md:grid-cols-3">
               <label
-                className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
+                className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border p-3 text-xs"
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
               >
                 <input
                   type="checkbox"
                   checked={imgCfg.autoCompress}
                   onChange={(e) => setImgCfg((prev) => ({ ...prev, autoCompress: e.target.checked }))}
-                  className="mt-0.5"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
                 />
-                <span>
-                  <strong className="block" style={{ color: 'var(--text)' }}>启用上传自动压缩</strong>
+                <span className="min-w-0">
+                  <strong className="block" style={{ color: 'var(--text)' }}>上传自动压缩</strong>
                   <span style={{ color: 'var(--text-muted)' }}>关闭则原样保存上传文件</span>
                 </span>
               </label>
 
               <label
-                className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
+                className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border p-3 text-xs"
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
               >
                 <input
                   type="checkbox"
                   checked={imgCfg.keepOriginal}
                   onChange={(e) => setImgCfg((prev) => ({ ...prev, keepOriginal: e.target.checked }))}
-                  className="mt-0.5"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
                 />
-                <span>
-                  <strong className="block" style={{ color: 'var(--text)' }}>保留未压缩原图备份</strong>
+                <span className="min-w-0">
+                  <strong className="block" style={{ color: 'var(--text)' }}>保留未压缩原图</strong>
                   <span style={{ color: 'var(--text-muted)' }}>
                     {imgCfg.keepOriginal
-                      ? `开启：原图备份到 ${originalsDirHint || './media-originals'}`
+                      ? `开启：备份至 ${originalsDirHint || './media-originals'}`
                       : '关闭：不保留原图，最省硬盘'}
                   </span>
                 </span>
               </label>
 
               <label
-                className="flex cursor-pointer items-start gap-2 rounded-[6px] border p-3 text-xs"
+                className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border p-3 text-xs"
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
               >
                 <input
@@ -3837,26 +3987,28 @@ export function AdminToolsClient({
                   onChange={(e) =>
                     setImgCfg((prev) => ({ ...prev, deleteImportArchiveAfterSuccess: e.target.checked }))
                   }
-                  className="mt-0.5"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
                 />
-                <span>
-                  <strong className="block" style={{ color: 'var(--text)' }}>导入后自动删源压缩包</strong>
-                  <span style={{ color: 'var(--text-muted)' }}>浏览器上传始终自动删；此项控制服务器导入目录</span>
+                <span className="min-w-0">
+                  <strong className="block" style={{ color: 'var(--text)' }}>导入后删源压缩包</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>控制服务器导入目录源文件清理</span>
                 </span>
               </label>
             </div>
           </div>
+
           <div
-            className="space-y-4 rounded-[8px] border p-5"
+            className="space-y-4 rounded-[10px] border p-4 sm:p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
-            <div className="flex flex-col justify-between gap-3 @4xl:flex-row @4xl:items-center">
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
               <div className="min-w-0">
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  已有大图一键压缩瘦身
+                <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
+                  <ImageIcon className="h-4 w-4 shrink-0" />
+                  大图批量压缩
                 </h2>
-                <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  新上传及压缩包导入的图片已自动转为轻量 WebP（最大长边 2400px）；这里可扫描并批量压缩历史上已入库的超大原图。
+                <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  扫描并批量压缩历史上已入库的超大原图，每次最多处理 20 张。
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -3867,7 +4019,7 @@ export function AdminToolsClient({
                     setCompressMinKb(Number(e.target.value))
                     setCompressExcludeIds([])
                   }}
-                  className="h-10 shrink-0 rounded-[6px] border px-2.5 text-base sm:h-9 sm:text-xs"
+                  className="h-9 shrink-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
                   style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
                 >
                   <option value={300}>大于 300 KB</option>
@@ -3879,8 +4031,8 @@ export function AdminToolsClient({
                   type="button"
                   disabled={busyKey === 'scan-compress'}
                   onClick={() => void handleScanOversized()}
-                  className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50 sm:min-h-9"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                  className="touch-manipulation inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
                 >
                   {busyKey === 'scan-compress' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                   扫描大图
@@ -3903,11 +4055,11 @@ export function AdminToolsClient({
                           : '压缩本批最多 20 张本地大图'
                   }
                   onClick={() => void handleRunCompressBatch()}
-                  className="touch-manipulation inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-9"
+                  className="touch-manipulation inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-45"
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
                 >
                   {busyKey === 'run-compress' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  压缩本批（20 张）
+                  批量压缩
                 </button>
               </div>
             </div>
@@ -3948,25 +4100,27 @@ export function AdminToolsClient({
               </div>
             )}
           </div>
+
           <div
-            className="space-y-4 rounded-[6px] border p-5"
+            className="space-y-4 rounded-[10px] border p-4 sm:p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                孤儿媒体文件扫描与清理
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
+                <Trash2 className="h-4 w-4 shrink-0" />
+                孤儿文件清理
               </h2>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                比对所有视频、图集、文章（含正文插图）、用户头像与首页横幅，找出未被任何内容引用的冗余图片。
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                比对视频、写真、文章、头像与横幅引用，定位未被引用的冗余媒体文件。
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={busyKey === 'scan-orphans'}
                 onClick={() => void handleScanOrphans()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                className="touch-manipulation inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
               >
                 {busyKey === 'scan-orphans' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
@@ -3974,21 +4128,21 @@ export function AdminToolsClient({
               </button>
               {orphanData && orphanData.items.length > 0 && (
                 confirmDeleteOrphans ? (
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       disabled={busyKey === 'delete-orphans' || selectedOrphans.length === 0}
                       onClick={() => void handleDeleteOrphans(selectedOrphans)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                      className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
                       style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      确认永久删除 ({selectedOrphans.length})
+                      确认删除 ({selectedOrphans.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteOrphans(false)}
-                      className="inline-flex h-9 items-center rounded-[6px] border px-3 text-xs"
+                      className="touch-manipulation inline-flex min-h-9 items-center rounded-[6px] border px-3 text-xs"
                       style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
                     >
                       取消
@@ -3999,7 +4153,7 @@ export function AdminToolsClient({
                     type="button"
                     disabled={busyKey === 'delete-orphans' || selectedOrphans.length === 0}
                     onClick={() => setConfirmDeleteOrphans(true)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                    className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-4 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
                     style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -4012,7 +4166,7 @@ export function AdminToolsClient({
 
           {orphanData && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
                 <span>
                   共 {orphanData.totalMedia} 个媒体文件，发现 <strong>{orphanData.orphanCount}</strong> 个未引用文件（合计约 {formatBytes(orphanData.totalBytes)}）
                 </span>
@@ -4045,7 +4199,7 @@ export function AdminToolsClient({
                     return (
                       <label
                         key={item.id}
-                        className="flex cursor-pointer items-center gap-3 rounded-[6px] border p-2.5 text-xs"
+                        className="flex cursor-pointer items-center gap-3 rounded-[8px] border p-2.5 text-xs"
                         style={{
                           borderColor: checked ? 'var(--accent)' : 'var(--border)',
                           backgroundColor: 'var(--surface-subtle)',
@@ -4061,6 +4215,7 @@ export function AdminToolsClient({
                                 : [...prev, item.id].slice(0, 100),
                             )
                           }
+                          className="h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
                         />
                         {item.url ? (
                           <img src={item.url} alt={item.filename} width={40} height={40} loading="lazy" decoding="async" className="h-10 w-10 shrink-0 rounded object-cover" />
@@ -4084,20 +4239,21 @@ export function AdminToolsClient({
         </div>
       )}
 
-      {/* 子模块 3：过期订单与 VIP 清理 */}
+      {/* 子模块 3：例行清理 */}
       {inspectSubTab === 'maintenance' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div
-            className="space-y-4 rounded-[10px] border p-5"
+            className="space-y-4 rounded-[10px] border p-4 sm:p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
-            <div className="flex flex-col justify-between gap-3 @2xl:flex-row @2xl:items-center">
-              <div>
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  过期订单 / 到期 VIP 清理 &amp; 定时发布状态
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="min-w-0">
+                <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
+                  <Clock className="h-4 w-4 shrink-0" />
+                  过期订单与 VIP 清理
                 </h2>
-                <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  自动执行预检（仅统计不修改）汇总受影响条目数，经二次确认后再关闭超时待支付订单与回收过期 VIP 权限。
+                <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  先统计受影响条目数，经二次确认后关闭超时待支付订单并回收过期 VIP 权限。
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -4105,15 +4261,15 @@ export function AdminToolsClient({
                   type="button"
                   disabled={busyKey === 'check-maintenance'}
                   onClick={() => void handleLoadMaintenance(false)}
-                  className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                  className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3.5 text-xs font-medium disabled:opacity-50"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
                 >
                   {busyKey === 'check-maintenance' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5" />
                   )}
-                  重新预检（仅统计不修改）
+                  重新预检
                 </button>
                 <button
                   type="button"
@@ -4123,7 +4279,7 @@ export function AdminToolsClient({
                     (maintenanceStats.stalePendingOrders === 0 && maintenanceStats.expiredVipUsers === 0)
                   }
                   onClick={() => setConfirmMaintenance(true)}
-                  className="touch-manipulation inline-flex min-h-[40px] items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-45"
+                  className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-45"
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
                 >
                   {busyKey === 'run-maintenance' ? (
@@ -4131,14 +4287,14 @@ export function AdminToolsClient({
                   ) : (
                     <CheckCircle2 className="h-3.5 w-3.5" />
                   )}
-                  一键清理过期数据
+                  立即清理
                 </button>
               </div>
             </div>
 
             {confirmMaintenance && maintenanceStats && (
               <div
-                className="flex flex-col justify-between gap-3 rounded-[8px] border p-4 text-xs @xl:flex-row @xl:items-center"
+                className="flex flex-col justify-between gap-3 rounded-[8px] border p-4 text-xs sm:flex-row sm:items-center"
                 style={{ borderColor: 'var(--warning-border)', backgroundColor: 'var(--warning-soft)' }}
               >
                 <div className="space-y-1">
@@ -4154,15 +4310,15 @@ export function AdminToolsClient({
                     type="button"
                     disabled={busyKey === 'run-maintenance'}
                     onClick={() => void handleRunMaintenance()}
-                    className="touch-manipulation min-h-[38px] rounded-[6px] px-3.5 text-xs font-medium disabled:opacity-50"
+                    className="touch-manipulation min-h-9 rounded-[6px] px-3.5 text-xs font-medium disabled:opacity-50"
                     style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
                   >
-                    确认执行清理
+                    确认清理
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmMaintenance(false)}
-                    className="touch-manipulation min-h-[38px] rounded-[6px] border px-3 text-xs"
+                    className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs"
                     style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
                   >
                     取消
@@ -4173,7 +4329,7 @@ export function AdminToolsClient({
 
             {maintenanceStats ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 gap-3 @xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div
                     className="rounded-[8px] border p-3.5"
                     style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
@@ -4190,7 +4346,7 @@ export function AdminToolsClient({
                     style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
                   >
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      待降级已到期 VIP 账号
+                      待降级已到期 VIP
                     </div>
                     <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
                       {maintenanceStats.expiredVipUsers} 位
@@ -4201,7 +4357,7 @@ export function AdminToolsClient({
                     style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
                   >
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      定时待上线内容（视频/图集/文章）
+                      定时待上线内容
                     </div>
                     <div className="tabular-nums mt-1 text-xl font-bold" style={{ color: 'var(--text)' }}>
                       {maintenanceStats.scheduledContent.total} 条
@@ -4220,50 +4376,51 @@ export function AdminToolsClient({
             ) : (
               <div className="flex items-center gap-2 py-4 text-xs" style={{ color: 'var(--text-muted)' }}>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>正在执行预检统计（仅统计不修改）...</span>
+                <span>正在预检统计...</span>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* 子模块 2：资源与死链测活 */}
+      {/* 子模块 2：死链测活 */}
       {inspectSubTab === 'links' && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <AdminAssetAuditPanel onMessage={showMsg} />
           <div
-            className="space-y-4 rounded-[6px] border p-5"
+            className="space-y-4 rounded-[10px] border p-4 sm:p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                视频播放链接批量测活
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
+                <Link2 className="h-4 w-4 shrink-0" />
+                视频链接测活
               </h2>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                每次并发检测 40 部已发布视频的主线路与备用线路（自动拦截内网地址，单条超时 6 秒）。
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                每批并发检测 40 部已发布视频的主线路与备用线路，自动拦截内网地址。
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={busyKey === 'check-links'}
                 onClick={() => void handleCheckLinks(1)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
+                className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
               >
                 {busyKey === 'check-links' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
-                {busyKey === 'check-links' ? '正在检测...' : '从第 1 批开始巡检'}
+                {busyKey === 'check-links' ? '检测中...' : '开始测活'}
               </button>
               {linkResult?.hasNextPage && (
                 <button
                   type="button"
                   disabled={busyKey === 'check-links'}
                   onClick={() => void handleCheckLinks(linkPage + 1)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-3.5 text-xs font-medium hover:bg-[var(--surface-hover)]"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                  className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3.5 text-xs font-medium hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: 'var(--border)', color: 'var(--text)', backgroundColor: 'var(--surface)' }}
                 >
-                  检测下一批 (第 {linkPage + 1} 批)
+                  下一批 (第 {linkPage + 1} 批)
                 </button>
               )}
             </div>
