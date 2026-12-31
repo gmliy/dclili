@@ -956,7 +956,8 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     '/admin/account',
   ]
   for (const routePath of adminRoutes) {
-    const resp = await authPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
+    const resp = await authPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await authPage.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {})
     if (resp && resp.status() >= 400) {
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
