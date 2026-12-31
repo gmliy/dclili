@@ -514,6 +514,7 @@ async function checkEditPageStickyNoOverlap(page, label) {
   await page.waitForTimeout(200)
   const metrics = await page.evaluate(() => {
     const vw = window.innerWidth
+    const vh = window.innerHeight
     const header = document.querySelector('.app-header')
     const controls = document.querySelector('.doc-controls')
     const slugReq = document.querySelector("label[for='field-slug'] .required")
@@ -523,8 +524,10 @@ async function checkEditPageStickyNoOverlap(page, label) {
     const slugReqDisplay = slugReq ? window.getComputedStyle(slugReq).display : 'absent'
     return {
       vw,
+      vh,
       headerBottom: hRect ? Math.round(hRect.bottom) : 0,
       controlsTop: cRect ? Math.round(cRect.top) : 0,
+      controlsBottom: cRect ? Math.round(cRect.bottom) : 0,
       controlsHeight: cRect ? Math.round(cRect.height) : 0,
       controlsPosition: cStyle ? cStyle.position : 'missing',
       slugReqDisplay,
@@ -532,13 +535,17 @@ async function checkEditPageStickyNoOverlap(page, label) {
   })
 
   if (metrics.vw < 768) {
-    if (metrics.controlsPosition !== 'sticky' && metrics.controlsPosition !== 'missing') {
+    if (
+      metrics.controlsPosition === 'fixed' &&
+      Math.abs(metrics.controlsBottom - metrics.vh) <= 2 &&
+      metrics.controlsHeight > 0
+    ) {
       pass(
-        `${label} mobile .doc-controls disables sticky`,
-        `vw=${metrics.vw}, position=${metrics.controlsPosition}`,
+        `${label} mobile .doc-controls fixed bottom bar`,
+        `vw=${metrics.vw}, position=${metrics.controlsPosition}, bottom=${metrics.controlsBottom}/${metrics.vh}px, height=${metrics.controlsHeight}px`,
       )
     } else {
-      fail(`${label} mobile .doc-controls disables sticky`, JSON.stringify(metrics))
+      fail(`${label} mobile .doc-controls fixed bottom bar`, JSON.stringify(metrics))
     }
   } else if (
     metrics.controlsPosition === 'sticky' &&
@@ -589,6 +596,212 @@ async function checkEditPageStickyNoOverlap(page, label) {
     )
   } else {
     fail(`${label} react-select .rs__input transparent background`, JSON.stringify(rsMetrics))
+  }
+}
+
+async function checkGlobalDocControlsResponsive(page, vpName, routePath) {
+  const label = `[${vpName}] ${routePath}`
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.waitForTimeout(250)
+
+  const topMetrics = await page.evaluate(() => {
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const overflowPx = Math.max(0, document.documentElement.scrollWidth - vw)
+    const wrap = document.querySelector('.template-default__wrap')
+    const appHeader = document.querySelector('.app-header')
+    const docHeader = document.querySelector('.doc-header')
+    const headerRow = document.querySelector('.doc-header__header')
+    const docTabs = document.querySelector('.doc-tabs')
+    const afterHeader = document.querySelector('.doc-header__after-header')
+    const mainWrap = document.querySelector('.collection-edit__main-wrapper')
+    const controls = document.querySelector('.collection-edit > .collection-edit__form > .doc-controls')
+    const saveBtn =
+      controls?.querySelector('#action-save, button[type="submit"], .btn--style-primary') || null
+
+    const rect = (el) => {
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return {
+        top: Math.round(r.top),
+        bottom: Math.round(r.bottom),
+        left: Math.round(r.left),
+        right: Math.round(r.right),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      }
+    }
+
+    const cStyle = controls ? window.getComputedStyle(controls) : null
+    const sRect = rect(saveBtn)
+    let saveClickable = false
+    if (saveBtn && sRect && sRect.width > 0 && sRect.height > 0) {
+      const cx = Math.min(vw - 2, Math.max(2, Math.round(sRect.left + sRect.width / 2)))
+      const cy = Math.min(vh - 2, Math.max(2, Math.round(sRect.top + sRect.height / 2)))
+      const hit = document.elementFromPoint(cx, cy)
+      saveClickable = Boolean(hit && (hit === saveBtn || saveBtn.contains(hit)))
+    }
+
+    return {
+      vw,
+      vh,
+      overflowPx,
+      integratedAttr: wrap?.getAttribute('data-dc-header-controls') || null,
+      controlsPos: cStyle?.position || 'missing',
+      controlsZ: cStyle ? Number.parseInt(cStyle.zIndex || '0', 10) : 0,
+      appHeader: rect(appHeader),
+      docHeader: rect(docHeader),
+      headerRow: rect(headerRow),
+      docTabs: rect(docTabs),
+      afterHeader: rect(afterHeader),
+      mainWrap: rect(mainWrap),
+      controls: rect(controls),
+      saveBtn: sRect,
+      saveClickable,
+    }
+  })
+
+  if (topMetrics.overflowPx === 0) {
+    pass(`${label} doc-controls zero horizontal overflow`, `vw=${topMetrics.vw}`)
+  } else {
+    fail(`${label} doc-controls zero horizontal overflow`, JSON.stringify({ overflowPx: topMetrics.overflowPx, vw: topMetrics.vw }))
+  }
+
+  if (topMetrics.saveBtn && topMetrics.saveClickable) {
+    pass(
+      `${label} save button visible & clickable`,
+      `${topMetrics.saveBtn.width}x${topMetrics.saveBtn.height}px`,
+    )
+  } else {
+    fail(`${label} save button visible & clickable`, JSON.stringify(topMetrics))
+  }
+
+  if (topMetrics.vw < 768) {
+    const pinnedBottom =
+      topMetrics.controlsPos === 'fixed' &&
+      topMetrics.controls &&
+      Math.abs(topMetrics.controls.bottom - topMetrics.vh) <= 2 &&
+      topMetrics.controlsZ > 0 &&
+      topMetrics.controlsZ < 30 &&
+      topMetrics.saveBtn &&
+      topMetrics.saveBtn.height >= 44 &&
+      topMetrics.saveBtn.width >= topMetrics.vw - 48
+
+    if (pinnedBottom) {
+      pass(
+        `${label} mobile fixed bottom glass bar (>=44px full-width save, z<30)`,
+        `bottom=${topMetrics.controls.bottom}/${topMetrics.vh}px, save=${topMetrics.saveBtn.width}x${topMetrics.saveBtn.height}px, z=${topMetrics.controlsZ}`,
+      )
+    } else {
+      fail(`${label} mobile fixed bottom glass bar (>=44px full-width save, z<30)`, JSON.stringify(topMetrics))
+    }
+
+    // Scroll to bottom and verify last visible form control is NOT occluded by the fixed bottom bar
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(200)
+    const bottomCheck = await page.evaluate(() => {
+      const controls = document.querySelector('.collection-edit > .collection-edit__form > .doc-controls')
+      const cRect = controls ? controls.getBoundingClientRect() : null
+      const candidates = Array.from(
+        document.querySelectorAll(
+          '.document-fields__main input:not([type="hidden"]), .document-fields__main textarea, .document-fields__main select, .document-fields__main .rs__control, .document-fields__main .checkbox-input',
+        ),
+      )
+      let lowestBottom = 0
+      let lowestTag = ''
+      for (const el of candidates) {
+        const style = window.getComputedStyle(el)
+        if (style.display === 'none' || style.visibility === 'hidden') continue
+        const r = el.getBoundingClientRect()
+        if (r.width <= 0 || r.height <= 0) continue
+        if (r.bottom > lowestBottom) {
+          lowestBottom = Math.round(r.bottom)
+          lowestTag = `${el.tagName}.${el.className?.toString().split(' ')[0] || ''}`
+        }
+      }
+      return {
+        controlsTop: cRect ? Math.round(cRect.top) : 0,
+        lowestBottom,
+        lowestTag,
+      }
+    })
+    if (bottomCheck.controlsTop > 0 && bottomCheck.lowestBottom > 0 && bottomCheck.lowestBottom <= bottomCheck.controlsTop + 1) {
+      pass(
+        `${label} mobile bottom bar does not occlude last form control`,
+        `lowestBottom=${bottomCheck.lowestBottom}px <= barTop=${bottomCheck.controlsTop}px (${bottomCheck.lowestTag})`,
+      )
+    } else {
+      fail(`${label} mobile bottom bar does not occlude last form control`, JSON.stringify(bottomCheck))
+    }
+    await page.evaluate(() => window.scrollTo(0, 0))
+  } else {
+    const headerAlignedNoOverlap =
+      topMetrics.integratedAttr === 'integrated' &&
+      topMetrics.controlsPos === 'sticky' &&
+      topMetrics.controls &&
+      topMetrics.appHeader &&
+      topMetrics.headerRow &&
+      topMetrics.docHeader &&
+      topMetrics.mainWrap &&
+      topMetrics.controls.top >= topMetrics.appHeader.bottom - 1 &&
+      (!topMetrics.docTabs || topMetrics.controls.left >= topMetrics.docTabs.right - 2) &&
+      (!topMetrics.afterHeader || topMetrics.controls.bottom <= topMetrics.afterHeader.top + 6) &&
+      Math.abs(
+        topMetrics.controls.top +
+          topMetrics.controls.height / 2 -
+          (topMetrics.headerRow.top + topMetrics.headerRow.height / 2),
+      ) <= 14 &&
+      topMetrics.mainWrap.top - topMetrics.docHeader.bottom <= 16
+
+    if (headerAlignedNoOverlap) {
+      pass(
+        `${label} header-integrated controls aligned & zero overlap`,
+        `controlsTop=${topMetrics.controls.top}px, headerRowTop=${topMetrics.headerRow.top}px, tabsRight=${topMetrics.docTabs?.right ?? 0}px, controlsLeft=${topMetrics.controls.left}px`,
+      )
+    } else {
+      fail(`${label} header-integrated controls aligned & zero overlap`, JSON.stringify(topMetrics))
+    }
+
+    // Scroll down and verify smooth sticky below app-header with no overlap
+    await page.evaluate(() => window.scrollTo(0, 480))
+    await page.waitForTimeout(200)
+    const scrolled = await page.evaluate(() => {
+      const appHeader = document.querySelector('.app-header')
+      const controls = document.querySelector('.collection-edit > .collection-edit__form > .doc-controls')
+      const saveBtn =
+        controls?.querySelector('#action-save, button[type="submit"], .btn--style-primary') || null
+      const hRect = appHeader?.getBoundingClientRect() || null
+      const cRect = controls?.getBoundingClientRect() || null
+      const sRect = saveBtn?.getBoundingClientRect() || null
+      let clickable = false
+      if (saveBtn && sRect && sRect.width > 0 && sRect.height > 0) {
+        const hit = document.elementFromPoint(
+          Math.round(sRect.left + sRect.width / 2),
+          Math.round(sRect.top + sRect.height / 2),
+        )
+        clickable = Boolean(hit && (hit === saveBtn || saveBtn.contains(hit)))
+      }
+      return {
+        scrollY: Math.round(window.scrollY),
+        headerBottom: hRect ? Math.round(hRect.bottom) : 0,
+        controlsTop: cRect ? Math.round(cRect.top) : 0,
+        controlsPos: controls ? window.getComputedStyle(controls).position : 'missing',
+        clickable,
+      }
+    })
+    if (
+      scrolled.controlsPos === 'sticky' &&
+      scrolled.controlsTop >= scrolled.headerBottom - 1 &&
+      scrolled.clickable
+    ) {
+      pass(
+        `${label} sticky save control clears app-header on scroll`,
+        `scrollY=${scrolled.scrollY}px, headerBottom=${scrolled.headerBottom}px, controlsTop=${scrolled.controlsTop}px`,
+      )
+    } else {
+      fail(`${label} sticky save control clears app-header on scroll`, JSON.stringify(scrolled))
+    }
+    await page.evaluate(() => window.scrollTo(0, 0))
   }
 }
 
@@ -1067,6 +1280,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
         fail(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, JSON.stringify(tabInfo))
       }
       await checkSiteSettingsRiskTabAndLayout(authPage, vpName, isMobile)
+      await checkGlobalDocControlsResponsive(authPage, vpName, routePath)
       if (!isMobile) {
         await authPage.screenshot({
           path: path.join(SCREENSHOT_DIR, 'admin-site-settings-desktop.png'),
@@ -1088,6 +1302,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
         fail(`[${vpName}] /admin/globals/system-integrations tabs & secret masking`, JSON.stringify(integCheck))
       }
       await checkSystemIntegrationsResponsive(authPage, vpName, isMobile)
+      await checkGlobalDocControlsResponsive(authPage, vpName, routePath)
     }
   }
 
@@ -2074,10 +2289,12 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
 
     if (routePath === '/admin/globals/site-settings') {
       await checkSiteSettingsRiskTabAndLayout(page, vpName, false)
+      await checkGlobalDocControlsResponsive(page, vpName, routePath)
     }
 
     if (routePath === '/admin/globals/system-integrations') {
       await checkSystemIntegrationsResponsive(page, vpName, false)
+      await checkGlobalDocControlsResponsive(page, vpName, routePath)
     }
 
     if (routePath === '/admin/batch') {

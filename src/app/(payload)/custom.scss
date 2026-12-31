@@ -1137,8 +1137,8 @@
    * Document Edit, Global Settings & Collection List Pages (Calm & Constrained)
    * -------------------------------------------------------------------------- */
   .doc-header {
-    padding-top: 12px !important;
-    padding-bottom: 4px !important;
+    padding-top: 14px !important;
+    padding-bottom: 8px !important;
     margin-bottom: 0 !important;
 
     h1 {
@@ -1149,6 +1149,13 @@
     }
   }
 
+  .doc-header__after-header {
+    padding-top: 6px !important;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--dc-text-muted);
+  }
+
   .doc-controls {
     position: sticky !important;
     top: var(--app-header-height) !important;
@@ -1156,8 +1163,8 @@
     background-color: var(--dc-glass-bg) !important;
     border-top: none !important;
     border-bottom: 1px solid var(--dc-border) !important;
-    backdrop-filter: blur(8px) !important;
-    -webkit-backdrop-filter: blur(8px) !important;
+    backdrop-filter: blur(12px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(150%) !important;
     --doc-controls-height: 44px;
     min-height: 44px !important;
   }
@@ -1173,6 +1180,160 @@
 
   .doc-controls__content {
     padding: 4px 0 !important;
+  }
+
+  /* iPad (>= 768px) & PC (>= 1024px): 统一单行头部与紧凑保存栏，覆盖 Payload 1024px 折行规则 */
+  @media (min-width: 768px) {
+    .template-default__wrap .doc-header__header {
+      flex-direction: row !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 12px !important;
+    }
+
+    .template-default__wrap .doc-header__title {
+      width: auto !important;
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+    }
+
+    .template-default__wrap .doc-tabs {
+      width: auto !important;
+      flex: 0 0 auto !important;
+      overflow: visible !important;
+
+      &::after {
+        display: none !important;
+        content: none !important;
+      }
+    }
+
+    .template-default__wrap .doc-controls.gutter {
+      top: var(--app-header-height) !important;
+      padding-left: clamp(16px, 3vw, 40px) !important;
+      padding-right: clamp(16px, 3vw, 40px) !important;
+    }
+
+    .template-default__wrap .doc-controls__wrapper {
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 12px !important;
+      padding-bottom: 0 !important;
+    }
+
+    .template-default__wrap .doc-controls__content {
+      width: auto !important;
+      padding: 4px 0 !important;
+    }
+
+    .template-default__wrap .doc-controls__controls-wrapper {
+      width: auto !important;
+      height: auto !important;
+      min-height: 0 !important;
+      padding: 0 !important;
+      border-top: none !important;
+      background-color: transparent !important;
+      transform: none !important;
+      flex-shrink: 0 !important;
+      flex-wrap: nowrap !important;
+    }
+
+    .template-default__wrap .doc-controls__controls {
+      padding-left: 0 !important;
+      gap: 8px !important;
+      overflow: visible !important;
+      flex-wrap: nowrap !important;
+
+      &::after {
+        display: none !important;
+        content: none !important;
+      }
+
+      .btn {
+        height: 34px !important;
+        min-height: 34px !important;
+        padding: 0 15px !important;
+        border-radius: 8px !important;
+        font-size: 13px !important;
+        font-weight: 550 !important;
+        line-height: 1 !important;
+        white-space: nowrap !important;
+      }
+    }
+
+    /* 全局配置页整合模式：消除中间孤立空白横条，保存按钮右对齐融入页面头部右侧并平稳吸顶 */
+    .template-default__wrap[data-dc-header-controls='integrated'] {
+      .doc-header {
+        position: relative;
+        z-index: 15;
+        padding-top: 16px !important;
+        padding-bottom: 12px !important;
+
+        &::after {
+          display: none !important;
+          content: none !important;
+        }
+      }
+
+      .doc-header__header {
+        padding-right: calc(var(--dc-header-controls-w, 92px) + 12px) !important;
+      }
+
+      .collection-edit {
+        margin-top: calc(-1 * var(--dc-header-pull-up, 0px)) !important;
+      }
+
+      .collection-edit > .collection-edit__form > .doc-controls {
+        position: sticky !important;
+        top: calc(var(--app-header-height) + 8px) !important;
+        z-index: 25 !important;
+        width: fit-content !important;
+        max-width: calc(100% - 32px) !important;
+        margin-left: auto !important;
+        margin-right: clamp(16px, 3vw, 40px) !important;
+        padding: 0 !important;
+        min-height: 44px !important;
+        height: 44px !important;
+        --doc-controls-height: 44px;
+        background-color: transparent !important;
+        border: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+
+        .doc-controls__content {
+          display: none !important;
+        }
+
+        .doc-controls__wrapper {
+          min-height: 44px !important;
+          height: 44px !important;
+          padding: 0 !important;
+          justify-content: flex-end !important;
+        }
+
+        .doc-controls__controls-wrapper {
+          padding: 4px !important;
+          border-radius: 10px !important;
+          border: 1px solid transparent !important;
+          transition: background-color 160ms var(--dc-ease), border-color 160ms var(--dc-ease), box-shadow 160ms var(--dc-ease);
+        }
+
+        &.dc-controls--stuck .doc-controls__controls-wrapper {
+          background-color: var(--dc-glass-bg) !important;
+          border-color: var(--dc-border) !important;
+          backdrop-filter: blur(14px) saturate(160%) !important;
+          -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
+          box-shadow: var(--dc-shadow-sm) !important;
+        }
+      }
+
+      .collection-edit__main-wrapper {
+        margin-top: var(--dc-header-main-gap, 0px) !important;
+      }
+    }
   }
 
   .document-fields__sidebar-wrap {
@@ -2435,52 +2596,161 @@
     }
   }
 
-  /* 手机端 (< 768px)：取消保存栏 sticky 吸顶防 iOS 抖动 + 表单单列回落 + 去掉外层重边框与冗余套娃内边距 */
+  /* 手机端 (< 768px)：底部固定半透明毛玻璃保存操作栏 + iOS 安全区适配 + 表单单列回落 */
   @media (max-width: 767px) {
-    .doc-header {
+    .template-default__wrap .doc-header {
       padding-top: 10px !important;
-      padding-bottom: 4px !important;
+      padding-bottom: 10px !important;
       margin-bottom: 0 !important;
-    }
 
-    .doc-controls {
-      position: static !important;
-      top: auto !important;
-      z-index: auto !important;
-      background-color: transparent !important;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      border-bottom: 1px solid var(--dc-border) !important;
-      --doc-controls-height: auto;
-      min-height: 0 !important;
-      padding-top: 4px !important;
-      padding-bottom: 6px !important;
-      margin-bottom: 4px !important;
-
-      &::before,
       &::after {
         display: none !important;
         content: none !important;
       }
     }
 
-    .doc-controls__wrapper {
+    .template-default__wrap .doc-header__after-header {
+      padding-top: 6px !important;
+    }
+
+    .template-default__wrap .collection-edit > .collection-edit__form > .doc-controls {
+      position: fixed !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      top: auto !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      z-index: 25 !important;
+      margin: 0 !important;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
       min-height: 0 !important;
       height: auto !important;
-      padding-bottom: 0 !important;
+      --doc-controls-height: 64px;
+      background-color: var(--dc-glass-bg) !important;
+      backdrop-filter: blur(16px) saturate(160%) !important;
+      -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+      border-top: 1px solid var(--dc-border) !important;
+      border-bottom: none !important;
+      box-shadow: none !important;
+
+      &::before,
+      &::after {
+        display: none !important;
+        content: none !important;
+      }
+
+      .doc-controls__divider,
+      .doc-controls__content {
+        display: none !important;
+      }
+
+      .doc-controls__wrapper {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        width: 100% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        padding: 0 !important;
+      }
+
+      .doc-controls__controls-wrapper {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        width: 100% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        padding: 0 !important;
+        border: none !important;
+        background-color: transparent !important;
+        transform: none !important;
+      }
+
+      .doc-controls__controls {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        padding: 0 !important;
+        overflow-x: auto !important;
+
+        &::after {
+          display: none !important;
+          content: none !important;
+        }
+
+        > * {
+          flex: 1 1 auto !important;
+          min-width: 0 !important;
+        }
+
+        &:has(> :only-child) > * {
+          width: 100% !important;
+          flex: 1 1 100% !important;
+        }
+
+        .btn,
+        .dc-doc-preview-btn,
+        button,
+        a {
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          height: 44px !important;
+          min-height: 44px !important;
+          padding: 0 16px !important;
+          margin: 0 !important;
+          border-radius: 10px !important;
+          font-size: 14px !important;
+          font-weight: 600 !important;
+          line-height: 1 !important;
+          white-space: nowrap !important;
+        }
+      }
+
+      .doc-controls__popup {
+        flex-shrink: 0 !important;
+        padding: 0 !important;
+
+        .popup__content {
+          bottom: calc(100% + 8px) !important;
+          top: auto !important;
+        }
+      }
+
+      .doc-controls__dots {
+        width: 44px !important;
+        height: 44px !important;
+        flex-shrink: 0 !important;
+        border-radius: 10px !important;
+        border: 1px solid var(--dc-border-strong) !important;
+        background-color: var(--dc-surface) !important;
+        color: var(--dc-text) !important;
+      }
     }
 
-    .doc-controls__content {
-      padding: 2px 0 !important;
-    }
-
-    .document-fields__main {
+    .collection-edit .document-fields__main {
       padding-top: 4px !important;
-      padding-bottom: 32px !important;
+      padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
-    .document-fields__edit {
+    .collection-edit .document-fields__sidebar-fields {
+      padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    .collection-edit .document-fields__edit {
       padding-top: 4px !important;
+      padding-bottom: 16px !important;
     }
 
     .field-type.row > .row__fields {

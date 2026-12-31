@@ -231,6 +231,137 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     }
   }, [pathname])
 
+  // 全局配置页（无元数据空 .doc-controls__meta）在 >= 768px 下将保存栏精准整合至页面头部右侧，并跟踪吸顶态
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return
+
+    let resizeObserver: ResizeObserver | null = null
+    let mutationObserver: MutationObserver | null = null
+    let rafId = 0
+    let observedHeader: HTMLElement | null = null
+    let observedControlsWrap: HTMLElement | null = null
+
+    const clearIntegration = (wrap: HTMLElement | null, controls: HTMLElement | null) => {
+      if (wrap) {
+        if (wrap.hasAttribute('data-dc-header-controls')) {
+          wrap.removeAttribute('data-dc-header-controls')
+        }
+        wrap.style.removeProperty('--dc-header-controls-w')
+        wrap.style.removeProperty('--dc-header-pull-up')
+        wrap.style.removeProperty('--dc-header-main-gap')
+      }
+      if (controls) {
+        controls.classList.remove('dc-controls--stuck')
+      }
+    }
+
+    const syncLayout = () => {
+      const wrap = document.querySelector<HTMLElement>('.template-default__wrap')
+      const docHeader = wrap?.querySelector<HTMLElement>('.doc-header') || null
+      const docControls =
+        wrap?.querySelector<HTMLElement>('.collection-edit > .collection-edit__form > .doc-controls') ||
+        null
+
+      if (!wrap || !docHeader || !docControls) {
+        clearIntegration(wrap, docControls)
+        return
+      }
+
+      const metaList = docControls.querySelector<HTMLElement>('.doc-controls__meta')
+      const metaIcons = docControls.querySelector<HTMLElement>('.doc-controls__meta-icons')
+      const isEmptyMeta = (!metaList || metaList.children.length === 0) && !metaIcons
+
+      if (!isEmptyMeta || window.innerWidth < 768) {
+        clearIntegration(wrap, docControls)
+        return
+      }
+
+      const headerRow = docHeader.querySelector<HTMLElement>('.doc-header__header')
+      const controlsWrap = docControls.querySelector<HTMLElement>('.doc-controls__controls-wrapper')
+      if (!headerRow || !controlsWrap) {
+        clearIntegration(wrap, docControls)
+        return
+      }
+
+      if (wrap.getAttribute('data-dc-header-controls') !== 'integrated') {
+        wrap.setAttribute('data-dc-header-controls', 'integrated')
+      }
+
+      const controlsW = Math.max(64, Math.ceil(controlsWrap.getBoundingClientRect().width))
+      const controlsH = Math.max(34, Math.ceil(docControls.getBoundingClientRect().height))
+      const prevW = wrap.style.getPropertyValue('--dc-header-controls-w')
+      if (prevW !== `${controlsW}px`) {
+        wrap.style.setProperty('--dc-header-controls-w', `${controlsW}px`)
+      }
+
+      const headerRect = docHeader.getBoundingClientRect()
+      const headerRowRect = headerRow.getBoundingClientRect()
+      const headerRowCenterInHeader =
+        headerRowRect.top - headerRect.top + headerRowRect.height / 2
+      const controlsTopInHeader = Math.max(0, Math.round(headerRowCenterInHeader - controlsH / 2))
+      const pullUp = Math.max(0, Math.round(headerRect.height - controlsTopInHeader))
+      const mainGap = Math.max(0, pullUp - controlsH)
+
+      if (wrap.style.getPropertyValue('--dc-header-pull-up') !== `${pullUp}px`) {
+        wrap.style.setProperty('--dc-header-pull-up', `${pullUp}px`)
+      }
+      if (wrap.style.getPropertyValue('--dc-header-main-gap') !== `${mainGap}px`) {
+        wrap.style.setProperty('--dc-header-main-gap', `${mainGap}px`)
+      }
+
+      docControls.classList.toggle('dc-controls--stuck', window.scrollY > 12)
+
+      if (typeof ResizeObserver !== 'undefined') {
+        if (observedHeader !== docHeader || observedControlsWrap !== controlsWrap) {
+          resizeObserver?.disconnect()
+          resizeObserver = new ResizeObserver(() => {
+            if (rafId) window.cancelAnimationFrame(rafId)
+            rafId = window.requestAnimationFrame(syncLayout)
+          })
+          resizeObserver.observe(docHeader)
+          resizeObserver.observe(controlsWrap)
+          observedHeader = docHeader
+          observedControlsWrap = controlsWrap
+        }
+      }
+    }
+
+    const scheduleSync = () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      rafId = window.requestAnimationFrame(syncLayout)
+    }
+
+    const onScroll = () => {
+      const wrap = document.querySelector<HTMLElement>('.template-default__wrap')
+      if (wrap?.getAttribute('data-dc-header-controls') !== 'integrated') return
+      const docControls = wrap.querySelector<HTMLElement>(
+        '.collection-edit > .collection-edit__form > .doc-controls',
+      )
+      docControls?.classList.toggle('dc-controls--stuck', window.scrollY > 12)
+    }
+
+    syncLayout()
+    window.addEventListener('resize', scheduleSync)
+    window.addEventListener('scroll', onScroll, { passive: true })
+
+    mutationObserver = new MutationObserver(scheduleSync)
+    const rootWrap = document.querySelector('.template-default__wrap') || document.body
+    mutationObserver.observe(rootWrap, { childList: true, subtree: true })
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', scheduleSync)
+      window.removeEventListener('scroll', onScroll)
+      resizeObserver?.disconnect()
+      mutationObserver?.disconnect()
+      const wrap = document.querySelector<HTMLElement>('.template-default__wrap')
+      const docControls =
+        wrap?.querySelector<HTMLElement>('.collection-edit > .collection-edit__form > .doc-controls') ||
+        null
+      clearIntegration(wrap, docControls)
+    }
+  }, [pathname])
+
   const isAuthPage = AUTH_ROUTE_PATTERNS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
   const handleCycle = () => {
