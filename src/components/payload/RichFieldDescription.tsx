@@ -21,7 +21,7 @@ export function RichFieldDescription({ path }: { path?: string }) {
       <div className="field-description">
         开启前请先在{' '}
         <Link href="/admin/globals/system-integrations" prefetch={false} className="dc-inline-link">
-          「服务与密钥设置 → 邮件发信」
+          「服务集成 → 邮件发信」
         </Link>{' '}
         配置并测通发信通道；不影响老用户与管理员
       </div>

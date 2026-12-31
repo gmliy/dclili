@@ -452,22 +452,43 @@ async function checkEditPageStickyNoOverlap(page, label) {
   await page.evaluate(() => window.scrollTo(0, 520))
   await page.waitForTimeout(200)
   const metrics = await page.evaluate(() => {
+    const vw = window.innerWidth
     const header = document.querySelector('.app-header')
     const controls = document.querySelector('.doc-controls')
     const slugReq = document.querySelector("label[for='field-slug'] .required")
     const hRect = header ? header.getBoundingClientRect() : null
     const cRect = controls ? controls.getBoundingClientRect() : null
+    const cStyle = controls ? window.getComputedStyle(controls) : null
     const slugReqDisplay = slugReq ? window.getComputedStyle(slugReq).display : 'absent'
     return {
+      vw,
       headerBottom: hRect ? Math.round(hRect.bottom) : 0,
       controlsTop: cRect ? Math.round(cRect.top) : 0,
       controlsHeight: cRect ? Math.round(cRect.height) : 0,
+      controlsPosition: cStyle ? cStyle.position : 'missing',
       slugReqDisplay,
     }
   })
 
-  if (metrics.headerBottom > 0 && metrics.controlsHeight > 0 && metrics.controlsTop >= metrics.headerBottom - 1) {
-    pass(`${label} edit sticky bar clears app header`, `headerBottom=${metrics.headerBottom}px, controlsTop=${metrics.controlsTop}px`)
+  if (metrics.vw < 768) {
+    if (metrics.controlsPosition !== 'sticky' && metrics.controlsPosition !== 'missing') {
+      pass(
+        `${label} mobile .doc-controls disables sticky`,
+        `vw=${metrics.vw}, position=${metrics.controlsPosition}`,
+      )
+    } else {
+      fail(`${label} mobile .doc-controls disables sticky`, JSON.stringify(metrics))
+    }
+  } else if (
+    metrics.controlsPosition === 'sticky' &&
+    metrics.headerBottom > 0 &&
+    metrics.controlsHeight > 0 &&
+    metrics.controlsTop >= metrics.headerBottom - 1
+  ) {
+    pass(
+      `${label} edit sticky bar clears app header`,
+      `position=${metrics.controlsPosition}, headerBottom=${metrics.headerBottom}px, controlsTop=${metrics.controlsTop}px`,
+    )
   } else {
     fail(`${label} edit sticky bar clears app header`, JSON.stringify(metrics))
   }
@@ -1088,6 +1109,24 @@ async function checkSiteSettingsRiskTabAndLayout(page, vpName, isMobile) {
     await riskTab.click()
     await page.waitForTimeout(200)
     const descMetrics = await page.evaluate(() => {
+      const parseRgb = (str) => {
+        const m = (str || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+      }
+      const luminance = ([r, g, b]) => {
+        const toLin = (c) => {
+          const s = c / 255
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        }
+        return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
+      }
+      const contrastRatio = (rgb1, rgb2) => {
+        if (!rgb1 || !rgb2) return 0
+        const l1 = luminance(rgb1)
+        const l2 = luminance(rgb2)
+        return Number(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(2))
+      }
+
       const descs = Array.from(document.querySelectorAll('.field-description'))
       const flexDescs = descs.filter((el) => window.getComputedStyle(el).display.includes('flex'))
       const links = Array.from(document.querySelectorAll('.field-description .dc-inline-link'))
@@ -1096,12 +1135,49 @@ async function checkSiteSettingsRiskTabAndLayout(page, vpName, isMobile) {
         const r = el.getBoundingClientRect()
         return d !== 'inline' && d !== 'inline-flex' ? true : r.width > 0 && r.width < 24
       })
+      const descText = descs.map((el) => el.textContent || '').join(' ')
+      const hasNewCopy = descText.includes('服务集成 → 邮件发信')
+      const hasLegacyCopy = descText.includes('服务与密钥设置')
+
+      const checkedBox = document.querySelector('.checkbox-input.checkbox-input--checked .checkbox-input__input')
+      const checkSvg = checkedBox ? checkedBox.querySelector('svg') : null
+      const checkPath = checkedBox ? checkedBox.querySelector('svg path') : null
+
+      const measureCheckbox = () => {
+        if (!checkedBox || !checkSvg) return null
+        const bg = window.getComputedStyle(checkedBox).backgroundColor
+        const svgColor = window.getComputedStyle(checkSvg).color
+        const pathStroke = checkPath ? window.getComputedStyle(checkPath).stroke : svgColor
+        const bgRgb = parseRgb(bg)
+        const strokeRgb = parseRgb(pathStroke) || parseRgb(svgColor)
+        return {
+          bg,
+          svgColor,
+          pathStroke,
+          strokeLum: strokeRgb ? Number(luminance(strokeRgb).toFixed(3)) : -1,
+          contrast: contrastRatio(bgRgb, strokeRgb),
+        }
+      }
+
+      const htmlEl = document.documentElement
+      const origTheme = htmlEl.getAttribute('data-theme')
+      htmlEl.setAttribute('data-theme', 'light')
+      const lightCheckbox = measureCheckbox()
+      htmlEl.setAttribute('data-theme', 'dark')
+      const darkCheckbox = measureCheckbox()
+      if (origTheme) htmlEl.setAttribute('data-theme', origTheme)
+      else htmlEl.removeAttribute('data-theme')
+
       const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
       return {
         descCount: descs.length,
         flexDescCount: flexDescs.length,
         linkCount: links.length,
         badLinkCount: badLinks.length,
+        hasNewCopy,
+        hasLegacyCopy,
+        lightCheckbox,
+        darkCheckbox,
         overflowPx,
       }
     })
@@ -1111,59 +1187,143 @@ async function checkSiteSettingsRiskTabAndLayout(page, vpName, isMobile) {
       descMetrics.badLinkCount === 0 &&
       descMetrics.overflowPx === 0
     ) {
-      pass(`[${vpName}] /admin/globals/site-settings 注册与风控 inline description flow`, JSON.stringify(descMetrics))
+      pass(`[${vpName}] /admin/globals/site-settings 注册与风控 inline description flow`, JSON.stringify({ descCount: descMetrics.descCount, overflowPx: descMetrics.overflowPx }))
     } else {
       fail(`[${vpName}] /admin/globals/site-settings 注册与风控 inline description flow`, JSON.stringify(descMetrics))
+    }
+
+    if (descMetrics.hasNewCopy && !descMetrics.hasLegacyCopy) {
+      pass(`[${vpName}] /admin/globals/site-settings updated integration link copy`, '服务集成 → 邮件发信')
+    } else {
+      fail(`[${vpName}] /admin/globals/site-settings updated integration link copy`, JSON.stringify({ hasNewCopy: descMetrics.hasNewCopy, hasLegacyCopy: descMetrics.hasLegacyCopy }))
+    }
+
+    if (
+      descMetrics.lightCheckbox &&
+      descMetrics.lightCheckbox.strokeLum >= 0.7 &&
+      descMetrics.lightCheckbox.contrast >= 7 &&
+      descMetrics.darkCheckbox &&
+      descMetrics.darkCheckbox.contrast >= 7
+    ) {
+      pass(
+        `[${vpName}] checked checkbox SVG high-contrast light & dark`,
+        `light=${descMetrics.lightCheckbox.pathStroke} on ${descMetrics.lightCheckbox.bg} (${descMetrics.lightCheckbox.contrast}:1), dark=${descMetrics.darkCheckbox.pathStroke} on ${descMetrics.darkCheckbox.bg} (${descMetrics.darkCheckbox.contrast}:1)`,
+      )
+    } else {
+      fail(
+        `[${vpName}] checked checkbox SVG high-contrast light & dark`,
+        JSON.stringify({ light: descMetrics.lightCheckbox, dark: descMetrics.darkCheckbox }),
+      )
     }
   } else {
     fail(`[${vpName}] /admin/globals/site-settings 注册与风控 tab presence`, 'tab not found')
   }
-  void isMobile
+
+  if (!isMobile) {
+    const announceTab = page.locator('.tabs-field__tab-button', { hasText: '公告与导航' }).first()
+    if ((await announceTab.count()) > 0) {
+      await announceTab.click()
+      await page.waitForTimeout(200)
+      const alignMetrics = await page.evaluate(() => {
+        const cbInput = document.querySelector('#field-announcementEnabled')
+        const cbWrap = cbInput ? cbInput.closest('.checkbox-input') : null
+        const toneCtrl = document.querySelector('.field-type.select .rs__control')
+        if (!cbWrap || !toneCtrl) return { found: false }
+        const cbRect = cbWrap.getBoundingClientRect()
+        const toneRect = toneCtrl.getBoundingClientRect()
+        const cbCenter = cbRect.top + cbRect.height / 2
+        const toneCenter = toneRect.top + toneRect.height / 2
+        return {
+          found: true,
+          diffPx: Math.round(Math.abs(cbCenter - toneCenter)),
+          cbCenter: Math.round(cbCenter),
+          toneCenter: Math.round(toneCenter),
+        }
+      })
+      if (alignMetrics.found && alignMetrics.diffPx <= 8) {
+        pass(`[${vpName}] /admin/globals/site-settings 公告与导航 checkbox vertically aligned`, JSON.stringify(alignMetrics))
+      } else {
+        fail(`[${vpName}] /admin/globals/site-settings 公告与导航 checkbox vertically aligned`, JSON.stringify(alignMetrics))
+      }
+    }
+  }
 }
 
 async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
-  if (isMobile) {
-    const toggleBtn = page.locator('[data-integrations-toggle="true"]').first()
-    if ((await toggleBtn.count()) === 0) {
-      fail(`[${vpName}] /admin/globals/system-integrations mobile collapsible toggle`, 'toggle button missing')
-      return
-    }
-    const before = await page.evaluate(() => {
-      const btn = document.querySelector('[data-integrations-toggle="true"]')
-      const panel = document.querySelector('[data-integrations-collapsible="true"]')
-      const panelStyle = panel ? window.getComputedStyle(panel) : null
-      return {
-        expanded: btn?.getAttribute('aria-expanded'),
-        panelDisplay: panelStyle?.display || 'missing',
-        overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-      }
-    })
-    if (before.expanded === 'false' && before.panelDisplay === 'none' && before.overflowPx === 0) {
-      pass(`[${vpName}] /admin/globals/system-integrations mobile panel collapsed by default`, JSON.stringify(before))
-    } else {
-      fail(`[${vpName}] /admin/globals/system-integrations mobile panel collapsed by default`, JSON.stringify(before))
-    }
+  const toggleBtn = page.locator('[data-integrations-toggle="true"]').first()
+  if ((await toggleBtn.count()) === 0) {
+    fail(`[${vpName}] /admin/globals/system-integrations collapsible toggle`, 'toggle button missing')
+    return
+  }
 
-    await toggleBtn.click()
-    await page.waitForTimeout(180)
-    const after = await page.evaluate(() => {
-      const btn = document.querySelector('[data-integrations-toggle="true"]')
-      const panel = document.querySelector('[data-integrations-collapsible="true"]')
-      const panelStyle = panel ? window.getComputedStyle(panel) : null
-      return {
-        expanded: btn?.getAttribute('aria-expanded'),
-        panelDisplay: panelStyle?.display || 'missing',
-        overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-      }
-    })
-    if (after.expanded === 'true' && after.panelDisplay !== 'none' && after.overflowPx === 0) {
-      pass(`[${vpName}] /admin/globals/system-integrations mobile panel expands with zero overflow`, JSON.stringify(after))
-    } else {
-      fail(`[${vpName}] /admin/globals/system-integrations mobile panel expands with zero overflow`, JSON.stringify(after))
+  const before = await page.evaluate(() => {
+    const btn = document.querySelector('[data-integrations-toggle="true"]')
+    const panel = document.querySelector('[data-integrations-collapsible="true"]')
+    const toolbar = document.querySelector('.dc-admin-embed.dc-list-toolbar')
+    const toolbarText = (toolbar?.textContent || '').trim()
+    const refreshBtns = Array.from(document.querySelectorAll('.dc-admin-embed button')).filter((b) =>
+      (b.textContent || '').includes('刷新状态'),
+    ).length
+    const btnRect = btn ? btn.getBoundingClientRect() : null
+    const panelStyle = panel ? window.getComputedStyle(panel) : null
+    return {
+      expanded: btn?.getAttribute('aria-expanded'),
+      btnHeight: btnRect ? Math.round(btnRect.height) : 0,
+      hasTitle: toolbarText.includes('连通性测试与回调地址'),
+      hasLegacyStatusText: toolbarText.includes('服务连接状态'),
+      refreshBtns,
+      panelDisplay: panelStyle?.display || 'missing',
+      overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
     }
-    await toggleBtn.click()
-    await page.waitForTimeout(120)
+  })
+
+  if (
+    before.expanded === 'false' &&
+    before.panelDisplay === 'none' &&
+    before.hasTitle &&
+    !before.hasLegacyStatusText &&
+    before.refreshBtns === 0 &&
+    before.btnHeight >= 36 &&
+    before.btnHeight <= 56 &&
+    before.overflowPx === 0
+  ) {
+    pass(`[${vpName}] /admin/globals/system-integrations compact collapsible bar (no pills/refresh)`, JSON.stringify(before))
   } else {
+    fail(`[${vpName}] /admin/globals/system-integrations compact collapsible bar (no pills/refresh)`, JSON.stringify(before))
+  }
+
+  await toggleBtn.click()
+  await page.waitForTimeout(180)
+  const after = await page.evaluate(() => {
+    const btn = document.querySelector('[data-integrations-toggle="true"]')
+    const panel = document.querySelector('[data-integrations-collapsible="true"]')
+    const panelStyle = panel ? window.getComputedStyle(panel) : null
+    const panelText = (panel?.textContent || '').trim()
+    return {
+      expanded: btn?.getAttribute('aria-expanded'),
+      panelDisplay: panelStyle?.display || 'missing',
+      hasVerifyEmail: panelText.includes('验证邮件配置'),
+      hasVerifyS3: panelText.includes('测试 S3 / R2 连接'),
+      hasSendTest: panelText.includes('发测试信'),
+      overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+    }
+  })
+  if (
+    after.expanded === 'true' &&
+    after.panelDisplay !== 'none' &&
+    after.hasVerifyEmail &&
+    after.hasVerifyS3 &&
+    after.hasSendTest &&
+    after.overflowPx === 0
+  ) {
+    pass(`[${vpName}] /admin/globals/system-integrations collapsible panel expands cleanly`, JSON.stringify(after))
+  } else {
+    fail(`[${vpName}] /admin/globals/system-integrations collapsible panel expands cleanly`, JSON.stringify(after))
+  }
+  await toggleBtn.click()
+  await page.waitForTimeout(120)
+
+  if (!isMobile) {
     const desktopMetrics = await page.evaluate(() => {
       const fromInput = document.querySelector('#field-smtpFrom')
       const resendInput = document.querySelector('#field-resendApiKey')
@@ -1189,6 +1349,33 @@ async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
       pass(`[${vpName}] /admin/globals/system-integrations 2-col row pairing`, JSON.stringify(desktopMetrics))
     } else {
       fail(`[${vpName}] /admin/globals/system-integrations 2-col row pairing`, JSON.stringify(desktopMetrics))
+    }
+
+    const s3Tab = page.locator('.tabs-field__tab-button', { hasText: '对象存储' }).first()
+    if ((await s3Tab.count()) > 0) {
+      await s3Tab.click()
+      await page.waitForTimeout(200)
+      const s3Align = await page.evaluate(() => {
+        const cbInput = document.querySelector('#field-s3SignedUrls')
+        const cbWrap = cbInput ? cbInput.closest('.checkbox-input') : null
+        const urlInput = document.querySelector('#field-s3PublicUrl')
+        if (!cbWrap || !urlInput) return { found: false }
+        const cbRect = cbWrap.getBoundingClientRect()
+        const urlRect = urlInput.getBoundingClientRect()
+        const cbCenter = cbRect.top + cbRect.height / 2
+        const urlCenter = urlRect.top + urlRect.height / 2
+        return {
+          found: true,
+          diffPx: Math.round(Math.abs(cbCenter - urlCenter)),
+          cbCenter: Math.round(cbCenter),
+          urlCenter: Math.round(urlCenter),
+        }
+      })
+      if (s3Align.found && s3Align.diffPx <= 8) {
+        pass(`[${vpName}] /admin/globals/system-integrations 对象存储 checkbox vertically aligned`, JSON.stringify(s3Align))
+      } else {
+        fail(`[${vpName}] /admin/globals/system-integrations 对象存储 checkbox vertically aligned`, JSON.stringify(s3Align))
+      }
     }
   }
 }
