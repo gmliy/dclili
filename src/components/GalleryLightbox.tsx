@@ -69,6 +69,7 @@ export function GalleryLightbox({
   const [zoomed, setZoomed] = useState(false)
   const [stageLoading, setStageLoading] = useState(false)
   const [fsLoading, setFsLoading] = useState(false)
+  const viewerTopRef = useRef<HTMLDivElement | null>(null)
   const streamTopRef = useRef<HTMLDivElement | null>(null)
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
@@ -197,6 +198,28 @@ export function GalleryLightbox({
     selectIndex(safeIndex + 1)
   }, [items.length, safeIndex, selectIndex])
 
+  const switchBackToStage = useCallback(
+    (visibleCount: number) => {
+      if (items.length === 0) return
+      const targetIdx = Math.max(0, Math.min(visibleCount - 1, items.length - 1))
+      setRestoredFromIndex(null)
+      setZoomed(false)
+      setStageLoading(false)
+      setCurrentIndex(targetIdx)
+      setViewMode('stage')
+      window.requestAnimationFrame(() => {
+        const headerHeight =
+          parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--site-header-height')) || 56
+        const topEl = viewerTopRef.current
+        const targetTop = topEl
+          ? Math.max(0, topEl.getBoundingClientRect().top + window.scrollY - headerHeight - 12)
+          : 0
+        window.scrollTo({ top: targetTop, behavior: 'instant' as ScrollBehavior })
+      })
+    },
+    [items.length],
+  )
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -299,7 +322,7 @@ export function GalleryLightbox({
   const progressPercent = items.length > 0 ? ((safeIndex + 1) / items.length) * 100 : 100
 
   return (
-    <div className="space-y-3">
+    <div ref={viewerTopRef} className="space-y-3">
       {/* 极简一体化顶栏：PC 端左侧面包屑与右侧「单张 | 连看 | 缩略图」同一行左右对齐，省出垂直高度 */}
       <div
         data-testid="gallery-top-bar"
@@ -464,7 +487,10 @@ export function GalleryLightbox({
             >
               {/* 左上角克制毛玻璃页码胶囊 */}
               <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-1.5">
-                <span className="glass-floating-dark tabular-nums inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-medium tracking-[0.08em]">
+                <span
+                  data-testid="gallery-stage-counter"
+                  className="glass-floating-dark tabular-nums inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-medium tracking-[0.08em]"
+                >
                   {counterText}
                 </span>
                 {restoredFromIndex !== null && restoredFromIndex > 0 && (
@@ -590,6 +616,7 @@ export function GalleryLightbox({
           {items.length > 1 && (
             <div
               ref={filmstripRef}
+              data-testid="gallery-filmstrip"
               className="flex items-center gap-2 overflow-x-auto overscroll-x-contain px-1 py-2 scroll-hint-x"
               aria-label="图集缩略图切换"
             >
@@ -699,7 +726,7 @@ export function GalleryLightbox({
 
                 {items.length > BATCH_INITIAL_COUNT && (
                   <div
-                    className="space-y-3 rounded-[14px] border px-4 py-4 text-center"
+                    className="space-y-3 rounded-[14px] border px-3.5 py-4 text-center sm:px-4"
                     style={{
                       backgroundColor: 'var(--surface-subtle)',
                       borderColor: 'var(--border)',
@@ -707,8 +734,7 @@ export function GalleryLightbox({
                   >
                     <div className="mx-auto max-w-xs space-y-1.5">
                       <p className="tabular-nums text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        已展示 {shownCount} / {items.length} 张
-                        {remaining > 0 ? ` · 还有 ${remaining} 张未展开` : ' · 已全部展开'}
+                        已加载 {shownCount} / {items.length} 张
                       </p>
                       <div
                         className="h-[3px] w-full overflow-hidden rounded-full"
@@ -725,23 +751,23 @@ export function GalleryLightbox({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                       {remaining > 0 ? (
                         <>
                           <button
                             type="button"
                             onClick={() => setStreamVisibleCount((c) => Math.min(items.length, c + BATCH_STEP_COUNT))}
-                            className="btn-primary h-9 rounded-full px-4 text-[12.5px] font-medium"
+                            className="btn-primary h-8.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium sm:h-9 sm:px-4 sm:text-[12.5px]"
                           >
-                            <ChevronDown className="h-3.5 w-3.5" />
-                            <span className="tabular-nums">展开下 {nextBatch} 张</span>
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                            <span className="tabular-nums">加载更多 (+{nextBatch})</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setStreamVisibleCount(items.length)}
-                            className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                            className="btn-outline h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium sm:h-9 sm:px-3.5"
                           >
-                            <span className="tabular-nums">展开全部 ({remaining})</span>
+                            <span className="tabular-nums">加载剩余 {remaining} 张</span>
                           </button>
                         </>
                       ) : null}
@@ -754,19 +780,20 @@ export function GalleryLightbox({
                             const top = (streamTopRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 80
                             window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
                           }}
-                          className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                          className="btn-outline h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium sm:h-9 sm:px-3.5"
                         >
-                          <ChevronUp className="h-3.5 w-3.5" />
+                          <ChevronUp className="h-3.5 w-3.5 shrink-0" />
                           <span>收起</span>
                         </button>
                       )}
 
                       <button
                         type="button"
-                        onClick={() => setViewMode('stage')}
-                        className="btn-ghost h-9 rounded-full px-3 text-[12px]"
+                        data-testid="gallery-switch-to-stage-bottom"
+                        onClick={() => switchBackToStage(shownCount)}
+                        className="btn-ghost h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] sm:h-9"
                       >
-                        切回单张
+                        <span className="tabular-nums">从第 {shownCount} 张单张看</span>
                       </button>
                     </div>
                   </div>
@@ -834,7 +861,7 @@ export function GalleryLightbox({
 
                 {items.length > BATCH_INITIAL_COUNT && (
                   <div
-                    className="space-y-3 rounded-[14px] border px-4 py-4 text-center"
+                    className="space-y-3 rounded-[14px] border px-3.5 py-4 text-center sm:px-4"
                     style={{
                       backgroundColor: 'var(--surface-subtle)',
                       borderColor: 'var(--border)',
@@ -842,8 +869,7 @@ export function GalleryLightbox({
                   >
                     <div className="mx-auto max-w-xs space-y-1.5">
                       <p className="tabular-nums text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        已展示 {shownCount} / {items.length} 张
-                        {remaining > 0 ? ` · 还有 ${remaining} 张未展开` : ' · 已全部展开'}
+                        已加载 {shownCount} / {items.length} 张
                       </p>
                       <div
                         className="h-[3px] w-full overflow-hidden rounded-full"
@@ -860,23 +886,23 @@ export function GalleryLightbox({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                       {remaining > 0 ? (
                         <>
                           <button
                             type="button"
                             onClick={() => setGridVisibleCount((c) => Math.min(items.length, c + BATCH_STEP_COUNT))}
-                            className="btn-primary h-9 rounded-full px-4 text-[12.5px] font-medium"
+                            className="btn-primary h-8.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium sm:h-9 sm:px-4 sm:text-[12.5px]"
                           >
-                            <ChevronDown className="h-3.5 w-3.5" />
-                            <span className="tabular-nums">展开下 {nextBatch} 张</span>
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                            <span className="tabular-nums">加载更多 (+{nextBatch})</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setGridVisibleCount(items.length)}
-                            className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                            className="btn-outline h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium sm:h-9 sm:px-3.5"
                           >
-                            <span className="tabular-nums">展开全部 ({remaining})</span>
+                            <span className="tabular-nums">加载剩余 {remaining} 张</span>
                           </button>
                         </>
                       ) : null}
@@ -889,19 +915,20 @@ export function GalleryLightbox({
                             const top = (streamTopRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 80
                             window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
                           }}
-                          className="btn-outline h-9 rounded-full px-3.5 text-[12px] font-medium"
+                          className="btn-outline h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium sm:h-9 sm:px-3.5"
                         >
-                          <ChevronUp className="h-3.5 w-3.5" />
+                          <ChevronUp className="h-3.5 w-3.5 shrink-0" />
                           <span>收起</span>
                         </button>
                       )}
 
                       <button
                         type="button"
-                        onClick={() => setViewMode('stage')}
-                        className="btn-ghost h-9 rounded-full px-3 text-[12px]"
+                        data-testid="gallery-switch-to-stage-bottom"
+                        onClick={() => switchBackToStage(shownCount)}
+                        className="btn-ghost h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] sm:h-9"
                       >
-                        切回单张
+                        <span className="tabular-nums">从第 {shownCount} 张单张看</span>
                       </button>
                     </div>
                   </div>

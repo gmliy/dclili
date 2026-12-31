@@ -74,6 +74,11 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/galleries/models`, changeFrequency: 'weekly', priority: 0.7 },
     { url: `${baseUrl}/videos/models`, changeFrequency: 'weekly', priority: 0.7 },
     { url: `${baseUrl}/vip`, changeFrequency: 'weekly', priority: 0.6 },
+    { url: `${baseUrl}/about`, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${baseUrl}/contact`, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${baseUrl}/privacy`, changeFrequency: 'monthly', priority: 0.3 },
+    { url: `${baseUrl}/terms`, changeFrequency: 'monthly', priority: 0.3 },
+    { url: `${baseUrl}/dmca`, changeFrequency: 'monthly', priority: 0.3 },
   ]
   const staticFallback = entries.slice()
 

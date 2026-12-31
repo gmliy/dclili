@@ -1869,6 +1869,60 @@ async function runFrontendPolishSuite(browser, token) {
         const topBarText = (document.querySelector('[data-testid="gallery-top-bar"]')?.textContent || '').trim()
         return Boolean(document.querySelector('[data-testid="gallery-toolbar-total"]')) || /共\s*\d+\s*张/.test(topBarText)
       })
+
+      // Assert clicking bottom "从第 15 张单张看" in stream mode scrolls back to top, lands on image 15, and centers filmstrip
+      const bottomSwitchBtn = page.locator('[data-testid="gallery-switch-to-stage-bottom"]').first()
+      await bottomSwitchBtn.waitFor({ state: 'visible', timeout: 5000 })
+      const bottomSwitchText = (await bottomSwitchBtn.innerText()).trim()
+      await bottomSwitchBtn.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(100)
+      const scrollYBeforeSwitch = await page.evaluate(() => Math.round(window.scrollY))
+      await bottomSwitchBtn.click()
+      await page.waitForTimeout(250)
+      const switchBackCheck = await page.evaluate(() => {
+        const counterText = (document.querySelector('[data-testid="gallery-stage-counter"]')?.textContent || '').trim()
+        const topBar = document.querySelector('[data-testid="gallery-top-bar"]')
+        const topBarTop = topBar ? Math.round(topBar.getBoundingClientRect().top) : -999
+        const scrollYAfter = Math.round(window.scrollY)
+        const filmstrip = document.querySelector('[data-testid="gallery-filmstrip"]')
+        const activeThumb = filmstrip?.querySelector('button[aria-current="true"]')
+        const filmstripOverflowing = Boolean(filmstrip && filmstrip.scrollWidth > filmstrip.clientWidth + 4)
+        const filmstripScrollLeft = filmstrip ? Math.round(filmstrip.scrollLeft) : 0
+        const thumbVisibleInStrip = Boolean(
+          filmstrip &&
+            activeThumb &&
+            activeThumb.getBoundingClientRect().left >= filmstrip.getBoundingClientRect().left - 4 &&
+            activeThumb.getBoundingClientRect().right <= filmstrip.getBoundingClientRect().right + 4,
+        )
+        return {
+          counterText,
+          topBarTop,
+          scrollYAfter,
+          filmstripOverflowing,
+          filmstripScrollLeft,
+          thumbVisibleInStrip,
+        }
+      })
+      const switchBackOk =
+        bottomSwitchText.includes('从第 15 张单张看') &&
+        switchBackCheck.counterText.startsWith('15 /') &&
+        switchBackCheck.topBarTop >= 0 &&
+        switchBackCheck.topBarTop <= 220 &&
+        switchBackCheck.scrollYAfter < scrollYBeforeSwitch &&
+        (!switchBackCheck.filmstripOverflowing ||
+          (switchBackCheck.filmstripScrollLeft > 0 && switchBackCheck.thumbVisibleInStrip))
+      if (switchBackOk) {
+        pass(
+          '[Desktop-1440] /galleries/[slug] stream bottom switch -> top & image 15 & filmstrip centered',
+          JSON.stringify({ bottomSwitchText, scrollYBeforeSwitch, ...switchBackCheck }),
+        )
+      } else {
+        fail(
+          '[Desktop-1440] /galleries/[slug] stream bottom switch -> top & image 15 & filmstrip centered',
+          JSON.stringify({ bottomSwitchText, scrollYBeforeSwitch, ...switchBackCheck }),
+        )
+      }
+
       await switcher.locator('button[data-gallery-mode="grid"]').click()
       await page.waitForTimeout(150)
       const gridHasToolbarTotal = await page.evaluate(() => {
@@ -2406,7 +2460,46 @@ async function runFrontendPolishSuite(browser, token) {
       '/submit',
       '/following',
       `/search?q=${encodeURIComponent('CI Verify')}`,
+      '/about',
+      '/contact',
+      '/privacy',
+      '/terms',
+      '/dmca',
     ]
+
+    // Assert /about /contact /privacy /terms /dmca return HTTP 200 and /about links cleanly to /contact
+    const staticInfoRoutes = ['/about', '/contact', '/privacy', '/terms', '/dmca']
+    const staticStatusResults = []
+    for (const r of staticInfoRoutes) {
+      const res = await fetch(`${BASE_URL}${r}`)
+      staticStatusResults.push(`${r}=${res.status}`)
+      if (res.status !== 200) {
+        fail(`[Static Pages] HTTP 200 check ${r}`, `got ${res.status}`)
+      }
+    }
+    if (staticStatusResults.every((s) => s.endsWith('=200'))) {
+      pass('[Static Pages] /about /contact /privacy /terms /dmca HTTP 200', staticStatusResults.join(', '))
+    }
+
+    const aboutCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const aboutPage = await aboutCtx.newPage()
+    try {
+      await aboutPage.goto(`${BASE_URL}/about`, { waitUntil: 'networkidle' })
+      const contactLink = aboutPage.locator('[data-testid="about-contact-link"], a[href="/contact"]').first()
+      await contactLink.waitFor({ state: 'visible', timeout: 5000 })
+      await Promise.all([
+        aboutPage.waitForURL((u) => u.pathname === '/contact', { timeout: 8000 }),
+        contactLink.click(),
+      ])
+      const formVisible = await aboutPage.locator('[data-testid="contact-form"]').isVisible()
+      if (formVisible) {
+        pass('[Static Pages] /about clickable link -> /contact form visible', `url=${aboutPage.url()}`)
+      } else {
+        fail('[Static Pages] /about clickable link -> /contact form visible', `url=${aboutPage.url()}, formVisible=${formVisible}`)
+      }
+    } finally {
+      await aboutCtx.close()
+    }
 
     for (const vp of viewports) {
       const ctx = await browser.newContext({

@@ -2167,12 +2167,14 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--text)' }}>
                                 <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--warning)' }} />
-                                <span>{getReportReasonLabel(r.reason, r.targetType)}</span>
+                                <span>{r.targetId === 0 ? '在线留言' : getReportReasonLabel(r.reason, r.targetType)}</span>
                                 <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                                  ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
+                                  {r.targetId === 0
+                                    ? `(全站留言#${r.id})`
+                                    : `(${TYPE_LABEL_MAP[r.targetType] || r.targetType}#${r.targetId})`}
                                 </span>
                               </div>
-                              {r.details && <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{r.details}</p>}
+                              {r.details && <p className="whitespace-pre-line text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{r.details}</p>}
                               <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
                                 反馈人：{r.reporterName} · 提交时间：{formatDateTimeShort(r.createdAt)}
                               </p>
@@ -2180,13 +2182,13 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                           </div>
                           <Link
                             prefetch={false}
-                            href={r.targetAdminUrl}
+                            href={r.targetAdminUrl || r.adminUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="touch-manipulation inline-flex min-h-9 shrink-0 items-center justify-center rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)]"
                             style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                           >
-                            查看目标内容
+                            {r.targetAdminUrl ? '查看目标内容' : '查看留言记录'}
                           </Link>
                         </div>
 
@@ -2253,13 +2255,15 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                               {r.status === 'resolved' ? '已处理' : '已忽略'}
                             </span>
                             <span className="font-medium" style={{ color: 'var(--text)' }}>
-                              {getReportReasonLabel(r.reason, r.targetType)}
+                              {r.targetId === 0 ? '在线留言' : getReportReasonLabel(r.reason, r.targetType)}
                             </span>
                             <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                              ({TYPE_LABEL_MAP[r.targetType] || r.targetType}#{r.targetId})
+                              {r.targetId === 0
+                                ? `(全站留言#${r.id})`
+                                : `(${TYPE_LABEL_MAP[r.targetType] || r.targetType}#${r.targetId})`}
                             </span>
                           </div>
-                          {r.details && <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>用户反馈：{r.details}</p>}
+                          {r.details && <p className="whitespace-pre-line text-xs" style={{ color: 'var(--text-secondary)' }}>用户反馈：{r.details}</p>}
                           {r.handledNote && (
                             <p className="text-xs font-medium" style={{ color: 'var(--text)' }}>
                               处理备注：{r.handledNote}
@@ -2272,13 +2276,13 @@ export function AdminToolsClient({ adminEmail }: { adminEmail: string }) {
                         </div>
                         <Link
                           prefetch={false}
-                          href={r.targetAdminUrl}
+                          href={r.targetAdminUrl || r.adminUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="touch-manipulation inline-flex min-h-8 shrink-0 items-center rounded-[6px] border px-2.5 text-xs hover:bg-[var(--surface-hover)]"
                           style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
                         >
-                          查看目标
+                          {r.targetAdminUrl ? '查看目标' : '查看记录'}
                         </Link>
                       </div>
                     ))}

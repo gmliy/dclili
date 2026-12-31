@@ -335,7 +335,7 @@ export async function GET(request: Request) {
       reporterName: r.reporter ? getDisplayName(r.reporter as User | number | null) : '访客',
       createdAt: r.createdAt,
       adminUrl: `/admin/collections/reports/${r.id}`,
-      targetAdminUrl: `/admin/collections/${r.targetType}/${r.targetId}`,
+      targetAdminUrl: r.targetId > 0 ? `/admin/collections/${r.targetType}/${r.targetId}` : '',
     }))
 
     const reportNoteMap = new Map<number, { note: string; operatorEmail: string; handledAt: string }>()
@@ -395,7 +395,7 @@ export async function GET(request: Request) {
         handledNote: meta?.note || '',
         handledBy: meta?.operatorEmail || '',
         adminUrl: `/admin/collections/reports/${r.id}`,
-        targetAdminUrl: `/admin/collections/${r.targetType}/${r.targetId}`,
+        targetAdminUrl: r.targetId > 0 ? `/admin/collections/${r.targetType}/${r.targetId}` : '',
       }
     })
 

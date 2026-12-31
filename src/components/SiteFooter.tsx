@@ -15,24 +15,22 @@ type SiteFooterProps = {
   socialLinks?: SocialLinkItem[]
 }
 
-const CORE_LINKS = [
-  { href: '/photosets', label: '写真' },
-  { href: '/videos', label: '视频' },
-  { href: '/articles', label: '文章' },
-  { href: '/tags', label: '标签' },
-  { href: '/vip', label: '会员' },
+const LEGAL_LINKS = [
+  { href: '/about', label: '关于本站', external: false },
+  { href: '/privacy', label: '隐私政策', external: false },
+  { href: '/terms', label: '服务条款', external: false },
+  { href: '/dmca', label: '版权声明', external: false },
+  { href: '/feed.xml', label: 'RSS', external: true },
 ] as const
 
 export function SiteFooter({
   siteName = 'DCLILI',
   footerText = '视频、高清写真与深度文章综合数字媒体平台',
-  isAdmin = false,
-  socialLinks = [],
 }: SiteFooterProps) {
   const pathname = usePathname()
   const year = new Date().getFullYear()
 
-  // 运营工具箱采用独立工作台布局，隐藏冗余前台大 Footer
+  // 运营工具箱采用独立工作台布局，隐藏冗余前台页脚
   if (pathname?.startsWith('/admin-tools')) {
     return null
   }
@@ -47,87 +45,69 @@ export function SiteFooter({
     >
       <div
         data-testid="site-footer-inner"
-        className="mx-auto max-w-[1440px] px-4 py-7 sm:px-6 sm:py-8 xl:px-8"
+        className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-7 xl:px-8"
       >
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          {/* 极简品牌字标与一句话简介 */}
-          <div className="space-y-1">
+        {/* 第一行：左品牌与简短定位语，右横向轻量说明链接 */}
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
             <Link
               prefetch={false}
               href="/"
-              className="inline-block text-[14px] font-semibold tracking-[0.18em] uppercase transition-opacity hover:opacity-75"
+              className="inline-block shrink-0 text-[13.5px] font-semibold tracking-[0.18em] uppercase transition-opacity hover:opacity-75"
               style={{ color: 'var(--text)' }}
             >
               {siteName}
             </Link>
             {footerText ? (
-              <p className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 {footerText}
               </p>
             ) : null}
           </div>
 
-          {/* 精简核心导航（仅保留常用入口，去除冗余目录墙） */}
           <nav
-            aria-label="页脚导航"
-            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]"
+            aria-label="站点说明与订阅"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12.5px] sm:gap-x-5"
             style={{ color: 'var(--text-secondary)' }}
           >
-            {CORE_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                prefetch={false}
-                href={item.href}
-                className="transition-colors hover:text-[var(--text)]"
-              >
-                {item.label}
-              </Link>
-            ))}
-            {isAdmin && (
-              <>
-                <Link
-                  href="/admin-tools"
-                  prefetch={false}
-                  className="font-medium transition-colors hover:text-[var(--text)]"
-                  style={{ color: 'var(--text)' }}
+            {LEGAL_LINKS.map((item) =>
+              item.external ? (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className="whitespace-nowrap transition-colors hover:text-[var(--text)]"
                 >
-                  运营工具
-                </Link>
+                  {item.label}
+                </a>
+              ) : (
                 <Link
-                  href="/admin"
+                  key={item.href}
                   prefetch={false}
-                  className="font-medium transition-colors hover:text-[var(--text)]"
-                  style={{ color: 'var(--text)' }}
+                  href={item.href}
+                  className="whitespace-nowrap transition-colors hover:text-[var(--text)]"
                 >
-                  后台
+                  {item.label}
                 </Link>
-              </>
+              ),
             )}
           </nav>
         </div>
 
-        {/* 底部极简版权与社媒行 */}
+        {/* 第二行：细分割线下方，左版权声明，右轻灰 Sitemap */}
         <div
-          className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-5 text-[12px]"
+          className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t pt-4 text-[12px]"
           style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
         >
-          <p className="tabular-nums">© {year} {siteName}. All rights reserved.</p>
-
-          {socialLinks.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              {socialLinks.map((social) => (
-                <a
-                  key={social.href}
-                  href={social.href}
-                  target="_blank"
-                  rel="noopener noreferrer me"
-                  className="transition-colors hover:text-[var(--text)]"
-                >
-                  {social.label}
-                </a>
-              ))}
-            </div>
-          )}
+          <p className="tabular-nums">
+            © {year} {siteName}. All rights reserved.
+          </p>
+          <a
+            href="/sitemap.xml"
+            className="transition-colors hover:text-[var(--text-secondary)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            Sitemap
+          </a>
         </div>
       </div>
     </footer>
