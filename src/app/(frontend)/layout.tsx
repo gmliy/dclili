@@ -9,6 +9,7 @@ import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ANN_DISMISS_COOKIE, VIP_DISMISS_COOKIE, hashAnnouncementToken } from '@/lib/bannerDismiss'
 import { isSafeGaId, resolveUmamiConfig } from '@/lib/analyticsConfig'
+import { parseCustomHtmlTags, toReactProps } from '@/lib/customCode'
 import { getEffectiveTurnstileConfig } from '@/lib/integrations'
 import { getResolvedHotKeywords } from '@/lib/hotKeywords'
 import { getUnreadNotificationCount } from '@/lib/notifications'
@@ -245,17 +246,24 @@ export default async function FrontendLayout({ children }: { children: React.Rea
   if (runtimeS3.signedUrls) {
     addOrigin(runtimeS3.endpoint)
   }
+  const announcementDismissible = settings.announcementDismissible !== false
   const activeAnnouncement = (() => {
     if (settings.announcementEnabled === false) return ''
     const raw = (settings.announcement || '').trim()
     if (!raw) return ''
+    if (settings.announcementStartAt) {
+      const startMs = new Date(settings.announcementStartAt).getTime()
+      if (Number.isFinite(startMs) && startMs > Date.now()) return ''
+    }
     if (settings.announcementExpiresAt) {
       const expMs = new Date(settings.announcementExpiresAt).getTime()
       if (Number.isFinite(expMs) && expMs <= Date.now()) return ''
     }
-    if (dismissedAnnToken && dismissedAnnToken === hashAnnouncementToken(raw)) return ''
+    if (announcementDismissible && dismissedAnnToken && dismissedAnnToken === hashAnnouncementToken(raw)) return ''
     return raw
   })()
+  const customHeadTags = parseCustomHtmlTags(settings.customHeadCode, ['meta', 'link', 'style', 'script'])
+  const customBodyEndTags = parseCustomHtmlTags(settings.customBodyEndCode, ['script', 'style', 'noscript'])
   const userVipDaysLeft = user ? getVipRemainingDays(user) : null
   const hasVipExpiryBanner =
     !hideVipBanner &&
@@ -302,6 +310,32 @@ export default async function FrontendLayout({ children }: { children: React.Rea
             data-website-id={umamiWebsiteId}
           />
         ) : null}
+        {customHeadTags.map((tag, idx) => {
+          if (tag.kind === 'meta') {
+            return <meta key={`ch-m-${idx}`} {...(toReactProps(tag.attrs) as React.MetaHTMLAttributes<HTMLMetaElement>)} />
+          }
+          if (tag.kind === 'link') {
+            return <link key={`ch-l-${idx}`} {...(toReactProps(tag.attrs) as React.LinkHTMLAttributes<HTMLLinkElement>)} />
+          }
+          if (tag.kind === 'style') {
+            return (
+              <style
+                key={`ch-st-${idx}`}
+                {...(toReactProps(tag.attrs) as React.StyleHTMLAttributes<HTMLStyleElement>)}
+                dangerouslySetInnerHTML={{ __html: tag.content }}
+              />
+            )
+          }
+          if (tag.kind === 'script') {
+            const props = toReactProps(tag.attrs) as React.ScriptHTMLAttributes<HTMLScriptElement>
+            return tag.content.trim() ? (
+              <script key={`ch-sc-${idx}`} {...props} dangerouslySetInnerHTML={{ __html: tag.content }} />
+            ) : (
+              <script key={`ch-sc-${idx}`} {...props} />
+            )
+          }
+          return null
+        })}
       </head>
       <body data-turnstile-site-key={turnstileCfg.enabled ? turnstileCfg.siteKey : ""} className="flex min-h-[100svh] flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] antialiased md:pb-0">
         {cfToken ? (
@@ -328,6 +362,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
           siteName={settings.siteName || 'DCLILI'}
           logoText={settings.logoText || 'DC'}
           announcement={activeAnnouncement}
+          announcementDismissible={announcementDismissible}
           hideVipBanner={hideVipBanner}
           announcementLink={settings.announcementLink || ''}
           announcementTone={(settings.announcementTone as 'default' | 'vip' | 'warning') || 'default'}
@@ -361,6 +396,29 @@ export default async function FrontendLayout({ children }: { children: React.Rea
         />
         <BackToTopButton />
         <MobileBottomNav isLoggedIn={Boolean(user)} items={resolveMobileBottomNavItems(settings)} />
+        {customBodyEndTags.map((tag, idx) => {
+          if (tag.kind === 'script') {
+            const props = toReactProps(tag.attrs) as React.ScriptHTMLAttributes<HTMLScriptElement>
+            return tag.content.trim() ? (
+              <script key={`cb-sc-${idx}`} {...props} dangerouslySetInnerHTML={{ __html: tag.content }} />
+            ) : (
+              <script key={`cb-sc-${idx}`} {...props} />
+            )
+          }
+          if (tag.kind === 'style') {
+            return (
+              <style
+                key={`cb-st-${idx}`}
+                {...(toReactProps(tag.attrs) as React.StyleHTMLAttributes<HTMLStyleElement>)}
+                dangerouslySetInnerHTML={{ __html: tag.content }}
+              />
+            )
+          }
+          if (tag.kind === 'noscript') {
+            return <noscript key={`cb-ns-${idx}`} dangerouslySetInnerHTML={{ __html: tag.content }} />
+          }
+          return null
+        })}
       </body>
     </html>
   )

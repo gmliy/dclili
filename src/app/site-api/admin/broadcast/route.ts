@@ -54,8 +54,103 @@ export async function GET(request: Request) {
   if (!rate.allowed) {
     return rateLimitExceededResponse(rate.retryAfterSeconds)
   }
+  const { searchParams } = new URL(request.url)
+  const userQuery = (searchParams.get('userQuery') || '').trim().slice(0, 60)
+  const includeHistory = searchParams.get('include') === 'history'
+
+  if (userQuery) {
+    const payload = await getPayloadClient()
+    const usersRes = await payload.find({
+      collection: 'users',
+      where: {
+        or: [
+          { email: { contains: userQuery } },
+          { nickname: { contains: userQuery } },
+        ],
+      },
+      limit: 10,
+      sort: '-createdAt',
+      depth: 0,
+      select: { id: true, email: true, nickname: true, role: true } as never,
+      overrideAccess: true,
+    })
+    return NextResponse.json(
+      {
+        ok: true,
+        users: (usersRes.docs as User[]).map((u) => ({
+          id: u.id,
+          email: u.email,
+          nickname: u.nickname || '',
+          role: u.role || 'member',
+        })),
+      },
+      { headers: PRIVATE_NO_STORE },
+    )
+  }
+
+  let recentBroadcasts: Array<{
+    id: number
+    createdAt: string
+    audienceLabel: string
+    title: string
+    targetCount: number
+  }> = []
+
+  if (includeHistory) {
+    try {
+      const payload = await getPayloadClient()
+      const logsRes = await payload.find({
+        collection: 'admin-audit-logs',
+        where: { action: { equals: 'broadcast_send' } },
+        sort: '-createdAt',
+        limit: 10,
+        depth: 0,
+        overrideAccess: true,
+      })
+      recentBroadcasts = logsRes.docs.map((doc) => {
+        const record = doc as {
+          id: number
+          createdAt?: string
+          summary?: string
+          targetCount?: number | null
+          details?: string | null
+        }
+        let audienceLabel = '站内群发'
+        let title = record.summary || '站内通知'
+        if (record.details) {
+          try {
+            const parsed = JSON.parse(record.details) as {
+              audienceLabel?: string
+              title?: string
+            }
+            if (typeof parsed.audienceLabel === 'string' && parsed.audienceLabel) {
+              audienceLabel = parsed.audienceLabel
+            }
+            if (typeof parsed.title === 'string' && parsed.title) {
+              title = parsed.title
+            }
+          } catch {
+            // fallback to summary
+          }
+        } else if (record.summary) {
+          const m = record.summary.match(/「([^」]+)」/)
+          if (m?.[1]) title = m[1]
+        }
+        return {
+          id: record.id,
+          createdAt: record.createdAt || '',
+          audienceLabel,
+          title,
+          targetCount: Number(record.targetCount || 0),
+        }
+      })
+    } catch {
+      recentBroadcasts = []
+    }
+  }
+
   return NextResponse.json(
-    { ok: true, webhook: buildWebhookPayload() },
+    { ok: true, webhook: buildWebhookPayload(), ...(includeHistory ? { recentBroadcasts } : {}) },
     { headers: PRIVATE_NO_STORE },
   )
 }
@@ -86,7 +181,8 @@ export async function POST(request: Request) {
     const body = (((raw: unknown) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}))(await request.json().catch(() => null))) as {
       action?: 'test_email' | 'test_webhook' | 'save_webhook' | 'notify'
       to?: string
-      audience?: 'all' | 'vip' | 'member'
+      audience?: 'all' | 'vip' | 'member' | 'single'
+      targetUserId?: number
       title?: string
       message?: string
       link?: string
@@ -225,10 +321,69 @@ export async function POST(request: Request) {
       const message = (typeof body.message === 'string' ? body.message : '').trim().slice(0, 300)
       const rawLink = typeof body.link === 'string' ? body.link.trim() : ''
       const link = rawLink ? sanitizeHref(rawLink, '') : ''
-      const audience = body.audience === 'vip' || body.audience === 'member' ? body.audience : 'all'
+      const audience =
+        body.audience === 'vip' || body.audience === 'member' || body.audience === 'single'
+          ? body.audience
+          : 'all'
 
       if (title.length < 2) {
         return NextResponse.json({ error: '通知标题至少需要 2 个字' }, { status: 400 })
+      }
+
+      if (audience === 'single') {
+        const targetUserId = Number(body.targetUserId)
+        if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+          return NextResponse.json({ error: '请选择要发送的目标用户' }, { status: 400 })
+        }
+        return await withLock('admin:broadcast:notify', async () => {
+          const payload = await getPayloadClient()
+          const targetUser = (await payload
+            .findByID({
+              collection: 'users',
+              id: targetUserId,
+              depth: 0,
+              overrideAccess: true,
+            })
+            .catch(() => null)) as User | null
+          if (!targetUser) {
+            return NextResponse.json({ error: '目标用户不存在或已注销' }, { status: 404 })
+          }
+          await createNotification({
+            recipientId: targetUser.id,
+            type: 'system',
+            title,
+            message,
+            link,
+          })
+          const targetLabel = targetUser.nickname?.trim()
+            ? `${targetUser.nickname.trim()} (${targetUser.email})`
+            : targetUser.email
+          await recordAdminAudit({
+            payload,
+            operator: user,
+            action: 'broadcast_send',
+            targetType: 'notifications',
+            targetCount: 1,
+            summary: `定向发送通知「${title}」至 ${targetLabel}`,
+            details: {
+              audience: 'single',
+              audienceLabel: `指定用户 · ${targetLabel}`,
+              title,
+              targetUserId: targetUser.id,
+            },
+          })
+          return NextResponse.json({
+            ok: true,
+            sentCount: 1,
+            message: `已向 ${targetLabel} 发送站内通知`,
+          })
+        })
+      }
+
+      const audienceLabelMap: Record<'all' | 'vip' | 'member', string> = {
+        all: '全部注册用户',
+        vip: '仅有效 VIP',
+        member: '仅普通用户',
       }
 
       return await withLock('admin:broadcast:notify', async () => {
@@ -304,6 +459,11 @@ export async function POST(request: Request) {
         targetType: 'notifications',
         targetCount: sentCount,
         summary: `全站群发通知「${title}」至 ${sentCount} 位用户`,
+        details: {
+          audience,
+          audienceLabel: `${audienceLabelMap[audience]} (${sentCount}人)`,
+          title,
+        },
       })
 
       return NextResponse.json({

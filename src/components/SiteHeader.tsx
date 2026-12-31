@@ -65,6 +65,7 @@ type SiteHeaderProps = {
   announcement?: string
   announcementLink?: string
   announcementTone?: 'default' | 'vip' | 'warning'
+  announcementDismissible?: boolean
   hideVipBanner?: boolean
   unreadCount?: number
   allowRegistration?: boolean
@@ -86,6 +87,7 @@ export function SiteHeader({
   announcement = '',
   announcementLink = '',
   announcementTone = 'default',
+  announcementDismissible = true,
   hideVipBanner = false,
   unreadCount = 0,
   allowRegistration = true,
@@ -334,6 +336,7 @@ export function SiteHeader({
             announcement={announcement}
             announcementLink={announcementLink}
             announcementTone={announcementTone}
+            announcementDismissible={announcementDismissible}
           />
         ) : null}
 

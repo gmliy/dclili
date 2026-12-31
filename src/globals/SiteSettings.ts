@@ -208,7 +208,17 @@ export const SiteSettings: GlobalConfig = {
                   type: 'checkbox',
                   defaultValue: true,
                   admin: {
-                    width: '20%',
+                    width: '30%',
+                  },
+                },
+                {
+                  name: 'announcementDismissible',
+                  label: '允许用户手动关闭公告',
+                  type: 'checkbox',
+                  defaultValue: true,
+                  admin: {
+                    width: '35%',
+                    description: '关闭后按公告内容哈希记录于浏览器，更换新公告自动重新显示',
                   },
                 },
                 {
@@ -222,7 +232,26 @@ export const SiteSettings: GlobalConfig = {
                     { label: '维护提醒橙', value: 'warning' },
                   ],
                   admin: {
-                    width: '30%',
+                    width: '35%',
+                  },
+                },
+              ],
+            },
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'announcementStartAt',
+                  label: '公告定时上线时间（选填）',
+                  type: 'date',
+                  admin: {
+                    width: '50%',
+                    placeholder: '选择定时上线时间（留空立即生效）',
+                    date: {
+                      pickerAppearance: 'dayAndTime',
+                      displayFormat: 'yyyy-MM-dd HH:mm',
+                    },
+                    description: '留空则立即展示；未到上线时间前台自动隐藏',
                   },
                 },
                 {
@@ -678,6 +707,30 @@ export const SiteSettings: GlobalConfig = {
               },
               fields: [
                 {
+                  type: 'row',
+                  fields: [
+                    {
+                      name: 'enabled',
+                      label: '启用该横幅',
+                      type: 'checkbox',
+                      defaultValue: true,
+                      admin: {
+                        width: '50%',
+                        description: '取消勾选后前台暂时隐藏该推荐位，保留配置便于随时恢复',
+                      },
+                    },
+                    {
+                      name: 'openInNewTab',
+                      label: '新窗口打开',
+                      type: 'checkbox',
+                      defaultValue: false,
+                      admin: {
+                        width: '50%',
+                      },
+                    },
+                  ],
+                },
+                {
                   name: 'title',
                   label: '标题',
                   type: 'text',
@@ -705,7 +758,18 @@ export const SiteSettings: GlobalConfig = {
                   type: 'text',
                   required: true,
                   admin: {
-                    placeholder: '例如：/vip 或 /videos/xxx',
+                    placeholder: '例如：/vip 或 /videos/xxx 或 https://...',
+                    description: '仅允许站内路径（以 / 开头）或完整网址（http:// / https://）',
+                  },
+                  validate: (value: unknown) => {
+                    if (typeof value !== 'string' || !value.trim()) {
+                      return '请填写跳转链接'
+                    }
+                    const trimmed = value.trim()
+                    if (!/^(\/|https?:\/\/)/i.test(trimmed)) {
+                      return '跳转链接必须以 /、http:// 或 https:// 开头'
+                    }
+                    return true
                   },
                 },
               ],
@@ -957,6 +1021,51 @@ export const SiteSettings: GlobalConfig = {
                   ],
                 },
               ],
+            },
+            {
+              type: 'collapsible',
+              label: '自定义 robots.txt 与页面代码注入（高级，选填）',
+              admin: {
+                initCollapsed: true,
+              },
+              fields: [
+                {
+                  name: 'customRobotsTxt',
+                  label: '自定义 robots.txt 规则（留空沿用系统默认规则）',
+                  type: 'textarea',
+                  admin: {
+                    placeholder: 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://your-domain.com/sitemap.xml',
+                    description: '保存后立即在 /robots.txt 生效；若上方开启了全站 noindex，则仍优先输出 Disallow: /',
+                  },
+                },
+                {
+                  name: 'customHeadCode',
+                  label: '自定义 <head> 注入代码（选填）',
+                  type: 'textarea',
+                  admin: {
+                    placeholder: '例如：<meta name="xxx" content="yyy" /> 或 <link ... /> / <script ...></script>',
+                    description: '仅解析合法的 <meta>、<link>、<style>、<script> 标签并注入前台 <head>',
+                  },
+                },
+                {
+                  name: 'customBodyEndCode',
+                  label: '自定义 </body> 前注入代码（选填）',
+                  type: 'textarea',
+                  admin: {
+                    placeholder: '例如：第三方客服或统计 <script> / <noscript> 代码',
+                    description: '仅解析合法的 <script>、<style>、<noscript> 标签并注入前台 </body> 前',
+                  },
+                },
+              ],
+            },
+            {
+              name: 'siteSeoToolsPanel',
+              type: 'ui',
+              admin: {
+                components: {
+                  Field: '/components/payload/SiteSeoToolsField#SiteSeoToolsField',
+                },
+              },
             },
           ],
         },

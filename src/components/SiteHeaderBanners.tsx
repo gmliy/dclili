@@ -16,6 +16,7 @@ type SiteHeaderBannersProps = {
   announcement?: string
   announcementLink?: string
   announcementTone?: 'default' | 'vip' | 'warning'
+  announcementDismissible?: boolean
 }
 
 export function SiteHeaderBanners({
@@ -23,6 +24,7 @@ export function SiteHeaderBanners({
   announcement = '',
   announcementLink = '',
   announcementTone = 'default',
+  announcementDismissible = true,
 }: SiteHeaderBannersProps) {
   const [vipBannerDismissed, setVipBannerDismissed] = useState(false)
   const [announcementDismissed, setAnnouncementDismissed] = useState(false)
@@ -33,6 +35,7 @@ export function SiteHeaderBanners({
         setVipBannerDismissed(true)
       }
       if (
+        announcementDismissible &&
         announcement &&
         localStorage.getItem(`dclili-ann-dismiss:${hashAnnouncementToken(announcement)}`) === '1'
       ) {
@@ -43,7 +46,7 @@ export function SiteHeaderBanners({
     } catch {
       // ignore
     }
-  }, [announcement])
+  }, [announcement, announcementDismissible])
 
   const showVipExpiryBanner =
     !vipBannerDismissed &&
@@ -159,23 +162,25 @@ export function SiteHeaderBanners({
                 )
               })()}
             </div>
-            <button
-              type="button"
-              aria-label="关闭公告"
-              onClick={() => {
-                setAnnouncementDismissed(true)
-                try {
-                  const token = hashAnnouncementToken(announcement)
-                  localStorage.setItem(`dclili-ann-dismiss:${token}`, '1')
-                  document.cookie = `${ANN_DISMISS_COOKIE}=${encodeURIComponent(token)}; path=/; max-age=2592000; SameSite=Lax`
-                } catch {
-                  // ignore
-                }
-              }}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded opacity-65 hover:opacity-100 sm:h-9 sm:w-9"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            {announcementDismissible ? (
+              <button
+                type="button"
+                aria-label="关闭公告"
+                onClick={() => {
+                  setAnnouncementDismissed(true)
+                  try {
+                    const token = hashAnnouncementToken(announcement)
+                    localStorage.setItem(`dclili-ann-dismiss:${token}`, '1')
+                    document.cookie = `${ANN_DISMISS_COOKIE}=${encodeURIComponent(token)}; path=/; max-age=2592000; SameSite=Lax`
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded opacity-65 hover:opacity-100 sm:h-9 sm:w-9"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

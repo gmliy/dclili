@@ -79,7 +79,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     searchParams,
     getSiteSettings(),
   ])
-  const heroBanners = (settings.heroBanners || []).filter((b) => Boolean(b?.title?.trim()))
+  const heroBanners = (settings.heroBanners || []).filter(
+    (b) => b?.enabled !== false && Boolean(b?.title?.trim()),
+  )
 
   const manualHeroVideoId = extractRelationId(settings.homeHeroVideo)
   const manualHeroGalleryIds = extractRelationIds(settings.homeHeroGalleries).slice(0, 2)
@@ -586,13 +588,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   const thumbUrl = getMediaUrl(banner.image, 'thumbnail')
                   const cardUrl = getMediaUrl(banner.image, 'card')
                   const bgUrl = cardUrl || thumbUrl
-                  return (
-                    <Link
-                      prefetch={false}
-                      key={banner.id || `${banner.title}-${idx}`}
-                      href={sanitizeHref(banner.link, '/')}
-                      className="group grid grid-cols-1 items-center gap-3.5 sm:grid-cols-12 sm:gap-4"
-                    >
+                  const href = sanitizeHref(banner.link, '/')
+                  const openExternal = Boolean(banner.openInNewTab) || /^https?:\/\//i.test(href)
+                  const inner = (
+                    <>
                       {bgUrl && (
                         <div
                           className="aspect-[16/10] overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] sm:col-span-5"
@@ -623,6 +622,30 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                           </p>
                         )}
                       </div>
+                    </>
+                  )
+                  const cls = 'group grid grid-cols-1 items-center gap-3.5 sm:grid-cols-12 sm:gap-4'
+                  if (openExternal) {
+                    return (
+                      <a
+                        key={banner.id || `${banner.title}-${idx}`}
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={cls}
+                      >
+                        {inner}
+                      </a>
+                    )
+                  }
+                  return (
+                    <Link
+                      prefetch={false}
+                      key={banner.id || `${banner.title}-${idx}`}
+                      href={href}
+                      className={cls}
+                    >
+                      {inner}
                     </Link>
                   )
                 })}

@@ -1,19 +1,107 @@
 'use client'
 
-import { Bell, Loader2, Mail, Send, X } from 'lucide-react'
-import React, { useState } from 'react'
+import { Bell, Clock, Loader2, Mail, Search, Send, UserCheck, X } from 'lucide-react'
+import React, { useCallback, useEffect, useState } from 'react'
+
+type UserCandidate = {
+  id: number
+  email: string
+  nickname: string
+  role: string
+}
+
+type BroadcastHistoryItem = {
+  id: number
+  createdAt: string
+  audienceLabel: string
+  title: string
+  targetCount: number
+}
+
+function formatHistoryTime(iso: string): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mi = String(d.getMinutes()).padStart(2, '0')
+  return `${mm}-${dd} ${hh}:${mi}`
+}
 
 export function SiteNotifyToolsField() {
-  const [audience, setAudience] = useState<'all' | 'vip' | 'member'>('all')
+  const [audience, setAudience] = useState<'all' | 'vip' | 'member' | 'single'>('all')
+  const [userQuery, setUserQuery] = useState('')
+  const [searchingUsers, setSearchingUsers] = useState(false)
+  const [userCandidates, setUserCandidates] = useState<UserCandidate[]>([])
+  const [selectedUser, setSelectedUser] = useState<UserCandidate | null>(null)
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
   const [link, setLink] = useState('')
   const [testEmailTo, setTestEmailTo] = useState('')
   const [busy, setBusy] = useState<'broadcast' | 'email' | null>(null)
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [history, setHistory] = useState<BroadcastHistoryItem[]>([])
+  const [loadingHistory, setLoadingHistory] = useState(true)
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await fetch('/site-api/admin/broadcast?include=history', { cache: 'no-store' })
+      if (!res.ok) return
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        recentBroadcasts?: BroadcastHistoryItem[]
+      }
+      if (json.ok && Array.isArray(json.recentBroadcasts)) {
+        setHistory(json.recentBroadcasts)
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingHistory(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadHistory()
+  }, [loadHistory])
+
+  useEffect(() => {
+    if (audience !== 'single') return
+    const q = userQuery.trim()
+    if (!q) {
+      setUserCandidates([])
+      return
+    }
+    const timer = window.setTimeout(async () => {
+      setSearchingUsers(true)
+      try {
+        const res = await fetch(`/site-api/admin/broadcast?userQuery=${encodeURIComponent(q)}`, {
+          cache: 'no-store',
+        })
+        if (!res.ok) return
+        const json = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          users?: UserCandidate[]
+        }
+        if (json.ok && Array.isArray(json.users)) {
+          setUserCandidates(json.users)
+        }
+      } catch {
+        // ignore
+      } finally {
+        setSearchingUsers(false)
+      }
+    }, 260)
+    return () => window.clearTimeout(timer)
+  }, [audience, userQuery])
 
   const handleBroadcast = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (audience === 'single' && !selectedUser) {
+      setNotice({ type: 'err', text: '请先搜索并选中目标用户' })
+      return
+    }
     if (!title.trim() || !message.trim()) {
       setNotice({ type: 'err', text: '请填写通知标题与正文内容' })
       return
@@ -27,6 +115,7 @@ export function SiteNotifyToolsField() {
         body: JSON.stringify({
           action: 'notify',
           audience,
+          ...(audience === 'single' && selectedUser ? { targetUserId: selectedUser.id } : {}),
           title: title.trim(),
           message: message.trim(),
           link: link.trim(),
@@ -38,6 +127,7 @@ export function SiteNotifyToolsField() {
       setTitle('')
       setMessage('')
       setLink('')
+      void loadHistory()
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : '站内通知发送失败' })
     } finally {
@@ -92,11 +182,11 @@ export function SiteNotifyToolsField() {
         <div className="flex items-center gap-2">
           <Bell size={15} />
           <h3 className="m-0 text-sm font-semibold" style={{ color: 'var(--text)' }}>
-            站内通知群发
+            站内通知群发与定向发送
           </h3>
         </div>
         <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
-          向全站用户、VIP 会员或普通会员推送站内消息，发送后即时到达用户消息中心。
+          向全站用户、VIP 会员、普通会员或指定单个用户推送站内消息，发送后即时到达用户消息中心。
         </p>
 
         <form onSubmit={(e) => void handleBroadcast(e)} className="space-y-3">
@@ -107,13 +197,21 @@ export function SiteNotifyToolsField() {
               </label>
               <select
                 value={audience}
-                onChange={(e) => setAudience(e.target.value as 'all' | 'vip' | 'member')}
+                onChange={(e) => {
+                  const next = e.target.value as 'all' | 'vip' | 'member' | 'single'
+                  setAudience(next)
+                  if (next !== 'single') {
+                    setSelectedUser(null)
+                    setUserCandidates([])
+                  }
+                }}
                 className="h-9 w-full rounded-[6px] border px-2.5 text-xs"
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
               >
                 <option value="all">全部注册用户</option>
                 <option value="vip">仅有效 VIP 会员</option>
                 <option value="member">仅普通用户</option>
+                <option value="single">指定单个用户</option>
               </select>
             </div>
             <div>
@@ -144,6 +242,91 @@ export function SiteNotifyToolsField() {
             </div>
           </div>
 
+          {audience === 'single' ? (
+            <div
+              className="space-y-2 rounded-[8px] border p-3"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
+            >
+              <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                搜索并选择用户（按邮箱或昵称）
+              </label>
+              {selectedUser ? (
+                <div
+                  className="inline-flex max-w-full items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                >
+                  <UserCheck size={13} className="shrink-0" />
+                  <span className="truncate">
+                    {selectedUser.nickname ? `${selectedUser.nickname} · ` : ''}
+                    {selectedUser.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedUser(null)
+                      setUserQuery('')
+                    }}
+                    aria-label="清除已选用户"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border-0 bg-transparent text-current opacity-70 hover:opacity-100"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="relative">
+                    <Search
+                      size={13}
+                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 opacity-60"
+                    />
+                    <input
+                      type="text"
+                      value={userQuery}
+                      onChange={(e) => setUserQuery(e.target.value)}
+                      placeholder="输入邮箱或昵称关键词搜索用户..."
+                      className="h-9 w-full rounded-[6px] border pl-8 pr-2.5 text-xs"
+                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
+                    />
+                  </div>
+                  {searchingUsers ? (
+                    <p className="m-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      正在搜索用户...
+                    </p>
+                  ) : userCandidates.length > 0 ? (
+                    <div
+                      className="max-h-40 overflow-y-auto rounded-[6px] border"
+                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+                    >
+                      {userCandidates.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedUser(u)
+                            setUserCandidates([])
+                          }}
+                          className="flex w-full items-center justify-between gap-2 border-0 border-b bg-transparent px-3 py-2 text-left text-xs transition-colors last:border-b-0 hover:opacity-80"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                        >
+                          <span className="truncate font-medium">
+                            {u.nickname ? `${u.nickname} (${u.email})` : u.email}
+                          </span>
+                          <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            {u.role === 'vip' ? 'VIP' : u.role === 'admin' ? '管理员' : '普通'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : userQuery.trim() ? (
+                    <p className="m-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      未找到匹配用户
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          ) : null}
+
           <div>
             <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
               通知正文
@@ -167,6 +350,52 @@ export function SiteNotifyToolsField() {
             <span>{busy === 'broadcast' ? '发送中...' : '发送站内通知'}</span>
           </button>
         </form>
+      </div>
+
+      <div className="dc-list-toolbar__panel space-y-2.5" data-testid="recent-broadcast-history">
+        <div className="flex items-center gap-2">
+          <Clock size={14} />
+          <h3 className="m-0 text-sm font-semibold" style={{ color: 'var(--text)' }}>
+            最近发送记录
+          </h3>
+        </div>
+        {loadingHistory ? (
+          <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+            正在加载发送记录...
+          </p>
+        ) : history.length === 0 ? (
+          <p className="m-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+            暂无站内通知发送记录。
+          </p>
+        ) : (
+          <div
+            className="overflow-hidden rounded-[6px] border text-xs"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            {history.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 last:border-b-0"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                  >
+                    {item.audienceLabel}
+                  </span>
+                  <span className="truncate font-medium" style={{ color: 'var(--text)' }}>
+                    {item.title}
+                  </span>
+                </div>
+                <span className="shrink-0 tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {formatHistoryTime(item.createdAt)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="dc-list-toolbar__panel space-y-3">

@@ -381,6 +381,8 @@ export interface MobileBottomNavItem {
 
 export interface HeroBannerItem {
   id?: string | null
+  enabled?: boolean | null
+  openInNewTab?: boolean | null
   title: string
   subtitle?: string | null
   badge?: string | null
@@ -410,7 +412,9 @@ export interface SiteSetting {
   logoText?: string | null
   siteTagline?: string | null
   announcementEnabled?: boolean | null
+  announcementDismissible?: boolean | null
   announcementTone?: ('default' | 'vip' | 'warning') | null
+  announcementStartAt?: string | null
   announcementExpiresAt?: string | null
   announcement?: string | null
   announcementLink?: string | null
@@ -453,6 +457,9 @@ export interface SiteSetting {
   cloudflareBeaconToken?: string | null
   clarityProjectId?: string | null
   baiduTongjiId?: string | null
+  customRobotsTxt?: string | null
+  customHeadCode?: string | null
+  customBodyEndCode?: string | null
   imageAutoCompress?: boolean | null
   imageMaxDimension?: number | null
   imageWebpQuality?: number | null

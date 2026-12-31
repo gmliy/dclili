@@ -5016,7 +5016,145 @@ async function main() {
       false,
     )
 
+async function runAdminAuditAndEnhancementsSuite(browser, token) {
+  const viewports = [
+    { label: 'Mobile-375', width: 375, height: 812, isMobile: true },
+    { label: 'iPad-768', width: 768, height: 1024, isMobile: false },
+    { label: 'iPad-1024', width: 1024, height: 768, isMobile: false },
+    { label: 'Desktop-1440', width: 1440, height: 900, isMobile: false },
+  ]
+
+  const cookieUrl = new URL(BASE_URL)
+  for (const vp of viewports) {
+    const context = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      isMobile: vp.isMobile,
+      hasTouch: vp.isMobile,
+    })
+    await context.addCookies([
+      {
+        name: 'payload-token',
+        value: token,
+        domain: cookieUrl.hostname,
+        path: '/',
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ])
+    const page = await context.newPage()
+    try {
+      // 1. SiteSettings default tab + new SEO / Announcement / Notify controls
+      await page.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'networkidle', timeout: 30000 })
+      await page.waitForSelector('.tabs-field__tab-button', { timeout: 15000 })
+      await page.waitForTimeout(300)
+
+      const activeTabText = await page.evaluate(() => {
+        const active = document.querySelector('.tabs-field__tab-button--active')
+        return (active?.textContent || '').trim()
+      })
+      if (activeTabText.includes('基础信息')) {
+        pass(`[${vp.label}] SiteSettings default tab is 基础信息`, `active="${activeTabText}"`)
+      } else {
+        fail(`[${vp.label}] SiteSettings default tab is 基础信息`, `active="${activeTabText}"`)
+      }
+
+      const overflowBasic = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      if (overflowBasic <= 2) {
+        pass(`[${vp.label}] SiteSettings 基础信息 no horizontal overflow`, `delta=${overflowBasic}px`)
+      } else {
+        fail(`[${vp.label}] SiteSettings 基础信息 no horizontal overflow`, `delta=${overflowBasic}px`)
+      }
+
+      // Click SEO 与统计 tab and check Sitemap & IndexNow toolbar
+      await page.locator('.tabs-field__tab-button', { hasText: 'SEO 与统计' }).first().click()
+      await page.waitForSelector('[data-testid="seo-tools-bar"]', { timeout: 10000 })
+      const overflowSeo = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      if (overflowSeo <= 2) {
+        pass(`[${vp.label}] SiteSettings SEO tools bar renders cleanly`, `delta=${overflowSeo}px`)
+      } else {
+        fail(`[${vp.label}] SiteSettings SEO tools bar renders cleanly`, `delta=${overflowSeo}px`)
+      }
+
+      // Click 站内通知与发信 tab and check single-user option + history list
+      await page.locator('.tabs-field__tab-button', { hasText: '站内通知与发信' }).first().click()
+      await page.waitForSelector('[data-testid="recent-broadcast-history"]', { timeout: 10000 })
+      const hasSingleOption = await page.evaluate(() => {
+        return Array.from(document.querySelectorAll('select option')).some((o) => o.value === 'single')
+      })
+      const overflowNotify = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      if (hasSingleOption && overflowNotify <= 2) {
+        pass(`[${vp.label}] SiteSettings Notify single-user & history`, `delta=${overflowNotify}px`)
+      } else {
+        fail(`[${vp.label}] SiteSettings Notify single-user & history`, `hasSingle=${hasSingleOption}, delta=${overflowNotify}px`)
+      }
+
+      // 2. Maintenance deduplication & orphan whitelist text
+      await page.goto(`${BASE_URL}/admin/maintenance`, { waitUntil: 'networkidle', timeout: 30000 })
+      await page.waitForTimeout(400)
+      const maintCheck = await page.evaluate(() => {
+        const text = document.body.innerText || ''
+        const link = document.querySelector('a[href="/admin/globals/site-settings?tab=images"]')
+        const overflow = document.documentElement.scrollWidth - window.innerWidth
+        return {
+          hasSummary: text.includes('图片压缩策略'),
+          hasLink: Boolean(link),
+          hasWhitelist: text.includes('白名单保护'),
+          overflow,
+        }
+      })
+      if (maintCheck.hasSummary && maintCheck.hasLink && maintCheck.hasWhitelist && maintCheck.overflow <= 2) {
+        pass(`[${vp.label}] Maintenance deduplication & whitelist copy`, `delta=${maintCheck.overflow}px`)
+      } else {
+        fail(`[${vp.label}] Maintenance deduplication & whitelist copy`, JSON.stringify(maintCheck))
+      }
+
+      // 3. Desktop-only deep collection checks (galleries, media, orders, analytics)
+      if (vp.label === 'Desktop-1440') {
+        await page.goto(`${BASE_URL}/admin/collections/galleries`, { waitUntil: 'networkidle', timeout: 30000 })
+        const gHeading = await page.evaluate(() => (document.querySelector('h1')?.textContent || '').trim())
+        if (gHeading.includes('写真管理')) {
+          pass(`[${vp.label}] Galleries list heading is 写真管理`, `h1="${gHeading}"`)
+        } else {
+          fail(`[${vp.label}] Galleries list heading is 写真管理`, `h1="${gHeading}"`)
+        }
+
+        await page.goto(`${BASE_URL}/admin/collections/orders`, { waitUntil: 'networkidle', timeout: 30000 })
+        await page.waitForTimeout(300)
+        const ordersCheck = await page.evaluate(() => {
+          const createBtn = document.querySelector('.list-header__create-new-button')
+          const createHidden = !createBtn || window.getComputedStyle(createBtn).display === 'none'
+          return { createHidden }
+        })
+        if (ordersCheck.createHidden) {
+          pass(`[${vp.label}] Orders hides redundant create button`, 'hidden=true')
+        } else {
+          fail(`[${vp.label}] Orders hides redundant create button`, JSON.stringify(ordersCheck))
+        }
+
+        await page.goto(`${BASE_URL}/admin/analytics`, { waitUntil: 'networkidle', timeout: 30000 })
+        await page.waitForTimeout(800)
+        const analyticsCheck = await page.evaluate(() => {
+          const text = document.body.innerText || ''
+          return {
+            hasFullRedeemStatus: text.includes('已核销') && text.includes('可用') && text.includes('作废'),
+            hasPhotoChannel: text.includes('写真频道'),
+            hasOldGalleryChannel: text.includes('图集频道'),
+          }
+        })
+        if (analyticsCheck.hasFullRedeemStatus && analyticsCheck.hasPhotoChannel && !analyticsCheck.hasOldGalleryChannel) {
+          pass(`[${vp.label}] Analytics redeem breakdown & 写真频道 copy`, 'ok')
+        } else {
+          fail(`[${vp.label}] Analytics redeem breakdown & 写真频道 copy`, JSON.stringify(analyticsCheck))
+        }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
+    await runAdminAuditAndEnhancementsSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

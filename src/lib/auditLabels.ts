@@ -21,6 +21,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   update_webhook_alert: '更新告警推送',
   indexnow_test: 'IndexNow 测试',
   indexnow_batch: 'IndexNow 推送',
+  indexnow_push: 'IndexNow 主动推送',
+  refresh_sitemap: '刷新 Sitemap 缓存',
   image_settings_update: '更新压缩设置',
   bulk_content: '批量内容管理',
   schedule_action: '排期调整',

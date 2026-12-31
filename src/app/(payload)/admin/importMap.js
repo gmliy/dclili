@@ -50,6 +50,7 @@ import { SearchHasResultsCell as SearchHasResultsCell_66f708192a3b4c5d6e7f8091a2
 import { IntegrationsTestField as IntegrationsTestField_8a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d } from '../../../components/payload/IntegrationsTestField'
 import { OrderListActions as OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e } from '../../../components/payload/OrderListActions'
 import { SiteNotifyToolsField as SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f } from '../../../components/payload/SiteNotifyToolsField'
+import { SiteSeoToolsField as SiteSeoToolsField_bc4e5f6a7b8c9d0e1f2a3b4c5d6e7f80 } from '../../../components/payload/SiteSeoToolsField'
 import { TaxonomyCountCell as TaxonomyCountCell_d5e6f708192a3b4c5d6e7f8091a2b3c4 } from '../../../components/payload/TaxonomyCountCell'
 import { UserListActions as UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80 } from '../../../components/payload/UserListActions'
 import { UserVipExpiresCell as UserVipExpiresCell_ce6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b } from '../../../components/payload/UserVipExpiresCell'
@@ -114,6 +115,7 @@ export const importMap = {
   "/components/payload/IntegrationsTestField#IntegrationsTestField": IntegrationsTestField_8a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d,
   "/components/payload/OrderListActions#OrderListActions": OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e,
   "/components/payload/SiteNotifyToolsField#SiteNotifyToolsField": SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f,
+  "/components/payload/SiteSeoToolsField#SiteSeoToolsField": SiteSeoToolsField_bc4e5f6a7b8c9d0e1f2a3b4c5d6e7f80,
   "/components/payload/TaxonomyCountCell#TaxonomyCountCell": TaxonomyCountCell_d5e6f708192a3b4c5d6e7f8091a2b3c4,
   "/components/payload/UserListActions#UserListActions": UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80,
   "/components/payload/UserVipExpiresCell#UserVipExpiresCell": UserVipExpiresCell_ce6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b,
