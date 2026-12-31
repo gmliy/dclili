@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Expand, L
 import Link from 'next/link'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 
 import { lockBodyScroll } from '@/lib/scrollLock'
 
@@ -197,6 +197,34 @@ export function GalleryLightbox({
     if (items.length <= 1) return
     selectIndex(safeIndex + 1)
   }, [items.length, safeIndex, selectIndex])
+
+  const scrollToGalleryTop = useCallback(() => {
+    const headerHeight =
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--site-header-height')) || 56
+    const offset = Math.max(64, headerHeight + 8)
+    const topEl = viewerTopRef.current ?? streamTopRef.current
+    const targetTop = topEl
+      ? Math.max(0, topEl.getBoundingClientRect().top + window.scrollY - offset)
+      : 0
+    window.scrollTo({ top: targetTop, behavior: 'instant' as ScrollBehavior })
+  }, [])
+
+  const collapseVisibleItems = useCallback(
+    (mode: 'stream' | 'grid') => {
+      flushSync(() => {
+        if (mode === 'stream') {
+          setStreamVisibleCount(BATCH_INITIAL_COUNT)
+        } else {
+          setGridVisibleCount(BATCH_INITIAL_COUNT)
+        }
+      })
+      scrollToGalleryTop()
+      window.requestAnimationFrame(() => {
+        scrollToGalleryTop()
+      })
+    },
+    [scrollToGalleryTop],
+  )
 
   const switchBackToStage = useCallback(
     (visibleCount: number) => {
@@ -659,7 +687,6 @@ export function GalleryLightbox({
             const shownCount = Math.min(streamVisibleCount, items.length)
             const visibleStreamItems = items.slice(0, shownCount)
             const remaining = Math.max(0, items.length - shownCount)
-            const nextBatch = Math.min(BATCH_STEP_COUNT, remaining)
             const streamProgress = items.length > 0 ? (shownCount / items.length) * 100 : 100
 
             return (
@@ -726,6 +753,7 @@ export function GalleryLightbox({
 
                 {items.length > BATCH_INITIAL_COUNT && (
                   <div
+                    data-testid="gallery-footer-controls"
                     className="space-y-3 rounded-[14px] border px-3.5 py-4 text-center sm:px-4"
                     style={{
                       backgroundColor: 'var(--surface-subtle)',
@@ -756,11 +784,12 @@ export function GalleryLightbox({
                         <>
                           <button
                             type="button"
+                            data-testid="gallery-load-more"
                             onClick={() => setStreamVisibleCount((c) => Math.min(items.length, c + BATCH_STEP_COUNT))}
                             className="btn-primary h-8.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium sm:h-9 sm:px-4 sm:text-[12.5px]"
                           >
                             <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                            <span className="tabular-nums">加载更多 (+{nextBatch})</span>
+                            <span>加载更多</span>
                           </button>
                           <button
                             type="button"
@@ -775,11 +804,8 @@ export function GalleryLightbox({
                       {shownCount > BATCH_INITIAL_COUNT && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setStreamVisibleCount(BATCH_INITIAL_COUNT)
-                            const top = (streamTopRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 80
-                            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-                          }}
+                          data-testid="gallery-collapse"
+                          onClick={() => collapseVisibleItems('stream')}
                           className="btn-outline h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium sm:h-9 sm:px-3.5"
                         >
                           <ChevronUp className="h-3.5 w-3.5 shrink-0" />
@@ -793,7 +819,7 @@ export function GalleryLightbox({
                         onClick={() => switchBackToStage(shownCount)}
                         className="btn-ghost h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] sm:h-9"
                       >
-                        <span className="tabular-nums">从第 {shownCount} 张单张看</span>
+                        <span>单张浏览</span>
                       </button>
                     </div>
                   </div>
@@ -809,7 +835,6 @@ export function GalleryLightbox({
             const shownCount = Math.min(gridVisibleCount, items.length)
             const visibleGridItems = items.slice(0, shownCount)
             const remaining = Math.max(0, items.length - shownCount)
-            const nextBatch = Math.min(BATCH_STEP_COUNT, remaining)
             const gridProgress = items.length > 0 ? (shownCount / items.length) * 100 : 100
 
             return (
@@ -861,6 +886,7 @@ export function GalleryLightbox({
 
                 {items.length > BATCH_INITIAL_COUNT && (
                   <div
+                    data-testid="gallery-footer-controls"
                     className="space-y-3 rounded-[14px] border px-3.5 py-4 text-center sm:px-4"
                     style={{
                       backgroundColor: 'var(--surface-subtle)',
@@ -891,11 +917,12 @@ export function GalleryLightbox({
                         <>
                           <button
                             type="button"
+                            data-testid="gallery-load-more"
                             onClick={() => setGridVisibleCount((c) => Math.min(items.length, c + BATCH_STEP_COUNT))}
                             className="btn-primary h-8.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium sm:h-9 sm:px-4 sm:text-[12.5px]"
                           >
                             <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                            <span className="tabular-nums">加载更多 (+{nextBatch})</span>
+                            <span>加载更多</span>
                           </button>
                           <button
                             type="button"
@@ -910,11 +937,8 @@ export function GalleryLightbox({
                       {shownCount > BATCH_INITIAL_COUNT && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setGridVisibleCount(BATCH_INITIAL_COUNT)
-                            const top = (streamTopRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 80
-                            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-                          }}
+                          data-testid="gallery-collapse"
+                          onClick={() => collapseVisibleItems('grid')}
                           className="btn-outline h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] font-medium sm:h-9 sm:px-3.5"
                         >
                           <ChevronUp className="h-3.5 w-3.5 shrink-0" />
@@ -928,7 +952,7 @@ export function GalleryLightbox({
                         onClick={() => switchBackToStage(shownCount)}
                         className="btn-ghost h-8.5 whitespace-nowrap rounded-full px-3 text-[12px] sm:h-9"
                       >
-                        <span className="tabular-nums">从第 {shownCount} 张单张看</span>
+                        <span>单张浏览</span>
                       </button>
                     </div>
                   </div>

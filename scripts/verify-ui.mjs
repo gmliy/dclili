@@ -1245,11 +1245,11 @@ async function runFrontendPolishSuite(browser, token) {
       }
     }
 
-    // Seed 10 portrait galleries in this category; first has 18 images + explicit modelName, others have tag fallback (fills 2 full rows on xl:grid-cols-5)
+    // Seed 10 portrait galleries in this category; first has 36 images + explicit modelName, others have tag fallback (fills 2 full rows on xl:grid-cols-5)
     while (gallerySlugs.length < 10 && createdMediaId) {
       const idx = gallerySlugs.length + 1
       const slug = `ci-verify-gallery-${Date.now()}-${idx}`
-      const imageCount = idx === 1 ? 18 : 1
+      const imageCount = idx === 1 ? 36 : 1
       const createRes = await fetch(`${BASE_URL}/api/galleries`, {
         method: 'POST',
         headers: {
@@ -1888,7 +1888,74 @@ async function runFrontendPolishSuite(browser, token) {
         return Boolean(document.querySelector('[data-testid="gallery-toolbar-total"]')) || /共\s*\d+\s*张/.test(topBarText)
       })
 
-      // Assert clicking bottom "从第 15 张单张看" in stream mode scrolls back to top, lands on image 15, and centers filmstrip
+      // Assert stream mode footer copy ("加载更多" & "单张浏览", no "(+15)" / "从第 X 张单张看"), load >30 items & collapse back to 15 near gallery top
+      const streamFooterCheck = await page.evaluate(() => {
+        const footer = document.querySelector('[data-testid="gallery-footer-controls"]')
+        const loadMoreBtn = footer?.querySelector('[data-testid="gallery-load-more"]')
+        const switchBtn = footer?.querySelector('[data-testid="gallery-switch-to-stage-bottom"]')
+        const footerText = (footer?.textContent || '').trim()
+        const loadMoreText = (loadMoreBtn?.textContent || '').trim()
+        const switchText = (switchBtn?.textContent || '').trim()
+        return {
+          loadMoreText,
+          switchText,
+          hasLegacyPlus: /\(\+\d+\)/.test(footerText),
+          hasLegacySwitch: /从第\s*\d+\s*张单张看/.test(footerText),
+        }
+      })
+      if (
+        streamFooterCheck.loadMoreText === '加载更多' &&
+        streamFooterCheck.switchText === '单张浏览' &&
+        !streamFooterCheck.hasLegacyPlus &&
+        !streamFooterCheck.hasLegacySwitch
+      ) {
+        pass('[Desktop-1440] /galleries/[slug] stream footer copy clean', JSON.stringify(streamFooterCheck))
+      } else {
+        fail('[Desktop-1440] /galleries/[slug] stream footer copy clean', JSON.stringify(streamFooterCheck))
+      }
+
+      const streamLoadMoreBtn = page.locator('[data-testid="gallery-load-more"]').first()
+      await streamLoadMoreBtn.scrollIntoViewIfNeeded()
+      await streamLoadMoreBtn.click()
+      await page.waitForTimeout(150)
+      const streamAfter1 = await page.locator('[data-testid="gallery-stream-item"]').count()
+      await streamLoadMoreBtn.scrollIntoViewIfNeeded()
+      await streamLoadMoreBtn.click()
+      await page.waitForTimeout(150)
+      const streamAfter2 = await page.locator('[data-testid="gallery-stream-item"]').count()
+      const streamCollapseBtn = page.locator('[data-testid="gallery-collapse"]').first()
+      await streamCollapseBtn.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(100)
+      const streamScrollBeforeCollapse = await page.evaluate(() => Math.round(window.scrollY))
+      await streamCollapseBtn.click()
+      await page.waitForTimeout(250)
+      const streamAfterCollapse = await page.evaluate(() => {
+        const count = document.querySelectorAll('[data-testid="gallery-stream-item"]').length
+        const topBar = document.querySelector('[data-testid="gallery-top-bar"]')
+        const topBarTop = topBar ? Math.round(topBar.getBoundingClientRect().top) : -999
+        const scrollYAfter = Math.round(window.scrollY)
+        return { count, topBarTop, scrollYAfter }
+      })
+      if (
+        streamAfter1 === 30 &&
+        streamAfter2 > 30 &&
+        streamAfterCollapse.count === 15 &&
+        streamAfterCollapse.topBarTop >= 0 &&
+        streamAfterCollapse.topBarTop <= 220 &&
+        streamAfterCollapse.scrollYAfter < streamScrollBeforeCollapse
+      ) {
+        pass(
+          '[Desktop-1440] /galleries/[slug] stream collapse resets to 15 & scrolls to gallery top',
+          JSON.stringify({ streamAfter1, streamAfter2, streamScrollBeforeCollapse, ...streamAfterCollapse }),
+        )
+      } else {
+        fail(
+          '[Desktop-1440] /galleries/[slug] stream collapse resets to 15 & scrolls to gallery top',
+          JSON.stringify({ streamAfter1, streamAfter2, streamScrollBeforeCollapse, ...streamAfterCollapse }),
+        )
+      }
+
+      // Assert clicking bottom "单张浏览" in stream mode scrolls back to top, lands on image 15, and centers filmstrip
       const bottomSwitchBtn = page.locator('[data-testid="gallery-switch-to-stage-bottom"]').first()
       await bottomSwitchBtn.waitFor({ state: 'visible', timeout: 5000 })
       const bottomSwitchText = (await bottomSwitchBtn.innerText()).trim()
@@ -1922,7 +1989,7 @@ async function runFrontendPolishSuite(browser, token) {
         }
       })
       const switchBackOk =
-        bottomSwitchText.includes('从第 15 张单张看') &&
+        bottomSwitchText === '单张浏览' &&
         switchBackCheck.counterText.startsWith('15 /') &&
         switchBackCheck.topBarTop >= 0 &&
         switchBackCheck.topBarTop <= 220 &&
@@ -1953,6 +2020,70 @@ async function runFrontendPolishSuite(browser, token) {
         const cols = list ? getComputedStyle(list).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length : 0
         return { items, cols }
       })
+      const gridFooterCheck = await page.evaluate(() => {
+        const footer = document.querySelector('[data-testid="gallery-footer-controls"]')
+        const loadMoreBtn = footer?.querySelector('[data-testid="gallery-load-more"]')
+        const switchBtn = footer?.querySelector('[data-testid="gallery-switch-to-stage-bottom"]')
+        const footerText = (footer?.textContent || '').trim()
+        return {
+          loadMoreText: (loadMoreBtn?.textContent || '').trim(),
+          switchText: (switchBtn?.textContent || '').trim(),
+          hasLegacyPlus: /\(\+\d+\)/.test(footerText),
+          hasLegacySwitch: /从第\s*\d+\s*张单张看/.test(footerText),
+        }
+      })
+      if (
+        gridFooterCheck.loadMoreText === '加载更多' &&
+        gridFooterCheck.switchText === '单张浏览' &&
+        !gridFooterCheck.hasLegacyPlus &&
+        !gridFooterCheck.hasLegacySwitch
+      ) {
+        pass('[Desktop-1440] /galleries/[slug] grid footer copy clean', JSON.stringify(gridFooterCheck))
+      } else {
+        fail('[Desktop-1440] /galleries/[slug] grid footer copy clean', JSON.stringify(gridFooterCheck))
+      }
+
+      const gridLoadMoreBtn = page.locator('[data-testid="gallery-load-more"]').first()
+      await gridLoadMoreBtn.scrollIntoViewIfNeeded()
+      await gridLoadMoreBtn.click()
+      await page.waitForTimeout(150)
+      const gridAfter1 = await page.locator('[data-testid="gallery-grid-item"]').count()
+      await gridLoadMoreBtn.scrollIntoViewIfNeeded()
+      await gridLoadMoreBtn.click()
+      await page.waitForTimeout(150)
+      const gridAfter2 = await page.locator('[data-testid="gallery-grid-item"]').count()
+      const gridCollapseBtn = page.locator('[data-testid="gallery-collapse"]').first()
+      await gridCollapseBtn.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(100)
+      const gridScrollBeforeCollapse = await page.evaluate(() => Math.round(window.scrollY))
+      await gridCollapseBtn.click()
+      await page.waitForTimeout(250)
+      const gridAfterCollapse = await page.evaluate(() => {
+        const count = document.querySelectorAll('[data-testid="gallery-grid-item"]').length
+        const topBar = document.querySelector('[data-testid="gallery-top-bar"]')
+        const topBarTop = topBar ? Math.round(topBar.getBoundingClientRect().top) : -999
+        const scrollYAfter = Math.round(window.scrollY)
+        return { count, topBarTop, scrollYAfter }
+      })
+      if (
+        gridAfter1 === 30 &&
+        gridAfter2 > 30 &&
+        gridAfterCollapse.count === 15 &&
+        gridAfterCollapse.topBarTop >= 0 &&
+        gridAfterCollapse.topBarTop <= 220 &&
+        gridAfterCollapse.scrollYAfter < gridScrollBeforeCollapse
+      ) {
+        pass(
+          '[Desktop-1440] /galleries/[slug] grid collapse resets to 15 & scrolls to gallery top',
+          JSON.stringify({ gridAfter1, gridAfter2, gridScrollBeforeCollapse, ...gridAfterCollapse }),
+        )
+      } else {
+        fail(
+          '[Desktop-1440] /galleries/[slug] grid collapse resets to 15 & scrolls to gallery top',
+          JSON.stringify({ gridAfter1, gridAfter2, gridScrollBeforeCollapse, ...gridAfterCollapse }),
+        )
+      }
+
       await switcher.locator('button[data-gallery-mode="stage"]').click()
       await page.waitForTimeout(100)
       const pcModesOk =
@@ -3202,7 +3333,7 @@ async function runFrontendPolishSuite(browser, token) {
           }
         }
 
-        // Mobile (375px): gallery 3-mode viewer (单张 / 连看 / 缩略图) & 15-item initial batch
+        // Mobile (375px): gallery 3-mode viewer (单张 / 连看 / 缩略图), footer copy & collapse reset to 15 near top
         if (multiImageGallerySlug) {
           await vpPage.goto(`${BASE_URL}/galleries/${encodeURIComponent(multiImageGallerySlug)}`, { waitUntil: 'networkidle' })
           const mSwitcher = vpPage.locator('[data-testid="gallery-mode-switcher"]')
@@ -3211,6 +3342,71 @@ async function runFrontendPolishSuite(browser, token) {
           await mSwitcher.locator('button[data-gallery-mode="stream"]').click()
           await vpPage.waitForTimeout(150)
           const mStreamCount = await vpPage.locator('[data-testid="gallery-stream-item"]').count()
+
+          const mStreamFooterCheck = await vpPage.evaluate(() => {
+            const footer = document.querySelector('[data-testid="gallery-footer-controls"]')
+            const loadMoreBtn = footer?.querySelector('[data-testid="gallery-load-more"]')
+            const switchBtn = footer?.querySelector('[data-testid="gallery-switch-to-stage-bottom"]')
+            const footerText = (footer?.textContent || '').trim()
+            return {
+              loadMoreText: (loadMoreBtn?.textContent || '').trim(),
+              switchText: (switchBtn?.textContent || '').trim(),
+              hasLegacyPlus: /\(\+\d+\)/.test(footerText),
+              hasLegacySwitch: /从第\s*\d+\s*张单张看/.test(footerText),
+            }
+          })
+          if (
+            mStreamFooterCheck.loadMoreText === '加载更多' &&
+            mStreamFooterCheck.switchText === '单张浏览' &&
+            !mStreamFooterCheck.hasLegacyPlus &&
+            !mStreamFooterCheck.hasLegacySwitch
+          ) {
+            pass(`[Frontend ${vp.name}px] /galleries/[slug] stream footer copy clean`, JSON.stringify(mStreamFooterCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] /galleries/[slug] stream footer copy clean`, JSON.stringify(mStreamFooterCheck))
+          }
+
+          const mStreamLoadMore = vpPage.locator('[data-testid="gallery-load-more"]').first()
+          await mStreamLoadMore.scrollIntoViewIfNeeded()
+          await mStreamLoadMore.click()
+          await vpPage.waitForTimeout(150)
+          const mStreamAfter1 = await vpPage.locator('[data-testid="gallery-stream-item"]').count()
+          await mStreamLoadMore.scrollIntoViewIfNeeded()
+          await mStreamLoadMore.click()
+          await vpPage.waitForTimeout(150)
+          const mStreamAfter2 = await vpPage.locator('[data-testid="gallery-stream-item"]').count()
+          const mStreamCollapse = vpPage.locator('[data-testid="gallery-collapse"]').first()
+          await mStreamCollapse.scrollIntoViewIfNeeded()
+          await vpPage.waitForTimeout(100)
+          const mStreamScrollBefore = await vpPage.evaluate(() => Math.round(window.scrollY))
+          await mStreamCollapse.click()
+          await vpPage.waitForTimeout(250)
+          const mStreamAfterCollapse = await vpPage.evaluate(() => {
+            const count = document.querySelectorAll('[data-testid="gallery-stream-item"]').length
+            const topBar = document.querySelector('[data-testid="gallery-top-bar"]')
+            const topBarTop = topBar ? Math.round(topBar.getBoundingClientRect().top) : -999
+            const scrollYAfter = Math.round(window.scrollY)
+            return { count, topBarTop, scrollYAfter }
+          })
+          if (
+            mStreamAfter1 === 30 &&
+            mStreamAfter2 > 30 &&
+            mStreamAfterCollapse.count === 15 &&
+            mStreamAfterCollapse.topBarTop >= 0 &&
+            mStreamAfterCollapse.topBarTop <= 220 &&
+            mStreamAfterCollapse.scrollYAfter < mStreamScrollBefore
+          ) {
+            pass(
+              `[Frontend ${vp.name}px] /galleries/[slug] stream collapse resets to 15 & scrolls to gallery top`,
+              JSON.stringify({ mStreamAfter1, mStreamAfter2, mStreamScrollBefore, ...mStreamAfterCollapse }),
+            )
+          } else {
+            fail(
+              `[Frontend ${vp.name}px] /galleries/[slug] stream collapse resets to 15 & scrolls to gallery top`,
+              JSON.stringify({ mStreamAfter1, mStreamAfter2, mStreamScrollBefore, ...mStreamAfterCollapse }),
+            )
+          }
+
           await mSwitcher.locator('button[data-gallery-mode="grid"]').click()
           await vpPage.waitForTimeout(150)
           const mGridMetrics = await vpPage.evaluate(() => {
@@ -3219,6 +3415,71 @@ async function runFrontendPolishSuite(browser, token) {
             const cols = list ? getComputedStyle(list).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length : 0
             return { items, cols }
           })
+
+          const mGridFooterCheck = await vpPage.evaluate(() => {
+            const footer = document.querySelector('[data-testid="gallery-footer-controls"]')
+            const loadMoreBtn = footer?.querySelector('[data-testid="gallery-load-more"]')
+            const switchBtn = footer?.querySelector('[data-testid="gallery-switch-to-stage-bottom"]')
+            const footerText = (footer?.textContent || '').trim()
+            return {
+              loadMoreText: (loadMoreBtn?.textContent || '').trim(),
+              switchText: (switchBtn?.textContent || '').trim(),
+              hasLegacyPlus: /\(\+\d+\)/.test(footerText),
+              hasLegacySwitch: /从第\s*\d+\s*张单张看/.test(footerText),
+            }
+          })
+          if (
+            mGridFooterCheck.loadMoreText === '加载更多' &&
+            mGridFooterCheck.switchText === '单张浏览' &&
+            !mGridFooterCheck.hasLegacyPlus &&
+            !mGridFooterCheck.hasLegacySwitch
+          ) {
+            pass(`[Frontend ${vp.name}px] /galleries/[slug] grid footer copy clean`, JSON.stringify(mGridFooterCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] /galleries/[slug] grid footer copy clean`, JSON.stringify(mGridFooterCheck))
+          }
+
+          const mGridLoadMore = vpPage.locator('[data-testid="gallery-load-more"]').first()
+          await mGridLoadMore.scrollIntoViewIfNeeded()
+          await mGridLoadMore.click()
+          await vpPage.waitForTimeout(150)
+          const mGridAfter1 = await vpPage.locator('[data-testid="gallery-grid-item"]').count()
+          await mGridLoadMore.scrollIntoViewIfNeeded()
+          await mGridLoadMore.click()
+          await vpPage.waitForTimeout(150)
+          const mGridAfter2 = await vpPage.locator('[data-testid="gallery-grid-item"]').count()
+          const mGridCollapse = vpPage.locator('[data-testid="gallery-collapse"]').first()
+          await mGridCollapse.scrollIntoViewIfNeeded()
+          await vpPage.waitForTimeout(100)
+          const mGridScrollBefore = await vpPage.evaluate(() => Math.round(window.scrollY))
+          await mGridCollapse.click()
+          await vpPage.waitForTimeout(250)
+          const mGridAfterCollapse = await vpPage.evaluate(() => {
+            const count = document.querySelectorAll('[data-testid="gallery-grid-item"]').length
+            const topBar = document.querySelector('[data-testid="gallery-top-bar"]')
+            const topBarTop = topBar ? Math.round(topBar.getBoundingClientRect().top) : -999
+            const scrollYAfter = Math.round(window.scrollY)
+            return { count, topBarTop, scrollYAfter }
+          })
+          if (
+            mGridAfter1 === 30 &&
+            mGridAfter2 > 30 &&
+            mGridAfterCollapse.count === 15 &&
+            mGridAfterCollapse.topBarTop >= 0 &&
+            mGridAfterCollapse.topBarTop <= 220 &&
+            mGridAfterCollapse.scrollYAfter < mGridScrollBefore
+          ) {
+            pass(
+              `[Frontend ${vp.name}px] /galleries/[slug] grid collapse resets to 15 & scrolls to gallery top`,
+              JSON.stringify({ mGridAfter1, mGridAfter2, mGridScrollBefore, ...mGridAfterCollapse }),
+            )
+          } else {
+            fail(
+              `[Frontend ${vp.name}px] /galleries/[slug] grid collapse resets to 15 & scrolls to gallery top`,
+              JSON.stringify({ mGridAfter1, mGridAfter2, mGridScrollBefore, ...mGridAfterCollapse }),
+            )
+          }
+
           if (
             mModeTexts.join('|') === '单张|连看|缩略图' &&
             mStreamCount === 15 &&
