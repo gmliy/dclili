@@ -17,6 +17,7 @@ type AnalyticsData = {
     codesTotal: number
     codesUsed: number
     codesUnused: number
+    codesDisabled?: number
     redeemRate: number
     vipRenewal?: {
       totalPayingUsers: number
@@ -1322,7 +1323,10 @@ export function AdminAnalyticsPanel({
             {conversion.redeemRate}%
           </p>
           <p className="tabular-nums mt-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
-            已核销 {conversion.codesUsed} / 总计 {conversion.codesTotal}（余 {conversion.codesUnused}）
+            已核销 {conversion.codesUsed} · 可用 {conversion.codesUnused} · 作废{' '}
+            {conversion.codesDisabled ??
+              Math.max(0, conversion.codesTotal - conversion.codesUsed - conversion.codesUnused)}{' '}
+            / 总计 {conversion.codesTotal}
           </p>
         </div>
 
@@ -1399,7 +1403,7 @@ export function AdminAnalyticsPanel({
           {(
             [
               { key: 'videos', label: '视频频道', stat: data.contentDistribution.videos },
-              { key: 'galleries', label: '图集频道', stat: data.contentDistribution.galleries },
+              { key: 'galleries', label: '写真频道', stat: data.contentDistribution.galleries },
               { key: 'articles', label: '专栏文章', stat: data.contentDistribution.articles },
             ] as const
           ).map(({ key, label, stat }) => {

@@ -43,13 +43,13 @@ export const Galleries: CollectionConfig = {
   slug: 'galleries',
   defaultSort: '-publishedAt',
   labels: {
-    singular: '图集',
-    plural: '图集管理',
+    singular: '写真',
+    plural: '写真管理',
   },
   admin: {
     useAsTitle: 'title',
     group: '内容管理',
-    defaultColumns: ['title', 'galleryType', 'isPinned', 'accessLevel', 'likeCount', 'status', 'publishedAt'],
+    defaultColumns: ['coverImage', 'title', 'category', 'modelName', 'imageCount', 'viewCount', 'accessLevel', 'status', 'publishedAt'],
     components: {
       edit: {
         beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
@@ -285,6 +285,11 @@ export const Galleries: CollectionConfig = {
       label: '封面图',
       type: 'upload',
       relationTo: 'media',
+      admin: {
+        components: {
+          Cell: '/components/payload/ContentCoverCell#ContentCoverCell',
+        },
+      },
     },
     {
       name: 'description',

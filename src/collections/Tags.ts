@@ -13,7 +13,7 @@ export const Tags: CollectionConfig = {
   admin: {
     useAsTitle: 'name',
     group: '媒体与分类',
-    defaultColumns: ['name', 'slug', 'description', 'updatedAt'],
+    defaultColumns: ['name', 'slug', 'contentCount', 'description', 'updatedAt'],
   },
   access: {
     read: () => true,
@@ -56,6 +56,16 @@ export const Tags: CollectionConfig = {
       },
       admin: {
         description: '留空将根据标签名称自动生成',
+      },
+    },
+    {
+      name: 'contentCount',
+      label: '关联内容数',
+      type: 'ui',
+      admin: {
+        components: {
+          Cell: '/components/payload/TaxonomyCountCell#TaxonomyCountCell',
+        },
       },
     },
     {

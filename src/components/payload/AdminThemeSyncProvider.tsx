@@ -33,7 +33,7 @@ const THEME_LABELS: Record<ThemePreference, { label: string; next: string }> = {
 
 const COLLECTION_CREATE_LABELS: Record<string, string> = {
   videos: '新建视频',
-  galleries: '新建图集',
+  galleries: '新建写真',
   articles: '新建文章',
   series: '新建专题',
   media: '上传媒体',
@@ -101,15 +101,42 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     }
   }, [setTheme, syncFromStorage])
 
-  // 精细化集合列表页的新建动词与分页计数文案（如「上传媒体」「新建视频」「共 3 条」）
+  // 精细化集合列表页的新建动词与分页计数文案（如「上传媒体」「新建视频」「共 3 条」）、订单空状态引导
   useEffect(() => {
     if (typeof document === 'undefined') return
     const match = pathname.match(/^\/admin\/collections\/([^/]+)\/?$/)
     const slug = match?.[1] || ''
+    if (slug) {
+      document.body.setAttribute('data-admin-collection', slug)
+    } else {
+      document.body.removeAttribute('data-admin-collection')
+    }
     const createVerb = slug ? COLLECTION_CREATE_LABELS[slug] : ''
 
     const applyEnhancements = () => {
-      if (createVerb) {
+      if (slug === 'orders') {
+        const noResults = document.querySelector<HTMLElement>('.collection-list__no-results')
+        if (noResults && noResults.getAttribute('data-dc-orders-empty') !== '1') {
+          noResults.setAttribute('data-dc-orders-empty', '1')
+          const p = noResults.querySelector('p')
+          if (p) {
+            p.textContent =
+              '暂无支付订单。真实订单由用户在前台购买会员时自动产生；可先配置会员套餐，或使用上方「订单对账与补单」处理异常订单。'
+          }
+          const btn = noResults.querySelector<HTMLAnchorElement | HTMLButtonElement>('.btn, a.btn')
+          if (btn) {
+            if (btn.tagName === 'A') {
+              btn.setAttribute('href', '/admin/collections/plans')
+            } else {
+              btn.onclick = () => {
+                window.location.href = '/admin/collections/plans'
+              }
+            }
+            const labelEl = btn.querySelector<HTMLElement>('.btn__label') || btn
+            labelEl.textContent = '前往配置会员套餐'
+          }
+        }
+      } else if (createVerb) {
         const headerBtns = document.querySelectorAll<HTMLElement>(
           '.list-header__create-new-button, .collection-list__no-results .btn, .collection-list__no-results a.btn',
         )
@@ -144,7 +171,60 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
     applyEnhancements()
     const observer = new MutationObserver(applyEnhancements)
     observer.observe(document.body, { childList: true, subtree: true })
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      document.body.removeAttribute('data-admin-collection')
+    }
+  }, [pathname])
+
+  // /admin/globals/site-settings 默认落回第 1 个 Tab「基础信息」，支持 ?tab=images 等显式直达
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return
+    if (pathname !== '/admin/globals/site-settings') return
+
+    const params = new URLSearchParams(window.location.search)
+    const tabParam = (params.get('tab') || '').trim().toLowerCase()
+    const TAB_LABEL_MAP: Record<string, string> = {
+      basic: '基础信息',
+      security: '注册与风控',
+      announcement: '公告与导航',
+      home: '首页推荐',
+      seo: 'SEO 与统计',
+      images: '图片与导入',
+      notify: '站内通知与发信',
+    }
+    const targetLabel = TAB_LABEL_MAP[tabParam] || '基础信息'
+    let settled = false
+
+    const trySelectTargetTab = () => {
+      if (settled) return true
+      const buttons = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.tabs-field__tabs .tabs-field__tab-button'),
+      )
+      if (buttons.length === 0) return false
+      const targetBtn =
+        buttons.find((btn) => (btn.textContent || '').trim().includes(targetLabel)) || buttons[0]
+      if (!targetBtn) return false
+      settled = true
+      if (!targetBtn.classList.contains('tabs-field__tab-button--active')) {
+        targetBtn.click()
+      }
+      return true
+    }
+
+    if (trySelectTargetTab()) return
+
+    const observer = new MutationObserver(() => {
+      if (trySelectTargetTab()) {
+        observer.disconnect()
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    const timer = window.setTimeout(() => observer.disconnect(), 4000)
+    return () => {
+      window.clearTimeout(timer)
+      observer.disconnect()
+    }
   }, [pathname])
 
   const isAuthPage = AUTH_ROUTE_PATTERNS.some((p) => pathname === p || pathname.startsWith(`${p}/`))

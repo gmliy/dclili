@@ -29,7 +29,7 @@ export const Categories: CollectionConfig = {
   admin: {
     useAsTitle: 'name',
     group: '媒体与分类',
-    defaultColumns: ['name', 'slug', 'isFeatured', 'sortOrder', 'updatedAt'],
+    defaultColumns: ['name', 'slug', 'contentCount', 'isFeatured', 'sortOrder', 'updatedAt'],
   },
   access: {
     read: () => true,
@@ -91,6 +91,16 @@ export const Categories: CollectionConfig = {
       },
       admin: {
         description: '留空将根据分类名称自动生成，前台访问路径为 /<slug>（不可使用系统保留路径）',
+      },
+    },
+    {
+      name: 'contentCount',
+      label: '关联内容数',
+      type: 'ui',
+      admin: {
+        components: {
+          Cell: '/components/payload/TaxonomyCountCell#TaxonomyCountCell',
+        },
       },
     },
     {

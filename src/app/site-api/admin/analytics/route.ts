@@ -794,6 +794,7 @@ export async function GET(request: Request) {
       codesTotal,
       codesUsed,
       codesUnused,
+      codesDisabled,
       schedVideos,
       schedGalleries,
       schedArticles,
@@ -835,6 +836,11 @@ export async function GET(request: Request) {
       payload.count({
         collection: 'redeem-codes',
         where: { status: { equals: 'unused' } },
+        overrideAccess: true,
+      }),
+      payload.count({
+        collection: 'redeem-codes',
+        where: { status: { equals: 'disabled' } },
         overrideAccess: true,
       }),
       payload.find({
@@ -1256,6 +1262,7 @@ export async function GET(request: Request) {
           codesTotal: codesTotal.totalDocs,
           codesUsed: codesUsed.totalDocs,
           codesUnused: codesUnused.totalDocs,
+          codesDisabled: codesDisabled.totalDocs,
           redeemRate,
           vipRenewal: orderStats.vipRenewal,
         },

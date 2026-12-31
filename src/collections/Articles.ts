@@ -33,6 +33,7 @@ function extractArticleMediaIds(doc: {
 
 export const Articles: CollectionConfig = {
   slug: 'articles',
+  defaultSort: '-publishedAt',
   labels: {
     singular: '文章',
     plural: '文章管理',
@@ -40,7 +41,7 @@ export const Articles: CollectionConfig = {
   admin: {
     useAsTitle: 'title',
     group: '内容管理',
-    defaultColumns: ['title', 'isPinned', 'accessLevel', 'likeCount', 'status', 'publishedAt'],
+    defaultColumns: ['coverImage', 'title', 'category', 'viewCount', 'accessLevel', 'status', 'publishedAt'],
     components: {
       edit: {
         beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
@@ -250,6 +251,11 @@ export const Articles: CollectionConfig = {
       label: '封面图',
       type: 'upload',
       relationTo: 'media',
+      admin: {
+        components: {
+          Cell: '/components/payload/ContentCoverCell#ContentCoverCell',
+        },
+      },
     },
     {
       name: 'summary',

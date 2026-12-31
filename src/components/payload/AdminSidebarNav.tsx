@@ -10,7 +10,7 @@ type CustomNavProps = ServerProps & {
 }
 
 const SHORT_COL_LABELS: Record<string, string> = {
-  galleries: '写真',
+  galleries: '写真管理',
   videos: '视频',
   articles: '文章',
   categories: '分类',

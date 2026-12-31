@@ -31,10 +31,13 @@ import { AuditActionCell as AuditActionCell_11a2b3c4d5e6f708192a3b4c5d6e7f80 } f
 import { AuditSummaryCell as AuditSummaryCell_22b3c4d5e6f708192a3b4c5d6e7f8091 } from '../../../components/payload/AuditSummaryCell'
 import { AuditTargetTypeCell as AuditTargetTypeCell_33c4d5e6f708192a3b4c5d6e7f8091a2 } from '../../../components/payload/AuditTargetTypeCell'
 import { CommentUserCell as CommentUserCell_c1a2b3d4e5f60718293a4b5c6d7e8f90 } from '../../../components/payload/CommentUserCell'
+import { ContentCoverCell as ContentCoverCell_a2b3c4d5e6f708192a3b4c5d6e7f8091 } from '../../../components/payload/ContentCoverCell'
 import { DocumentPreviewButton as DocumentPreviewButton_2b4c6d8e0f1a3b5c7d9e0f1a2b3c4d5e } from '../../../components/payload/DocumentPreviewButton'
 import { EncryptedSecretField as EncryptedSecretField_e1f2a3b4c5d6e7f8091a2b3c4d5e6f70 } from '../../../components/payload/EncryptedSecretField'
 import { EngagementTargetCell as EngagementTargetCell_44d5e6f708192a3b4c5d6e7f8091a2b3 } from '../../../components/payload/EngagementTargetCell'
 import { FieldCopyAction as FieldCopyAction_3c5d7e9f1a2b4c6d8e0f1a2b3c4d5e6f } from '../../../components/payload/FieldCopyAction'
+import { MediaFilesizeCell as MediaFilesizeCell_b3c4d5e6f708192a3b4c5d6e7f8091a2 } from '../../../components/payload/MediaFilesizeCell'
+import { MediaThumbnailCell as MediaThumbnailCell_c4d5e6f708192a3b4c5d6e7f8091a2b3 } from '../../../components/payload/MediaThumbnailCell'
 import { RedeemCodeCell as RedeemCodeCell_4d6e8f0a2b3c5d7e9f0a1b2c3d4e5f60 } from '../../../components/payload/RedeemCodeCell'
 import { RedeemDurationCell as RedeemDurationCell_5c7d9e1f2a3b4c5d6e7f8a9b0c1d2e3f } from '../../../components/payload/RedeemDurationCell'
 import { RedeemListActions as RedeemListActions_5e7f9a1b3c4d6e8f0a1b2c3d4e5f6071 } from '../../../components/payload/RedeemListActions'
@@ -47,6 +50,7 @@ import { SearchHasResultsCell as SearchHasResultsCell_66f708192a3b4c5d6e7f8091a2
 import { IntegrationsTestField as IntegrationsTestField_8a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d } from '../../../components/payload/IntegrationsTestField'
 import { OrderListActions as OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e } from '../../../components/payload/OrderListActions'
 import { SiteNotifyToolsField as SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f } from '../../../components/payload/SiteNotifyToolsField'
+import { TaxonomyCountCell as TaxonomyCountCell_d5e6f708192a3b4c5d6e7f8091a2b3c4 } from '../../../components/payload/TaxonomyCountCell'
 import { UserListActions as UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80 } from '../../../components/payload/UserListActions'
 import { UserVipExpiresCell as UserVipExpiresCell_ce6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b } from '../../../components/payload/UserVipExpiresCell'
 import { AnalyticsView as AnalyticsView_ce5f6a7b8c9d0e1f2a3b4c5d6e7f8091 } from '../../../components/payload/views/AnalyticsView'
@@ -91,10 +95,13 @@ export const importMap = {
   "/components/payload/AuditSummaryCell#AuditSummaryCell": AuditSummaryCell_22b3c4d5e6f708192a3b4c5d6e7f8091,
   "/components/payload/AuditTargetTypeCell#AuditTargetTypeCell": AuditTargetTypeCell_33c4d5e6f708192a3b4c5d6e7f8091a2,
   "/components/payload/CommentUserCell#CommentUserCell": CommentUserCell_c1a2b3d4e5f60718293a4b5c6d7e8f90,
+  "/components/payload/ContentCoverCell#ContentCoverCell": ContentCoverCell_a2b3c4d5e6f708192a3b4c5d6e7f8091,
   "/components/payload/DocumentPreviewButton#DocumentPreviewButton": DocumentPreviewButton_2b4c6d8e0f1a3b5c7d9e0f1a2b3c4d5e,
   "/components/payload/EncryptedSecretField#EncryptedSecretField": EncryptedSecretField_e1f2a3b4c5d6e7f8091a2b3c4d5e6f70,
   "/components/payload/EngagementTargetCell#EngagementTargetCell": EngagementTargetCell_44d5e6f708192a3b4c5d6e7f8091a2b3,
   "/components/payload/FieldCopyAction#FieldCopyAction": FieldCopyAction_3c5d7e9f1a2b4c6d8e0f1a2b3c4d5e6f,
+  "/components/payload/MediaFilesizeCell#MediaFilesizeCell": MediaFilesizeCell_b3c4d5e6f708192a3b4c5d6e7f8091a2,
+  "/components/payload/MediaThumbnailCell#MediaThumbnailCell": MediaThumbnailCell_c4d5e6f708192a3b4c5d6e7f8091a2b3,
   "/components/payload/RedeemCodeCell#RedeemCodeCell": RedeemCodeCell_4d6e8f0a2b3c5d7e9f0a1b2c3d4e5f60,
   "/components/payload/RedeemDurationCell#RedeemDurationCell": RedeemDurationCell_5c7d9e1f2a3b4c5d6e7f8a9b0c1d2e3f,
   "/components/payload/RedeemListActions#RedeemListActions": RedeemListActions_5e7f9a1b3c4d6e8f0a1b2c3d4e5f6071,
@@ -107,6 +114,7 @@ export const importMap = {
   "/components/payload/IntegrationsTestField#IntegrationsTestField": IntegrationsTestField_8a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d,
   "/components/payload/OrderListActions#OrderListActions": OrderListActions_9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e,
   "/components/payload/SiteNotifyToolsField#SiteNotifyToolsField": SiteNotifyToolsField_ac3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f,
+  "/components/payload/TaxonomyCountCell#TaxonomyCountCell": TaxonomyCountCell_d5e6f708192a3b4c5d6e7f8091a2b3c4,
   "/components/payload/UserListActions#UserListActions": UserListActions_bd4e5f6a7b8c9d0e1f2a3b4c5d6e7f80,
   "/components/payload/UserVipExpiresCell#UserVipExpiresCell": UserVipExpiresCell_ce6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b,
   "/components/payload/views/AnalyticsView#AnalyticsView": AnalyticsView_ce5f6a7b8c9d0e1f2a3b4c5d6e7f8091,

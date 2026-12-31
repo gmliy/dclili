@@ -9,7 +9,7 @@ export const SiteSettings: GlobalConfig = {
   label: '站点设置',
   admin: {
     group: '系统管理',
-    description: '按功能分栏管理全站基础信息、注册与风控、公告导航、首页推荐、SEO 统计与图片导入策略，保存后即时生效。',
+    description: '按功能分栏管理全站基础信息、注册与风控、公告导航、首页推荐、SEO 统计、图片导入策略与站内通知与发信，保存后即时生效。',
   },
   access: {
     read: () => true,
@@ -337,7 +337,7 @@ export const SiteSettings: GlobalConfig = {
                   type: 'text',
                   admin: {
                     condition: (_data, siblingData) => (siblingData?.linkType || 'custom') !== 'category',
-                    placeholder: '例如：/videos 或 /portrait 或 https://...',
+                    placeholder: '例如：/videos 或 /photos 或 https://...',
                   },
                   validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) => {
                     if ((siblingData?.linkType || 'custom') !== 'category') {
@@ -1046,7 +1046,7 @@ export const SiteSettings: GlobalConfig = {
         },
         {
           label: '站内通知与发信',
-          description: '群发全站/VIP/普通会员站内通知，以及发信通道测试（无需点击底部保存按钮）。',
+          description: '群发全站/VIP/普通会员站内通知，以及发信通道测试（无需点击顶部保存按钮）。',
           fields: [
             {
               name: 'siteNotifyToolsPanel',

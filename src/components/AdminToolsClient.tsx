@@ -3863,138 +3863,44 @@ export function AdminToolsClient({
           {inspectSubTab === 'media' && (
         <div className="space-y-4">
           <div
-            className="space-y-4 rounded-[10px] border p-4 sm:p-5"
+            className="flex flex-col justify-between gap-3 rounded-[10px] border p-4 sm:flex-row sm:items-center sm:p-5"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div className="min-w-0">
-                <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
-                  <Wrench className="h-4 w-4 shrink-0" />
-                  压缩参数设置
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-pretty" style={{ color: 'var(--text-muted)' }}>
-                  控制单图上传、压缩包导入与历史大图压缩的画质和尺寸。
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busyKey === 'save-img-cfg'}
-                onClick={() => void handleSaveImageSettings()}
-                className="touch-manipulation inline-flex min-h-9 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-4 text-xs font-medium disabled:opacity-50 sm:w-auto"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-              >
-                {busyKey === 'save-img-cfg' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                保存设置
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="min-w-0 space-y-1.5">
-                <label className="block text-xs font-medium" style={{ color: 'var(--text)' }}>
-                  最大长边像素（800 ~ 4096 px）
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="number"
-                    min={800}
-                    max={4096}
-                    step={100}
-                    value={imgCfg.maxDimension}
-                    onChange={(e) => setImgCfg((prev) => ({ ...prev, maxDimension: Number(e.target.value) || 2400 }))}
-                    className="h-9 w-24 shrink-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
-                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {[1600, 1920, 2400, 3200].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setImgCfg((prev) => ({ ...prev, maxDimension: preset }))}
-                        className="touch-manipulation min-h-8 rounded-[6px] border px-2.5 text-xs sm:min-h-7 sm:px-2 sm:text-[11px]"
-                        style={{
-                          borderColor: imgCfg.maxDimension === preset ? 'var(--accent)' : 'var(--border)',
-                          backgroundColor: imgCfg.maxDimension === preset ? 'var(--surface-subtle)' : 'var(--surface)',
-                          color: imgCfg.maxDimension === preset ? 'var(--text)' : 'var(--text-muted)',
-                        }}
-                      >
-                        {preset}px
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="min-w-0 space-y-1.5">
-                <label className="block text-xs font-medium" style={{ color: 'var(--text)' }}>
-                  WebP 压缩画质：<strong className="tabular-nums">{imgCfg.webpQuality}%</strong>（推荐 75 ~ 82）
-                </label>
-                <input
-                  type="range"
-                  min={50}
-                  max={95}
-                  step={1}
-                  value={imgCfg.webpQuality}
-                  onChange={(e) => setImgCfg((prev) => ({ ...prev, webpQuality: Number(e.target.value) }))}
-                  className="w-full accent-[var(--accent)]"
-                />
+            <div className="min-w-0 space-y-2">
+              <h2 className="flex items-center gap-2 text-sm font-semibold sm:text-[15px]" style={{ color: 'var(--text)' }}>
+                <Wrench className="h-4 w-4 shrink-0" />
+                图片压缩策略
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                <span>
+                  自动压缩：<strong style={{ color: 'var(--text)' }}>{imgCfg.autoCompress ? '已开启' : '已关闭'}</strong>
+                </span>
+                <span>·</span>
+                <span className="tabular-nums">
+                  最大长边：<strong style={{ color: 'var(--text)' }}>{imgCfg.maxDimension} px</strong>
+                </span>
+                <span>·</span>
+                <span className="tabular-nums">
+                  WebP 画质：<strong style={{ color: 'var(--text)' }}>{imgCfg.webpQuality}%</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  保留原图：<strong style={{ color: 'var(--text)' }}>{imgCfg.keepOriginal ? '是' : '否'}</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  导入删源包：<strong style={{ color: 'var(--text)' }}>{imgCfg.deleteImportArchiveAfterSuccess ? '是' : '否'}</strong>
+                </span>
               </div>
             </div>
-
-            <div className="grid grid-cols-1 gap-2.5 pt-1 md:grid-cols-3">
-              <label
-                className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border p-3 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-              >
-                <input
-                  type="checkbox"
-                  checked={imgCfg.autoCompress}
-                  onChange={(e) => setImgCfg((prev) => ({ ...prev, autoCompress: e.target.checked }))}
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
-                />
-                <span className="min-w-0">
-                  <strong className="block" style={{ color: 'var(--text)' }}>上传自动压缩</strong>
-                  <span style={{ color: 'var(--text-muted)' }}>关闭则原样保存上传文件</span>
-                </span>
-              </label>
-
-              <label
-                className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border p-3 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-              >
-                <input
-                  type="checkbox"
-                  checked={imgCfg.keepOriginal}
-                  onChange={(e) => setImgCfg((prev) => ({ ...prev, keepOriginal: e.target.checked }))}
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
-                />
-                <span className="min-w-0">
-                  <strong className="block" style={{ color: 'var(--text)' }}>保留未压缩原图</strong>
-                  <span style={{ color: 'var(--text-muted)' }}>
-                    {imgCfg.keepOriginal
-                      ? `开启：备份至 ${originalsDirHint || './media-originals'}`
-                      : '关闭：不保留原图，最省硬盘'}
-                  </span>
-                </span>
-              </label>
-
-              <label
-                className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border p-3 text-xs"
-                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)' }}
-              >
-                <input
-                  type="checkbox"
-                  checked={imgCfg.deleteImportArchiveAfterSuccess}
-                  onChange={(e) =>
-                    setImgCfg((prev) => ({ ...prev, deleteImportArchiveAfterSuccess: e.target.checked }))
-                  }
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--accent)]"
-                />
-                <span className="min-w-0">
-                  <strong className="block" style={{ color: 'var(--text)' }}>导入后删源压缩包</strong>
-                  <span style={{ color: 'var(--text-muted)' }}>控制服务器导入目录源文件清理</span>
-                </span>
-              </label>
-            </div>
+            <Link
+              href="/admin/globals/site-settings?tab=images"
+              prefetch={false}
+              className="touch-manipulation inline-flex min-h-9 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3.5 text-xs font-medium transition-colors hover:opacity-85 sm:w-auto"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-soft)', color: 'var(--text)' }}
+            >
+              <span>前往站点设置调整 ↗</span>
+            </Link>
           </div>
 
           <div
@@ -4111,8 +4017,8 @@ export function AdminToolsClient({
                 <Trash2 className="h-4 w-4 shrink-0" />
                 孤儿文件清理
               </h2>
-              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                比对视频、写真、文章、头像与横幅引用，定位未被引用的冗余媒体文件。
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                白名单保护：全站默认 OG 图、首页推荐横幅背景图、分类/合集封面、用户头像，以及写真/视频/文章封面与正图（近 15 分钟内上传自动跳过），绝不误删。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

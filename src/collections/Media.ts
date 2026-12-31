@@ -66,7 +66,7 @@ export const Media: CollectionConfig = {
   },
   admin: {
     group: '媒体与分类',
-    defaultColumns: ['filename', 'alt', 'width', 'height', 'updatedAt'],
+    defaultColumns: ['preview', 'filename', 'alt', 'formattedFilesize', 'width', 'height', 'updatedAt'],
   },
   access: {
     read: ({ req }) => {
@@ -156,6 +156,7 @@ export const Media: CollectionConfig = {
     staticDir: path.resolve(dirname, '../../media'),
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'],
     adminThumbnail: 'thumbnail',
+    displayPreview: false,
     modifyResponseHeaders: ({ headers }) => {
       const next = new Headers(headers)
       next.set('Cache-Control', 'private, max-age=86400, stale-while-revalidate=604800')
@@ -213,6 +214,26 @@ export const Media: CollectionConfig = {
     ],
   },
   fields: [
+    {
+      name: 'preview',
+      label: '缩略图',
+      type: 'ui',
+      admin: {
+        components: {
+          Cell: '/components/payload/MediaThumbnailCell#MediaThumbnailCell',
+        },
+      },
+    },
+    {
+      name: 'formattedFilesize',
+      label: '文件大小',
+      type: 'ui',
+      admin: {
+        components: {
+          Cell: '/components/payload/MediaFilesizeCell#MediaFilesizeCell',
+        },
+      },
+    },
     {
       name: 'alt',
       label: '图片说明 (Alt)',

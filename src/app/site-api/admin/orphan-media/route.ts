@@ -19,7 +19,7 @@ const ORPHAN_GRACE_MS = 15 * 60 * 1000
 
 async function fetchAllCollectionDocs<T>(
   payload: Awaited<ReturnType<typeof getPayloadClient>>,
-  collection: 'media' | 'videos' | 'galleries' | 'articles' | 'series' | 'users',
+  collection: 'media' | 'videos' | 'galleries' | 'articles' | 'series' | 'categories' | 'users',
   select?: Record<string, boolean>,
 ): Promise<{ docs: T[]; truncated: boolean }> {
   const docs: T[] = []
@@ -47,12 +47,40 @@ async function fetchAllCollectionDocs<T>(
   return { docs, truncated }
 }
 
+function collectDynamicMediaFieldNames(fields: unknown): string[] {
+  if (!Array.isArray(fields)) return []
+  const names: string[] = []
+  for (const field of fields) {
+    if (!field || typeof field !== 'object') continue
+    const f = field as { name?: unknown; type?: unknown; relationTo?: unknown; fields?: unknown }
+    if (
+      typeof f.name === 'string' &&
+      (f.type === 'upload' || f.type === 'relationship') &&
+      (f.relationTo === 'media' || (Array.isArray(f.relationTo) && f.relationTo.includes('media')))
+    ) {
+      names.push(f.name)
+    }
+    if (Array.isArray(f.fields)) {
+      names.push(...collectDynamicMediaFieldNames(f.fields))
+    }
+  }
+  return names
+}
+
 async function collectReferencedMediaIds(
   payload: Awaited<ReturnType<typeof getPayloadClient>>,
 ): Promise<{ used: Set<number>; truncated: boolean }> {
   const used = new Set<number>()
 
-  const [videosRes, galleriesRes, articlesRes, seriesRes, usersRes, siteSettings] =
+  const categoryMediaFields = collectDynamicMediaFieldNames(
+    payload.collections?.categories?.config?.fields,
+  )
+  const categorySelect =
+    categoryMediaFields.length > 0
+      ? Object.fromEntries(categoryMediaFields.map((name) => [name, true]))
+      : undefined
+
+  const [videosRes, galleriesRes, articlesRes, seriesRes, categoriesRes, usersRes, siteSettings] =
     await Promise.all([
       fetchAllCollectionDocs<{ coverImage?: unknown }>(payload, 'videos', { coverImage: true }),
       fetchAllCollectionDocs<{
@@ -64,6 +92,9 @@ async function collectReferencedMediaIds(
         content: true,
       }),
       fetchAllCollectionDocs<{ coverImage?: unknown }>(payload, 'series', { coverImage: true }),
+      categorySelect
+        ? fetchAllCollectionDocs<Record<string, unknown>>(payload, 'categories', categorySelect)
+        : Promise.resolve({ docs: [] as Record<string, unknown>[], truncated: false }),
       fetchAllCollectionDocs<{ avatar?: unknown }>(payload, 'users', { avatar: true }),
       payload.findGlobal({
         slug: 'site-settings',
@@ -77,6 +108,7 @@ async function collectReferencedMediaIds(
     galleriesRes.truncated ||
     articlesRes.truncated ||
     seriesRes.truncated ||
+    categoriesRes.truncated ||
     usersRes.truncated
 
   for (const v of videosRes.docs) {
@@ -106,6 +138,21 @@ async function collectReferencedMediaIds(
   for (const s of seriesRes.docs) {
     const coverId = extractMediaId(s.coverImage)
     if (coverId) used.add(coverId)
+  }
+
+  for (const c of categoriesRes.docs) {
+    for (const fieldName of categoryMediaFields) {
+      const val = c[fieldName]
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          const cid = extractMediaId(item)
+          if (cid) used.add(cid)
+        }
+      } else {
+        const cid = extractMediaId(val)
+        if (cid) used.add(cid)
+      }
+    }
   }
 
   for (const u of usersRes.docs) {

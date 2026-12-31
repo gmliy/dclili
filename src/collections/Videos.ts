@@ -14,6 +14,7 @@ import { formatSlug } from '../utils/slugify'
 
 export const Videos: CollectionConfig = {
   slug: 'videos',
+  defaultSort: '-publishedAt',
   labels: {
     singular: '视频',
     plural: '视频管理',
@@ -21,7 +22,7 @@ export const Videos: CollectionConfig = {
   admin: {
     useAsTitle: 'title',
     group: '内容管理',
-    defaultColumns: ['title', 'isPinned', 'accessLevel', 'quality', 'likeCount', 'status', 'publishedAt'],
+    defaultColumns: ['coverImage', 'title', 'category', 'modelName', 'duration', 'viewCount', 'accessLevel', 'status', 'publishedAt'],
     components: {
       edit: {
         beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
@@ -213,6 +214,11 @@ export const Videos: CollectionConfig = {
       label: '封面图',
       type: 'upload',
       relationTo: 'media',
+      admin: {
+        components: {
+          Cell: '/components/payload/ContentCoverCell#ContentCoverCell',
+        },
+      },
     },
     {
       name: 'videoUrl',
