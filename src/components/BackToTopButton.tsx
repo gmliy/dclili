@@ -44,7 +44,7 @@ export function BackToTopButton() {
       title="返回顶部"
       aria-hidden={!visible}
       tabIndex={visible ? 0 : -1}
-      className={`fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-full bg-neutral-900/90 text-white shadow-md backdrop-blur-sm transition-[opacity,transform] duration-200 ease-out active:scale-95 dark:bg-neutral-100/90 dark:text-neutral-900 md:right-6 md:bottom-6 ${
+      className={`fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-neutral-200/90 bg-white/80 text-neutral-800 shadow-[0_2px_10px_rgba(0,0,0,0.08)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-out hover:bg-white active:scale-95 dark:border-white/15 dark:bg-neutral-900/75 dark:text-neutral-100 dark:shadow-[0_2px_10px_rgba(0,0,0,0.35)] dark:backdrop-blur-md dark:hover:bg-neutral-800/90 md:right-6 md:bottom-6 ${
         visible
           ? 'opacity-100 translate-y-0'
           : 'pointer-events-none translate-y-2 opacity-0'
