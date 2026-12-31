@@ -1,10 +1,11 @@
-import { Rss, Users } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
-import { ArticleCard, GalleryCard, VideoCard } from '@/components/ContentCards'
+import { ArticleCard, VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { FollowingFeedVisitedMarker } from '@/components/FollowingFeedVisitedMarker'
+import { MasonryGallery } from '@/components/MasonryGallery'
+import { Pagination } from '@/components/Pagination'
 import { PageHeader } from '@/components/ui/PageHeader'
 import {
   fetchArticlesForList,
@@ -25,30 +26,32 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings()
   return buildPageMetadata({
     title: '关注动态',
-    description: '实时聚合你关注的创作者最新发布的视频、高清写真图集与深度专栏。',
+    description: '实时聚合你关注的创作者最新发布的视频、高清写真与深度专栏。',
     path: '/following',
     noindex: true,
     settings,
   })
 }
 
-type FeedTypeFilter = 'all' | 'videos' | 'galleries' | 'articles'
+type FeedTypeFilter = 'all' | 'galleries' | 'videos' | 'articles'
 
 export default async function FollowingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>
+  searchParams: Promise<{ type?: string; page?: string }>
 }) {
-  const [{ type: rawType }, user, payload] = await Promise.all([
+  const [{ type: rawType, page: pageStr }, user, payload] = await Promise.all([
     searchParams,
     getCurrentUser(),
     getPayloadClient(),
   ])
   const activeType: FeedTypeFilter =
     rawType === 'videos' || rawType === 'galleries' || rawType === 'articles' ? rawType : 'all'
+  const currentPage = Math.max(1, Number.parseInt(pageStr || '1', 10) || 1)
+
   if (!user) {
     return (
-      <div className="space-y-6">
+      <div data-testid="following-page" className="mx-auto w-full max-w-[1440px] space-y-6 pb-8">
         <PageHeader title="关注动态" />
         <div className="mx-auto max-w-2xl py-4">
           <EmptyState
@@ -61,6 +64,7 @@ export default async function FollowingPage({
       </div>
     )
   }
+
   const followsRes = await payload.find({
     collection: 'follows',
     where: { follower: { equals: user.id } },
@@ -76,8 +80,21 @@ export default async function FollowingPage({
 
   if (authorIds.length === 0) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="关注动态" />
+      <div data-testid="following-page" className="mx-auto w-full max-w-[1440px] space-y-6 pb-8">
+        <PageHeader
+          title="关注动态"
+          description="已关注 0 位创作者"
+          actions={
+            <Link
+              prefetch={false}
+              href="/creators"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-[8px] px-2.5 text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>创作者广场 →</span>
+            </Link>
+          }
+        />
         <EmptyState
           title="你还没有关注任何创作者"
           description="前往创作者广场发现优质摄影师与作者，点击「关注」后他们的新作将第一时间出现在这里。"
@@ -93,14 +110,32 @@ export default async function FollowingPage({
 
   const [videosRes, galleriesRes, articlesRes] = await Promise.all([
     activeType === 'all' || activeType === 'videos'
-      ? fetchVideosForList({ where: authorCondition, sort: '-publishedAt', limit: 16, pagination: false })
-      : Promise.resolve({ docs: [] as Video[] }),
+      ? fetchVideosForList({
+          where: authorCondition,
+          sort: '-publishedAt',
+          page: activeType === 'videos' ? currentPage : 1,
+          limit: activeType === 'videos' ? 16 : 8,
+          pagination: activeType === 'videos',
+        })
+      : Promise.resolve({ docs: [] as Video[], totalDocs: 0, totalPages: 1 }),
     activeType === 'all' || activeType === 'galleries'
-      ? fetchGalleriesForList({ where: authorCondition, sort: '-publishedAt', limit: 16, pagination: false })
-      : Promise.resolve({ docs: [] as Gallery[] }),
+      ? fetchGalleriesForList({
+          where: authorCondition,
+          sort: '-publishedAt',
+          page: activeType === 'galleries' ? currentPage : 1,
+          limit: activeType === 'galleries' ? 20 : 10,
+          pagination: activeType === 'galleries',
+        })
+      : Promise.resolve({ docs: [] as Gallery[], totalDocs: 0, totalPages: 1 }),
     activeType === 'all' || activeType === 'articles'
-      ? fetchArticlesForList({ where: authorCondition, sort: '-publishedAt', limit: 12, pagination: false })
-      : Promise.resolve({ docs: [] as Article[] }),
+      ? fetchArticlesForList({
+          where: authorCondition,
+          sort: '-publishedAt',
+          page: activeType === 'articles' ? currentPage : 1,
+          limit: activeType === 'articles' ? 12 : 6,
+          pagination: activeType === 'articles',
+        })
+      : Promise.resolve({ docs: [] as Article[], totalDocs: 0, totalPages: 1 }),
   ])
 
   const videos = videosRes.docs as Video[]
@@ -123,29 +158,49 @@ export default async function FollowingPage({
   const latestIso = allDates[0] || null
   const totalShown = videos.length + galleries.length + articles.length
 
+  const totalPages =
+    activeType === 'videos'
+      ? videosRes.totalPages
+      : activeType === 'galleries'
+        ? galleriesRes.totalPages
+        : activeType === 'articles'
+          ? articlesRes.totalPages
+          : 1
+
   const tabs: Array<{ key: FeedTypeFilter; label: string; href: string }> = [
-    { key: 'all', label: '全部更新', href: '/following' },
+    { key: 'all', label: '全部', href: '/following' },
+    { key: 'galleries', label: '写真', href: '/following?type=galleries' },
     { key: 'videos', label: '视频', href: '/following?type=videos' },
-    { key: 'galleries', label: '图集 / 写真', href: '/following?type=galleries' },
     { key: 'articles', label: '文章', href: '/following?type=articles' },
   ]
 
   return (
-    <div className="space-y-8">
+    <div data-testid="following-page" className="mx-auto w-full max-w-[1440px] space-y-6 pb-8">
       <FollowingFeedVisitedMarker latestIso={latestIso} />
 
       <PageHeader
         title="关注动态"
-        description={`已关注 ${authorIds.length} 位创作者 · 聚合最新发布的视频、写真与深度文章`}
+        description={`已关注 ${authorIds.length} 位创作者`}
         actions={
-          <Link prefetch={false} href="/creators" className="btn-outline h-9 px-3.5 text-[13px]">
-            <Users className="h-4 w-4" />
-            <span>创作者广场</span>
+          <Link
+            prefetch={false}
+            href="/creators"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-[8px] px-2.5 text-[13px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <span>创作者广场 →</span>
           </Link>
         }
       />
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scroll-hint-x">
+      {/* 全站统一极简无框下划线 Tab */}
+      <div
+        data-testid="following-tabs"
+        role="tablist"
+        aria-label="关注动态频道筛选"
+        className="scroll-hint-x flex items-center gap-6 overflow-x-auto border-b sm:gap-8"
+        style={{ borderColor: 'var(--border)' }}
+      >
         {tabs.map((tab) => {
           const active = activeType === tab.key
           return (
@@ -153,22 +208,23 @@ export default async function FollowingPage({
               key={tab.key}
               prefetch={false}
               href={tab.href}
-              className="inline-flex min-h-9 shrink-0 items-center rounded-[6px] border px-3.5 text-xs font-medium transition-colors"
-              style={
-                active
-                  ? {
-                      backgroundColor: 'var(--accent)',
-                      borderColor: 'var(--accent)',
-                      color: 'var(--accent-ink)',
-                    }
-                  : {
-                      backgroundColor: 'var(--surface)',
-                      borderColor: 'var(--border)',
-                      color: 'var(--text-secondary)',
-                    }
-              }
+              role="tab"
+              aria-selected={active}
+              data-tab-key={tab.key}
+              className="relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap border-0 bg-transparent text-[14px] transition-colors hover:text-[var(--text)]"
+              style={{
+                color: active ? 'var(--text)' : 'var(--text-muted)',
+                fontWeight: active ? 600 : 400,
+              }}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px]"
+                  style={{ backgroundColor: 'var(--text)' }}
+                />
+              )}
             </Link>
           )
         })}
@@ -178,16 +234,27 @@ export default async function FollowingPage({
         <EmptyState
           title="你关注的创作者暂无该类型更新"
           description="切换其他频道标签看看，或去探索广场发现更多精彩内容。"
-          actionLabel="查看全部更新"
+          actionLabel="查看全部"
           actionHref="/following"
         />
       ) : (
-        <div className="space-y-12">
+        <div className="space-y-10">
+          {/* 视频区块：全部视图展示 8 条（2 满行），单频道走分页 */}
           {videos.length > 0 && (
             <section className="space-y-4">
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                最新视频 ({videos.length})
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="section-title">最新视频</h2>
+                {activeType === 'all' && (
+                  <Link
+                    prefetch={false}
+                    href="/following?type=videos"
+                    className="inline-flex min-h-[36px] items-center text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    查看全部 →
+                  </Link>
+                )}
+              </div>
               <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
                 {videos.map((v, idx) => (
                   <VideoCard key={v.id} video={v} priority={idx === 0} eager={idx > 0 && idx < 4} />
@@ -196,36 +263,93 @@ export default async function FollowingPage({
             </section>
           )}
 
+          {/* 写真区块：全部视图展示 10 条（xl:grid-cols-5 满 2 行），单频道走分页 */}
           {galleries.length > 0 && (
-            <section className="space-y-4">
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                最新图集与写真 ({galleries.length})
-              </h2>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                {galleries.map((g, idx) => (
-                  <GalleryCard key={g.id} gallery={g} priority={videos.length === 0 && idx === 0} eager={idx < 4} />
+            <section
+              className="space-y-4 border-t pt-8 first:border-t-0 first:pt-0"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="section-title">最新写真</h2>
+                {activeType === 'all' && (
+                  <Link
+                    prefetch={false}
+                    href="/following?type=galleries"
+                    className="inline-flex min-h-[36px] items-center text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    查看全部 →
+                  </Link>
+                )}
+              </div>
+              <div data-testid="following-galleries-grid">
+                <MasonryGallery
+                  galleries={galleries}
+                  keyPrefix="follow-g"
+                  priorityCount={videos.length === 0 ? 4 : 0}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* 文章区块：全部视图展示 6 条（PC 满宽 3 列卡片网格 / 手机左文右图紧凑行） */}
+          {articles.length > 0 && (
+            <section
+              className="space-y-4 border-t pt-8 first:border-t-0 first:pt-0"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="section-title">最新文章</h2>
+                {activeType === 'all' && (
+                  <Link
+                    prefetch={false}
+                    href="/following?type=articles"
+                    className="inline-flex min-h-[36px] items-center text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    查看全部 →
+                  </Link>
+                )}
+              </div>
+
+              {/* 手机端（< 768px）：左文右图紧凑杂志行 */}
+              <div data-testid="following-articles-mobile-list" className="md:hidden">
+                {articles.map((a, idx) => (
+                  <ArticleCard
+                    key={`m-${a.id}`}
+                    article={a}
+                    layout="mobile-row"
+                    priority={videos.length === 0 && galleries.length === 0 && idx === 0}
+                    eager={idx < 4}
+                  />
+                ))}
+              </div>
+
+              {/* PC / iPad（>= 768px）：满宽 2/3 列卡片网格 */}
+              <div
+                data-testid="following-articles-grid"
+                className="hidden gap-6 md:grid md:grid-cols-2 lg:grid-cols-3"
+              >
+                {articles.map((a, idx) => (
+                  <ArticleCard
+                    key={a.id}
+                    article={a}
+                    layout="grid"
+                    priority={videos.length === 0 && galleries.length === 0 && idx === 0}
+                    eager={idx < 6}
+                  />
                 ))}
               </div>
             </section>
           )}
 
-          {articles.length > 0 && (
-            <section className="space-y-4">
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                最新专栏文章 ({articles.length})
-              </h2>
-              <div className="max-w-4xl">
-                {articles.map((a, idx) => (
-                  <ArticleCard
-                    key={a.id}
-                    article={a}
-                    layout="row"
-                    priority={videos.length === 0 && galleries.length === 0 && idx === 0}
-                    eager={videos.length === 0 && galleries.length === 0 && idx > 0 && idx < 3}
-                  />
-                ))}
-              </div>
-            </section>
+          {activeType !== 'all' && (
+            <Pagination
+              basePath="/following"
+              currentPage={currentPage}
+              totalPages={totalPages}
+              searchParams={{ type: activeType }}
+            />
           )}
         </div>
       )}

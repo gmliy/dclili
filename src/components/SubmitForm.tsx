@@ -404,7 +404,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 setError(null)
                 setSuccessMsg(null)
               }}
-              className="flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13px] font-medium transition-colors"
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[13.5px] font-medium transition-colors"
               style={
                 active
                   ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
@@ -425,6 +425,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
           </FieldLabel>
           <Input
             id="sub-title"
+            controlSize="lg"
             type="text"
             required
             minLength={3}
@@ -432,62 +433,30 @@ export function SubmitForm({ categories }: SubmitFormProps) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="输入标题"
+            className="text-[16px] lg:text-[14px]"
           />
         </div>
 
-        {categories.length > 0 && (
-          <div className="space-y-1.5">
-            <FieldLabel hint="选填">分类</FieldLabel>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setCategoryId('')}
-                className="h-8 rounded-[6px] border px-2.5 text-[12px] font-medium transition-colors"
-                style={
-                  categoryId === ''
-                    ? {
-                        backgroundColor: 'var(--accent)',
-                        borderColor: 'var(--accent)',
-                        color: 'var(--accent-ink)',
-                      }
-                    : {
-                        backgroundColor: 'var(--surface)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text-secondary)',
-                      }
-                }
-              >
-                不指定
-              </button>
-              {categories.map((cat) => {
-                const selected = categoryId === String(cat.id)
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategoryId(String(cat.id))}
-                    className="h-8 rounded-[6px] border px-2.5 text-[12px] font-medium transition-colors"
-                    style={
-                      selected
-                        ? {
-                            backgroundColor: 'var(--accent)',
-                            borderColor: 'var(--accent)',
-                            color: 'var(--accent-ink)',
-                          }
-                        : {
-                            backgroundColor: 'var(--surface)',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text-secondary)',
-                          }
-                    }
-                  >
-                    {cat.name}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="sub-category" hint="选填">
+            分类
+          </FieldLabel>
+          <Select
+            id="sub-category"
+            data-testid="submit-category-select"
+            controlSize="lg"
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className="min-h-[44px] text-[16px] lg:text-[14px]"
+          >
+            <option value="">不指定分类（选填）</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={String(cat.id)}>
+                {cat.name}
+              </option>
+            ))}
+          </Select>
+        </div>
 
         {type === 'videos' ? (
           <>
@@ -497,12 +466,13 @@ export function SubmitForm({ categories }: SubmitFormProps) {
               </FieldLabel>
               <Input
                 id="sub-url"
+                controlSize="lg"
                 type="url"
                 required
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
                 placeholder="https://example.com/video.mp4"
-                className="font-mono"
+                className="font-mono text-[16px] lg:text-[14px]"
               />
             </div>
 
@@ -515,19 +485,23 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 </FieldLabel>
                 <Input
                   id="sub-duration"
+                  controlSize="lg"
                   type="text"
                   maxLength={20}
                   value={duration}
                   onChange={(e) => setDuration(e.target.value)}
                   placeholder="例如 12:35"
+                  className="text-[16px] lg:text-[14px]"
                 />
               </div>
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="sub-quality">画质</FieldLabel>
                 <Select
                   id="sub-quality"
+                  controlSize="lg"
                   value={quality}
                   onChange={(e) => setQuality(e.target.value as '4K' | '1080P' | '720P' | 'HDR')}
+                  className="min-h-[44px] text-[16px] lg:text-[14px]"
                 >
                   <option value="1080P">1080P</option>
                   <option value="4K">4K</option>
@@ -548,6 +522,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 placeholder="添加简介（选填）"
+                className="text-[16px] lg:text-[14px]"
               />
             </div>
           </>
@@ -555,11 +530,11 @@ export function SubmitForm({ categories }: SubmitFormProps) {
           <>
             <div className="space-y-1.5">
               <FieldLabel>版式</FieldLabel>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setGalleryType('portrait')}
-                  className="h-8 rounded-[6px] border px-3 text-[12px] font-medium transition-colors"
+                  className="min-h-[44px] rounded-[6px] border px-3.5 text-[13px] font-medium transition-colors"
                   style={
                     galleryType === 'portrait'
                       ? {
@@ -579,7 +554,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 <button
                   type="button"
                   onClick={() => setGalleryType('photo')}
-                  className="h-8 rounded-[6px] border px-3 text-[12px] font-medium transition-colors"
+                  className="min-h-[44px] rounded-[6px] border px-3.5 text-[13px] font-medium transition-colors"
                   style={
                     galleryType === 'photo'
                       ? {
@@ -724,6 +699,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 placeholder="添加简介（选填）"
+                className="text-[16px] lg:text-[14px]"
               />
             </div>
           </>
@@ -737,11 +713,13 @@ export function SubmitForm({ categories }: SubmitFormProps) {
               </FieldLabel>
               <Input
                 id="sub-summary"
+                controlSize="lg"
                 type="text"
                 maxLength={300}
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 placeholder="添加简介（选填）"
+                className="text-[16px] lg:text-[14px]"
               />
             </div>
 
@@ -758,6 +736,7 @@ export function SubmitForm({ categories }: SubmitFormProps) {
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="输入正文内容，空行分段"
+                className="text-[16px] lg:text-[14px]"
               />
             </div>
           </>

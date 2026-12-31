@@ -1102,8 +1102,10 @@ async function runFrontendPolishSuite(browser, token) {
   let createdCategoryId = null
   let createdTagId = null
   let createdMediaId = null
+  let createdFollowId = null
+  let adminUserId = null
 
-  // Ensure a test category + multi-image gallery (>= 18 images) + 3 articles + 1 video exist
+  // Ensure a test category + multi-image gallery (>= 18 images) + 10 total galleries + 3 articles + 1 video + follow relation exist
   let gallerySlugs = []
   let multiImageGallerySlug = null
   let articleSlugs = []
@@ -1115,6 +1117,33 @@ async function runFrontendPolishSuite(browser, token) {
   let seededTagSlug = null
   let seededTagName = null
   try {
+    // Resolve CI admin user ID so seeded works have author & /following has real followed content
+    const meRes = await fetch(`${BASE_URL}/api/users/me`, {
+      headers: { Cookie: cookieHeader },
+    })
+    if (meRes.ok) {
+      const meJson = await meRes.json()
+      adminUserId = meJson?.user?.id ?? null
+    }
+    if (adminUserId) {
+      const followRes = await fetch(`${BASE_URL}/api/follows`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookieHeader,
+          'Content-Type': 'application/json',
+          Origin: BASE_URL,
+        },
+        body: JSON.stringify({
+          follower: adminUserId,
+          following: adminUserId,
+          uniqueKey: `ci-verify-follow-${Date.now()}`,
+        }),
+      })
+      if (followRes.ok) {
+        const fJson = await followRes.json()
+        createdFollowId = fJson?.doc?.id ?? fJson?.id ?? null
+      }
+    }
     // Upload a 1x1 PNG to /api/media so Galleries.images & Article/Video coverImage pass validation
     const pngBytes = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -1182,11 +1211,11 @@ async function runFrontendPolishSuite(browser, token) {
       }
     }
 
-    // Seed 2 portrait galleries in this category; first has 18 images + explicit modelName, second has tag fallback
-    while (gallerySlugs.length < 2 && createdMediaId) {
+    // Seed 10 portrait galleries in this category; first has 18 images + explicit modelName, others have tag fallback (fills 2 full rows on xl:grid-cols-5)
+    while (gallerySlugs.length < 10 && createdMediaId) {
       const idx = gallerySlugs.length + 1
       const slug = `ci-verify-gallery-${Date.now()}-${idx}`
-      const imageCount = idx === 1 ? 18 : 4
+      const imageCount = idx === 1 ? 18 : 1
       const createRes = await fetch(`${BASE_URL}/api/galleries`, {
         method: 'POST',
         headers: {
@@ -1198,6 +1227,7 @@ async function runFrontendPolishSuite(browser, token) {
           title: `CI Verify Portrait Set ${idx}`,
           slug,
           ...(idx === 1 ? { modelName: 'CI模特林小柔' } : {}),
+          ...(adminUserId ? { author: adminUserId } : {}),
           galleryType: 'portrait',
           status: 'published',
           accessLevel: 'public',
@@ -1231,6 +1261,7 @@ async function runFrontendPolishSuite(browser, token) {
         body: JSON.stringify({
           title: `CI Verify Editorial Layout Article ${idx}`,
           slug,
+          ...(adminUserId ? { author: adminUserId } : {}),
           summary: 'Verifying 1440px left-main right-sidebar article detail and 3-col articles grid.',
           status: 'published',
           accessLevel: 'public',
@@ -1300,6 +1331,7 @@ async function runFrontendPolishSuite(browser, token) {
           title: 'CI Verify Video Breadcrumb',
           slug,
           modelName: 'CI模特林小柔',
+          ...(adminUserId ? { author: adminUserId } : {}),
           videoUrl: 'https://example.com/ci-verify.mp4',
           status: 'published',
           accessLevel: 'public',
@@ -2151,6 +2183,169 @@ async function runFrontendPolishSuite(browser, token) {
       }
     }
 
+    // Assert /submit: 1440px alignment, 2-col layout (340px right sidebar with expanded guidelines & recent card), category <select> with 「不指定」
+    await page.goto(`${BASE_URL}/submit`, { waitUntil: 'networkidle' })
+    const submitCheck = await page.evaluate(() => {
+      const mainEl = document.querySelector('main')
+      const layout = document.querySelector('[data-testid="submit-layout"]')
+      const sidebar = document.querySelector('[data-testid="submit-sidebar"]')
+      const guidelinesCard = document.querySelector('[data-testid="submit-guidelines-card"]')
+      const recentCard = document.querySelector('[data-testid="submit-recent-card"]')
+      const catSelect = document.querySelector('[data-testid="submit-category-select"]')
+      if (!mainEl || !layout || !sidebar || !catSelect) {
+        return { ok: false, reason: 'missing submit layout/sidebar/category-select' }
+      }
+      const mainCs = getComputedStyle(mainEl)
+      const mainRect = mainEl.getBoundingClientRect()
+      const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
+      const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
+      const lRect = layout.getBoundingClientRect()
+      const sRect = sidebar.getBoundingClientRect()
+      const cols = getComputedStyle(layout).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+      const isSelectTag = catSelect.tagName === 'SELECT'
+      const firstOptionText = (catSelect.querySelector('option')?.textContent || '').trim()
+      const guidelinesVisible = Boolean(guidelinesCard && guidelinesCard.getBoundingClientRect().height > 80)
+      const recentVisible = Boolean(recentCard && recentCard.getBoundingClientRect().height > 80)
+      return {
+        ok:
+          cols === 2 &&
+          Math.abs(lRect.left - contentLeft) <= 4 &&
+          Math.abs(lRect.right - contentRight) <= 4 &&
+          Math.abs(sRect.width - 340) <= 4 &&
+          isSelectTag &&
+          firstOptionText.includes('不指定') &&
+          guidelinesVisible &&
+          recentVisible,
+        cols,
+        sidebarWidth: Math.round(sRect.width),
+        layoutLeft: Math.round(lRect.left),
+        contentLeft: Math.round(contentLeft),
+        layoutRight: Math.round(lRect.right),
+        contentRight: Math.round(contentRight),
+        isSelectTag,
+        firstOptionText,
+        guidelinesVisible,
+        recentVisible,
+      }
+    })
+    if (submitCheck.ok) {
+      pass('[Desktop-1440] /submit 1440px 2-col layout (340px sidebar) & category dropdown with 不指定', JSON.stringify(submitCheck))
+    } else {
+      fail('[Desktop-1440] /submit 1440px 2-col layout (340px sidebar) & category dropdown with 不指定', JSON.stringify(submitCheck))
+    }
+
+    // Assert /following: 1440px alignment, minimalist underline tabs (全部/写真/视频/文章, no 图集 /), full-width 3-col articles grid
+    await page.goto(`${BASE_URL}/following`, { waitUntil: 'networkidle' })
+    const followingCheck = await page.evaluate(() => {
+      const mainEl = document.querySelector('main')
+      const tabsWrap = document.querySelector('[data-testid="following-tabs"]')
+      const articlesGrid = document.querySelector('[data-testid="following-articles-grid"]')
+      if (!mainEl || !tabsWrap || !articlesGrid) {
+        return { ok: false, reason: 'missing following tabs or articles grid' }
+      }
+      const mainCs = getComputedStyle(mainEl)
+      const mainRect = mainEl.getBoundingClientRect()
+      const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
+      const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
+      const tabEls = Array.from(tabsWrap.querySelectorAll('[role="tab"]'))
+      const tabTexts = tabEls.map((el) => (el.textContent || '').trim())
+      const framelessTabs =
+        tabEls.length === 4 &&
+        tabEls.every((el) => {
+          const cs = getComputedStyle(el)
+          return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px'
+        })
+      const noTujiCopy = !tabTexts.some((t) => t.includes('图集'))
+      const gRect = articlesGrid.getBoundingClientRect()
+      const gridCols = getComputedStyle(articlesGrid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+      const fullWidthAligned =
+        Math.abs(gRect.left - contentLeft) <= 4 && Math.abs(gRect.right - contentRight) <= 4
+      return {
+        ok:
+          framelessTabs &&
+          noTujiCopy &&
+          tabTexts.join('|') === '全部|写真|视频|文章' &&
+          gridCols === 3 &&
+          fullWidthAligned,
+        tabTexts,
+        framelessTabs,
+        noTujiCopy,
+        gridCols,
+        gridLeft: Math.round(gRect.left),
+        contentLeft: Math.round(contentLeft),
+        gridRight: Math.round(gRect.right),
+        contentRight: Math.round(contentRight),
+      }
+    })
+    if (followingCheck.ok) {
+      pass('[Desktop-1440] /following minimalist underline tabs & full-width 3-col articles grid', JSON.stringify(followingCheck))
+    } else {
+      fail('[Desktop-1440] /following minimalist underline tabs & full-width 3-col articles grid', JSON.stringify(followingCheck))
+    }
+
+    // Assert /search?q=CI%20Verify: 1440px alignment, minimalist underline tabs (综合/写真/视频/文章), PC hides duplicate inline search, full-row galleries (10 = 2x5) & full-width 3-col articles grid
+    await page.goto(`${BASE_URL}/search?q=${encodeURIComponent('CI Verify')}`, { waitUntil: 'networkidle' })
+    const searchCheck = await page.evaluate(() => {
+      const mainEl = document.querySelector('main')
+      const heading = document.querySelector('[data-testid="search-result-heading"]')
+      const mobileInlineForm = document.querySelector('[data-testid="search-inline-form-mobile"]')
+      const tabsWrap = document.querySelector('[data-testid="search-tabs"]')
+      const galleriesWrap = document.querySelector('[data-testid="search-galleries-grid"]')
+      const articlesGrid = document.querySelector('[data-testid="search-articles-grid"]')
+      if (!mainEl || !tabsWrap || !galleriesWrap || !articlesGrid) {
+        return { ok: false, reason: 'missing search tabs/galleries/articles' }
+      }
+      const mainCs = getComputedStyle(mainEl)
+      const mainRect = mainEl.getBoundingClientRect()
+      const contentLeft = mainRect.left + (parseFloat(mainCs.paddingLeft) || 0)
+      const contentRight = mainRect.right - (parseFloat(mainCs.paddingRight) || 0)
+      const tabEls = Array.from(tabsWrap.querySelectorAll('[role="tab"]'))
+      const tabLabels = tabEls.map((el) => (el.querySelector('span')?.textContent || '').trim())
+      const framelessTabs =
+        tabEls.length === 4 &&
+        tabEls.every((el) => {
+          const cs = getComputedStyle(el)
+          return cs.borderTopWidth === '0px' && cs.borderLeftWidth === '0px'
+        })
+      const noTujiCopy = !tabLabels.some((t) => t.includes('图集'))
+      const inlineFormHiddenOnPc = !mobileInlineForm || getComputedStyle(mobileInlineForm).display === 'none'
+      const galleryGridEl = galleriesWrap.firstElementChild
+      const galleryCols = galleryGridEl
+        ? getComputedStyle(galleryGridEl).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+        : 0
+      const galleryCount = galleryGridEl ? galleryGridEl.children.length : 0
+      const galleriesFullRow = galleryCols === 5 && galleryCount === 10 && galleryCount % 5 === 0
+      const aRect = articlesGrid.getBoundingClientRect()
+      const articleCols = getComputedStyle(articlesGrid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
+      const articlesFullWidth =
+        Math.abs(aRect.left - contentLeft) <= 4 && Math.abs(aRect.right - contentRight) <= 4
+      const headingText = (heading?.textContent || '').trim()
+      return {
+        ok:
+          headingText.includes('「CI Verify」的搜索结果') &&
+          inlineFormHiddenOnPc &&
+          framelessTabs &&
+          noTujiCopy &&
+          tabLabels.join('|') === '综合|写真|视频|文章' &&
+          galleriesFullRow &&
+          articleCols === 3 &&
+          articlesFullWidth,
+        headingText,
+        inlineFormHiddenOnPc,
+        tabLabels,
+        framelessTabs,
+        galleryCols,
+        galleryCount,
+        articleCols,
+        articlesFullWidth,
+      }
+    })
+    if (searchCheck.ok) {
+      pass('[Desktop-1440] /search minimalist underline tabs, full-row 2x5 galleries & full-width 3-col articles', JSON.stringify(searchCheck))
+    } else {
+      fail('[Desktop-1440] /search minimalist underline tabs, full-row 2x5 galleries & full-width 3-col articles', JSON.stringify(searchCheck))
+    }
+
     if (jsErrors.length === 0) {
       pass('[Frontend Polish] Desktop-1440 JS errors', '0 pageerrors')
     } else {
@@ -2181,6 +2376,9 @@ async function runFrontendPolishSuite(browser, token) {
       '/account?tab=history',
       '/vip',
       '/notifications',
+      '/submit',
+      '/following',
+      `/search?q=${encodeURIComponent('CI Verify')}`,
     ]
 
     for (const vp of viewports) {
@@ -2496,6 +2694,12 @@ async function runFrontendPolishSuite(browser, token) {
     }
     if (createdTagId) {
       await fetch(`${BASE_URL}/api/tags/${createdTagId}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
+    if (createdFollowId) {
+      await fetch(`${BASE_URL}/api/follows/${createdFollowId}`, {
         method: 'DELETE',
         headers: { Cookie: cookieHeader, Origin: BASE_URL },
       }).catch(() => {})

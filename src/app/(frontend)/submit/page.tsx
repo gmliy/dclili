@@ -1,4 +1,4 @@
-import { ChevronDown, Lock } from 'lucide-react'
+import { BookOpen, Inbox, Lock } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -132,7 +132,7 @@ export default async function SubmitPage() {
     .slice(0, 5)
 
   return (
-    <div className="mx-auto max-w-[1040px] space-y-7 pb-8">
+    <div data-testid="submit-page" className="mx-auto w-full max-w-[1440px] space-y-6 pb-10 lg:pb-8">
       <PageHeader
         title="投稿"
         description="提交原创视频、写真或文章，审核通过后公开展示"
@@ -151,53 +151,85 @@ export default async function SubmitPage() {
         </div>
       )}
 
-      {/* 默认折叠的投稿须知展开条 */}
-      <details
-        className="group border-b pb-3.5"
-        style={{ borderColor: 'var(--border)' }}
+      <div
+        data-testid="submit-layout"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start"
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[13.5px] font-medium transition-colors hover:opacity-80 [&::-webkit-details-marker]:hidden">
-          <span style={{ color: 'var(--text)' }}>投稿须知</span>
-          <ChevronDown
-            className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180"
-            style={{ color: 'var(--text-muted)' }}
-          />
-        </summary>
-        <ol
-          className="mt-3 space-y-1.5 text-[12.5px] leading-relaxed"
-          style={{ color: 'var(--text-secondary)' }}
+        {/* 左侧主表单卡片 */}
+        <section
+          data-testid="submit-form-card"
+          className="min-w-0 rounded-[12px] border p-5 sm:p-6 lg:p-7"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+          }}
         >
-          {GUIDELINES.map((line, index) => (
-            <li key={index} className="flex gap-2">
-              <span className="tabular-nums font-medium" style={{ color: 'var(--text-muted)' }}>
-                {index + 1}.
-              </span>
-              <span>{line}</span>
-            </li>
-          ))}
-        </ol>
-      </details>
-
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-        {/* 主表单区 */}
-        <div className="lg:col-span-8">
           <SubmitForm categories={categories} />
-        </div>
+        </section>
 
-        {/* 最近投稿 */}
+        {/* 右侧辅助栏：上下两张精致卡片（默认展开的投稿须知 + 最近投稿） */}
         <aside
-          className="border-t pt-7 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
-          style={{ borderColor: 'var(--border)' }}
+          data-testid="submit-sidebar"
+          className="w-full space-y-5 lg:sticky lg:top-[calc(var(--site-header-height,56px)+20px)]"
         >
-          <section className="space-y-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
+          {/* 卡片 1：默认展开的投稿须知 */}
+          <section
+            data-testid="submit-guidelines-card"
+            className="rounded-[12px] border p-5"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
+              <span
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px]"
+                style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+              >
+                <BookOpen className="h-3.5 w-3.5" strokeWidth={1.8} />
+              </span>
+              <h2 className="text-[14px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--text)' }}>
+                投稿须知
+              </h2>
+            </div>
+            <ol
+              className="mt-3.5 space-y-2.5 text-[12.5px] leading-relaxed"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {GUIDELINES.map((line, index) => (
+                <li key={index} className="flex items-start gap-2">
+                  <span
+                    className="tabular-nums mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10.5px] font-semibold"
+                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-muted)' }}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">{line}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {/* 卡片 2：最近投稿 */}
+          <section
+            data-testid="submit-recent-card"
+            className="rounded-[12px] border p-5"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div
+              className="flex items-center justify-between gap-2 border-b pb-3"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <h2 className="text-[14px] font-semibold tracking-[-0.01em]" style={{ color: 'var(--text)' }}>
                 最近投稿
               </h2>
               <Link
                 prefetch={false}
                 href="/account?tab=records"
-                className="text-[12px] transition-colors hover:text-[var(--text)]"
+                className="inline-flex min-h-[32px] items-center text-[12px] font-medium transition-colors hover:text-[var(--text)]"
                 style={{ color: 'var(--text-muted)' }}
               >
                 全部 →
@@ -205,15 +237,30 @@ export default async function SubmitPage() {
             </div>
 
             {recentSubmissions.length === 0 ? (
-              <p className="py-8 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                暂无投稿记录
-              </p>
+              <div className="flex flex-col items-center justify-center py-8 text-center">
+                <span
+                  className="mb-3 flex h-10 w-10 items-center justify-center rounded-[10px] border"
+                  style={{
+                    backgroundColor: 'var(--surface-subtle)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <Inbox className="h-4.5 w-4.5" strokeWidth={1.6} />
+                </span>
+                <p className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  暂无投稿记录
+                </p>
+                <p className="mt-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  提交后的作品将在这里展示审核状态
+                </p>
+              </div>
             ) : (
-              <ul className="divide-y border-y" style={{ borderColor: 'var(--border)' }}>
+              <ul className="mt-1 divide-y" style={{ borderColor: 'var(--border)' }}>
                 {recentSubmissions.map((item) => (
                   <li
                     key={item.key}
-                    className="flex items-start justify-between gap-3 py-3"
+                    className="flex items-start justify-between gap-3 py-3 last:pb-0"
                     style={{ borderColor: 'var(--border)' }}
                   >
                     <div className="min-w-0">

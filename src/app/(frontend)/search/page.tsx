@@ -1,4 +1,4 @@
-import { ArrowRight, Hash, Search } from 'lucide-react'
+import { Hash, Search } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { Where } from 'payload'
@@ -16,7 +16,6 @@ import {
   getPayloadClient,
   getPublishedWhere,
   getSiteSettings,
-  parseHotSearchKeywords,
 } from '@/lib/payload'
 import { preloadChannelFirstLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
@@ -30,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings()
   return buildPageMetadata({
     title: '站内搜索',
-    description: '搜索全站视频、高清写真、图集与专栏文章',
+    description: '搜索全站视频、高清写真与专栏文章',
     path: '/search',
     noindex: true,
     follow: false,
@@ -51,17 +50,21 @@ function InlineSearchForm({
   keyword,
   activeType,
   activeSort,
+  compact = false,
 }: {
   keyword: string
   activeType: ChannelTab
   activeSort: BasicSortMode
+  compact?: boolean
 }) {
   return (
     <form action="/search" method="GET" className="w-full">
       {activeType !== 'all' && <input type="hidden" name="type" value={activeType} />}
       {activeSort !== 'latest' && <input type="hidden" name="sort" value={activeSort} />}
       <div
-        className="flex items-center gap-1.5 rounded-full border p-1.5 pl-4 transition-all focus-within:border-[var(--text)] focus-within:bg-[var(--surface)]"
+        className={`flex items-center gap-1.5 border transition-all focus-within:border-[var(--text)] focus-within:bg-[var(--surface)] ${
+          compact ? 'rounded-[10px] p-1 pl-3.5' : 'rounded-full p-1.5 pl-4'
+        }`}
         style={{
           backgroundColor: 'var(--surface-subtle)',
           borderColor: 'var(--border)',
@@ -75,10 +78,15 @@ function InlineSearchForm({
           defaultValue={keyword}
           placeholder="搜索模特、写真、视频、文章或标签..."
           aria-label="站内搜索关键词"
-          className="h-9 min-w-0 flex-1 border-0 bg-transparent text-[14px] outline-none focus:outline-none focus-visible:shadow-none"
+          className="min-h-[40px] min-w-0 flex-1 border-0 bg-transparent text-[16px] outline-none focus:outline-none focus-visible:shadow-none lg:text-[14px]"
           style={{ color: 'var(--text)' }}
         />
-        <button type="submit" className="btn-primary h-9 shrink-0 rounded-full px-5 text-[13px] font-medium">
+        <button
+          type="submit"
+          className={`btn-primary min-h-[38px] shrink-0 px-4 text-[13px] font-medium ${
+            compact ? 'rounded-[7px]' : 'rounded-full px-5'
+          }`}
+        >
           搜索
         </button>
       </div>
@@ -99,36 +107,38 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   if (!keyword) {
     return (
-      <div className="mx-auto max-w-2xl space-y-7 py-10 sm:py-16">
-        <div className="space-y-1.5 text-center">
-          <h1 className="page-title">发现与搜索</h1>
-          <p className="text-[13.5px]" style={{ color: 'var(--text-muted)' }}>
-            输入模特名、标题或主题标签，一键检索全站写真、视频与专栏
-          </p>
-        </div>
-
-        <InlineSearchForm keyword="" activeType={activeType} activeSort={activeSort} />
-
-        {hotKeywords.length > 0 && (
-          <div className="space-y-2.5 pt-1 text-center">
-            <p className="text-[11.5px] font-medium tracking-wider uppercase" style={{ color: 'var(--text-muted)' }}>
-              热门探索
+      <div data-testid="search-page" className="mx-auto w-full max-w-[1440px]">
+        <div className="mx-auto max-w-2xl space-y-7 py-10 sm:py-16">
+          <div className="space-y-1.5 text-center">
+            <h1 className="page-title">发现与搜索</h1>
+            <p className="text-[13.5px]" style={{ color: 'var(--text-muted)' }}>
+              输入模特名、标题或主题标签，一键检索全站写真、视频与文章
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {hotKeywords.map((term) => (
-                <Link
-                  prefetch={false}
-                  key={term}
-                  href={`/search?q=${encodeURIComponent(term)}`}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[12.5px] font-medium text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)]"
-                >
-                  <Hash className="h-3 w-3 opacity-50" />
-                  <span>{term}</span>
-                </Link>
-              ))}
-            </div>
           </div>
-        )}
+
+          <InlineSearchForm keyword="" activeType={activeType} activeSort={activeSort} />
+
+          {hotKeywords.length > 0 && (
+            <div className="space-y-2.5 pt-1 text-center">
+              <p className="text-[11.5px] font-medium tracking-wider uppercase" style={{ color: 'var(--text-muted)' }}>
+                热门探索
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {hotKeywords.map((term) => (
+                  <Link
+                    prefetch={false}
+                    key={term}
+                    href={`/search?q=${encodeURIComponent(term)}`}
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[12.5px] font-medium text-[var(--text-body)] transition-colors hover:border-[var(--text)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <Hash className="h-3 w-3 opacity-50" />
+                    <span>{term}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     )
   }
@@ -200,8 +210,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         ? fetchVideosForList({
             where: videoWhere,
             sort: sortField,
-            page: currentPage,
-            limit: activeType === 'videos' ? 16 : 4,
+            page: activeType === 'videos' ? currentPage : 1,
+            limit: activeType === 'videos' ? 16 : 8,
           })
         : payload
             .count({ collection: 'videos', where: videoWhere })
@@ -210,8 +220,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         ? fetchGalleriesForList({
             where: galleryWhere,
             sort: sortField,
-            page: currentPage,
-            limit: activeType === 'galleries' ? 20 : 12,
+            page: activeType === 'galleries' ? currentPage : 1,
+            limit: activeType === 'galleries' ? 20 : 10,
           })
         : payload
             .count({ collection: 'galleries', where: galleryWhere })
@@ -220,8 +230,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         ? fetchArticlesForList({
             where: articleWhere,
             sort: sortField,
-            page: currentPage,
-            limit: activeType === 'articles' ? 12 : 4,
+            page: activeType === 'articles' ? currentPage : 1,
+            limit: activeType === 'articles' ? 12 : 6,
           })
         : payload
             .count({ collection: 'articles', where: articleWhere })
@@ -259,11 +269,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         ? galleriesRes.totalPages
         : activeType === 'articles'
           ? articlesRes.totalPages
-          : Math.max(videosRes.totalPages, galleriesRes.totalPages, articlesRes.totalPages)
+          : 1
 
   const tabs: { key: ChannelTab; label: string; count: number }[] = [
     { key: 'all', label: '综合', count: totalAll },
-    { key: 'galleries', label: '写真与图集', count: galleriesRes.totalDocs },
+    { key: 'galleries', label: '写真', count: galleriesRes.totalDocs },
     { key: 'videos', label: '视频', count: videosRes.totalDocs },
     { key: 'articles', label: '文章', count: articlesRes.totalDocs },
   ]
@@ -284,50 +294,42 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   })
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      {/* 精致话题/搜索顶栏：一体化胶囊搜索 + 主题标签标题 + 统一筛选条 */}
+    <div data-testid="search-page" className="mx-auto w-full max-w-[1440px] space-y-6 pb-8">
       <header className="space-y-4">
-        <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-              }}
-            >
-              <Hash className="h-4 w-4" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-[20px] font-semibold tracking-tight sm:text-[24px]" style={{ color: 'var(--text)' }}>
-                  {keyword}
-                </h1>
-                <span
-                  className="tabular-nums inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-medium"
-                  style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
-                >
-                  {totalAll} 项
-                </span>
-              </div>
-              <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                聚合与「{keyword}」相关的全部写真、视频与专栏内容
-              </p>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1
+            data-testid="search-result-heading"
+            className="min-w-0 break-words text-[20px] font-semibold tracking-[-0.02em] sm:text-[24px]"
+            style={{ color: 'var(--text)' }}
+          >
+            「{keyword}」的搜索结果
+          </h1>
+          <span
+            data-testid="search-total-count"
+            className="tabular-nums shrink-0 text-[13px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            共 {totalAll} 项
+          </span>
+        </div>
 
-          <div className="w-full md:max-w-[360px]">
-            <InlineSearchForm keyword={keyword} activeType={activeType} activeSort={activeSort} />
-          </div>
+        {/* < 1024px 平板/手机保留轻量页内搜索条方便改词；PC >= 1024px 直接使用顶栏搜索框 */}
+        <div data-testid="search-inline-form-mobile" className="lg:hidden">
+          <InlineSearchForm keyword={keyword} activeType={activeType} activeSort={activeSort} compact />
         </div>
 
         {totalAll > 0 && (
           <div
-            className="flex flex-col justify-between gap-2.5 border-y py-3 sm:flex-row sm:items-center"
+            className="flex flex-wrap items-center justify-between gap-3 border-b"
             style={{ borderColor: 'var(--border)' }}
           >
-            <div className="scroll-hint-x flex items-center gap-1.5 overflow-x-auto">
+            {/* 全站统一极简无框下划线 Tab */}
+            <div
+              data-testid="search-tabs"
+              role="tablist"
+              aria-label="搜索结果频道筛选"
+              className="scroll-hint-x flex items-center gap-6 overflow-x-auto sm:gap-8"
+            >
               {tabs.map((tab) => {
                 const active = activeType === tab.key
                 return (
@@ -335,26 +337,33 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                     prefetch={false}
                     key={tab.key}
                     href={buildHref(tab.key)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] transition-colors ${
-                      active
-                        ? 'font-medium'
-                        : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
-                    }`}
-                    style={
-                      active
-                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                        : undefined
-                    }
+                    role="tab"
+                    aria-selected={active}
+                    data-tab-key={tab.key}
+                    className="relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-0 bg-transparent text-[14px] transition-colors hover:text-[var(--text)]"
+                    style={{
+                      color: active ? 'var(--text)' : 'var(--text-muted)',
+                      fontWeight: active ? 600 : 400,
+                    }}
                   >
                     <span>{tab.label}</span>
-                    <span className="tabular-nums text-[11px] opacity-75">{tab.count}</span>
+                    <span className="tabular-nums text-[12px] opacity-65">{tab.count}</span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[2px]"
+                        style={{ backgroundColor: 'var(--text)' }}
+                      />
+                    )}
                   </Link>
                 )
               })}
             </div>
 
+            {/* 右侧紧凑 最新 / 热门 切换 */}
             <div
-              className="inline-flex w-fit shrink-0 items-center rounded-full border p-[2px]"
+              data-testid="search-sort-switcher"
+              className="inline-flex shrink-0 items-center rounded-full border p-[2px] mb-1.5 sm:mb-0"
               style={{ backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)' }}
             >
               {(
@@ -411,16 +420,13 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         </div>
       ) : (
         <div className="space-y-10">
-          {/* 写真与图集优先呈现（内容量最大、视觉冲击力最强） */}
+          {/* 写真区块：综合视图展示 10 条（xl:grid-cols-5 满 2 行不缺角），单频道走分页 */}
           {galleries.length > 0 && (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h2 className="section-title">写真与图集</h2>
-                  <span
-                    className="tabular-nums inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium"
-                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
-                  >
+                <div className="flex items-baseline gap-2">
+                  <h2 className="section-title">写真</h2>
+                  <span className="tabular-nums text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
                     {galleriesRes.totalDocs}
                   </span>
                 </div>
@@ -428,31 +434,29 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                   <Link
                     prefetch={false}
                     href={buildHref('galleries')}
-                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                    className="inline-flex min-h-[36px] items-center text-[13px] font-medium transition-colors hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    <span>全部 {galleriesRes.totalDocs} 套</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    查看全部 →
                   </Link>
                 )}
               </div>
-              <MasonryGallery galleries={galleries} keyPrefix="search-g" priorityCount={6} />
+              <div data-testid="search-galleries-grid">
+                <MasonryGallery galleries={galleries} keyPrefix="search-g" priorityCount={6} />
+              </div>
             </section>
           )}
 
-          {/* 视频区块：综合视图下移动端紧凑横向卡片避免刷屏，桌面端 4 列网格 */}
+          {/* 视频区块：综合视图展示 4/8 条（lg:grid-cols-4 满行），移动端紧凑横向卡片 */}
           {videos.length > 0 && (
             <section
               className="space-y-4 border-t pt-8 first:border-t-0 first:pt-0"
               style={{ borderColor: 'var(--border)' }}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-baseline gap-2">
                   <h2 className="section-title">视频</h2>
-                  <span
-                    className="tabular-nums inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium"
-                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
-                  >
+                  <span className="tabular-nums text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
                     {videosRes.totalDocs}
                   </span>
                 </div>
@@ -460,11 +464,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                   <Link
                     prefetch={false}
                     href={buildHref('videos')}
-                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                    className="inline-flex min-h-[36px] items-center text-[13px] font-medium transition-colors hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    <span>全部 {videosRes.totalDocs} 部</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    查看全部 →
                   </Link>
                 )}
               </div>
@@ -472,7 +475,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
               {activeType === 'all' ? (
                 <>
                   <div
-                    className="divide-y rounded-[14px] border px-3.5 py-2 sm:hidden"
+                    className="divide-y rounded-[12px] border px-3.5 py-2 sm:hidden"
                     style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                   >
                     {videos.map((video) => (
@@ -495,19 +498,16 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
             </section>
           )}
 
-          {/* 文章区块：纯净卡片容器发丝线列表 */}
+          {/* 文章区块：PC 满宽 3 列卡片网格 / 手机左文右图紧凑行 */}
           {articles.length > 0 && (
             <section
               className="space-y-4 border-t pt-8 first:border-t-0 first:pt-0"
               style={{ borderColor: 'var(--border)' }}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h2 className="section-title">专栏文章</h2>
-                  <span
-                    className="tabular-nums inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium"
-                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
-                  >
+                <div className="flex items-baseline gap-2">
+                  <h2 className="section-title">文章</h2>
+                  <span className="tabular-nums text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
                     {articlesRes.totalDocs}
                   </span>
                 </div>
@@ -515,41 +515,57 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
                   <Link
                     prefetch={false}
                     href={buildHref('articles')}
-                    className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]"
+                    className="inline-flex min-h-[36px] items-center text-[13px] font-medium transition-colors hover:text-[var(--text)]"
                     style={{ color: 'var(--text-secondary)' }}
                   >
-                    <span>全部 {articlesRes.totalDocs} 篇</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    查看全部 →
                   </Link>
                 )}
               </div>
+
+              {/* 手机端（< 768px）：左文右图紧凑行 */}
+              <div data-testid="search-articles-mobile-list" className="md:hidden">
+                {articles.map((article, idx) => (
+                  <ArticleCard
+                    key={`m-${article.id}`}
+                    article={article}
+                    layout="mobile-row"
+                    priority={videos.length === 0 && galleries.length === 0 && idx === 0}
+                    eager={idx < 4}
+                  />
+                ))}
+              </div>
+
+              {/* PC / iPad（>= 768px）：满宽 2/3 列卡片网格 */}
               <div
-                className="max-w-4xl rounded-[14px] border px-4 py-3.5 sm:px-5"
-                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                data-testid="search-articles-grid"
+                className="hidden gap-6 md:grid md:grid-cols-2 lg:grid-cols-3"
               >
                 {articles.map((article, idx) => (
                   <ArticleCard
                     key={article.id}
                     article={article}
-                    layout="row"
+                    layout="grid"
                     priority={videos.length === 0 && galleries.length === 0 && idx === 0}
-                    eager={idx < 4}
+                    eager={idx < 6}
                   />
                 ))}
               </div>
             </section>
           )}
 
-          <Pagination
-            basePath="/search"
-            currentPage={currentPage}
-            totalPages={totalPages}
-            searchParams={{
-              q: keyword,
-              type: activeType !== 'all' ? activeType : undefined,
-              sort: activeSort !== 'latest' ? activeSort : undefined,
-            }}
-          />
+          {activeType !== 'all' && (
+            <Pagination
+              basePath="/search"
+              currentPage={currentPage}
+              totalPages={totalPages}
+              searchParams={{
+                q: keyword,
+                type: activeType,
+                sort: activeSort !== 'latest' ? activeSort : undefined,
+              }}
+            />
+          )}
         </div>
       )}
     </div>
