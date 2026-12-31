@@ -1,9 +1,11 @@
+import { Folder } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 
 import { Breadcrumb } from '@/components/Breadcrumb'
+import { CategorySwitcher } from '@/components/CategorySwitcher'
 import { ArticleCard, VideoCard } from '@/components/ContentCards'
 import { EmptyState } from '@/components/EmptyState'
 import { type BasicSortMode, type ChannelTab, resolveBasicSort, resolveChannelTab } from '@/components/FilterBar'
@@ -237,7 +239,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
   }
 
   const shouldCache = currentPage <= 3
-  const [{ videosRes, galleriesRes, articlesRes }, catStats] = await Promise.all([
+  const [{ videosRes, galleriesRes, articlesRes }, catStats, allCategories] = await Promise.all([
     shouldCache
       ? getCachedOrCompute(
           `content:cat:${category.id}:${activeTab}:${activeSort}:p${currentPage}`,
@@ -247,7 +249,14 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         )
       : loadCategoryContent(),
     getCategoryChannelStats().catch(() => []),
+    getCachedCategories().catch(() => []),
   ])
+
+  const switcherCategories = (allCategories.length > 0 ? allCategories : [category]).map((c) => ({
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+  }))
 
   const videos = videosRes.docs as Video[]
   const galleries = galleriesRes.docs as Gallery[]
@@ -325,78 +334,89 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd).replace(/</g, '\\u003c') }}
       />
 
-      <header className="space-y-4">
+      <header className="w-full">
         <Breadcrumb
           items={[
             { label: '首页', href: '/' },
             { label: category.name },
           ]}
           currentPath={catPath}
-          className="mb-0"
+          className="mb-4"
         />
 
+        {/* 纯白开放式页头：左侧 3:4 竖版海报小封面 + 标题与简介，右侧极简细线「切换栏目」入口 */}
         <div
-          data-testid="category-hero-banner"
-          className="flex items-center gap-3.5 rounded-[12px] border px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-4"
-          style={{
-            backgroundColor: 'var(--surface-subtle)',
-            borderColor: 'var(--border)',
-          }}
+          data-testid="category-hero-header"
+          className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
         >
-          <div
-            data-testid="category-hero-thumb"
-            className="h-11 w-11 shrink-0 overflow-hidden rounded-[10px] border sm:h-14 sm:w-14"
-            style={{
-              backgroundColor: 'var(--surface-muted)',
-              borderColor: 'var(--border)',
-            }}
-          >
-            {categoryCoverUrl ? (
-              <img
-                src={categoryCoverUrl}
-                alt={category.name}
-                width={56}
-                height={56}
-                loading="eager"
-                decoding="async"
-                className="h-full w-full object-cover object-top"
-              />
-            ) : (
-              <div
-                className="flex h-full w-full items-center justify-center text-[15px] font-semibold"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {category.name.slice(0, 1)}
+          <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
+            <div
+              data-testid="category-hero-thumb"
+              className="h-16 w-12 shrink-0 overflow-hidden rounded-lg ring-1 ring-black/5 dark:ring-white/10 sm:h-[84px] sm:w-16"
+              style={{ backgroundColor: 'var(--surface-muted)' }}
+            >
+              {categoryCoverUrl ? (
+                <img
+                  src={categoryCoverUrl}
+                  alt={category.name}
+                  width={64}
+                  height={84}
+                  loading="eager"
+                  decoding="async"
+                  className="h-full w-full object-cover object-top"
+                />
+              ) : (
+                <div
+                  className="flex h-full w-full items-center justify-center"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-hidden="true"
+                >
+                  <Folder className="h-5 w-5 opacity-60 sm:h-6 sm:w-6" strokeWidth={1.5} />
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2 sm:block">
+                <h1
+                  className="truncate text-xl font-semibold leading-[1.2] tracking-[-0.02em] sm:text-[28px]"
+                  style={{ color: 'var(--text)' }}
+                >
+                  {category.name}
+                </h1>
+                {switcherCategories.length > 0 && (
+                  <div className="shrink-0 sm:hidden">
+                    <CategorySwitcher categories={switcherCategories} currentSlug={category.slug} />
+                  </div>
+                )}
               </div>
-            )}
+              {category.description ? (
+                <p
+                  className="line-clamp-2 max-w-xl text-sm leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {category.description}
+                </p>
+              ) : null}
+            </div>
           </div>
 
-          <div className="min-w-0 flex-1 space-y-1">
-            <h1
-              className="truncate text-[19px] font-semibold leading-[1.25] tracking-[-0.02em] sm:text-[24px]"
-              style={{ color: 'var(--text)' }}
-            >
-              {category.name}
-            </h1>
-            {category.description ? (
-              <p
-                className="line-clamp-2 max-w-3xl text-[12.5px] leading-relaxed sm:text-[13.5px]"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {category.description}
-              </p>
-            ) : null}
-          </div>
+          {switcherCategories.length > 0 && (
+            <div className="hidden shrink-0 sm:block">
+              <CategorySwitcher categories={switcherCategories} currentSlug={category.slug} />
+            </div>
+          )}
         </div>
 
+        {/* 下方 mt-6 用通栏极细底线衔接 Tab 与排序栏 */}
         <div
-          className="flex flex-col justify-between gap-3 border-b pb-1 sm:flex-row sm:items-center"
+          className="mt-6 flex items-center justify-between gap-3 border-b"
           style={{ borderColor: 'var(--border)' }}
         >
           <nav
             aria-label="栏目频道切换"
             data-testid="category-channel-tabs"
-            className="flex items-center gap-6 overflow-x-auto scroll-hint-x"
+            className="scroll-hint-x flex min-w-0 flex-1 flex-nowrap items-center gap-5 overflow-x-auto sm:gap-7"
           >
             {tabs.map((tab) => {
               const active = activeTab === tab.key
@@ -406,7 +426,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
                   key={tab.key}
                   href={buildHref(tab.key, activeSort)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm transition-colors hover:text-[var(--text)] ${
+                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap text-sm transition-colors hover:text-[var(--text)] ${
                     active ? 'font-semibold text-[var(--text)]' : 'font-normal text-[var(--text-secondary)]'
                   }`}
                 >
@@ -424,7 +444,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1 pb-2 sm:pb-1">
+          <div className="flex shrink-0 items-center gap-1 py-1.5">
             {(
               [
                 ['latest', '最新'],
@@ -437,7 +457,7 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
                   prefetch={false}
                   key={key}
                   href={buildHref(activeTab, key)}
-                  className="inline-flex min-h-8 items-center rounded-[6px] px-2.5 text-xs transition-colors"
+                  className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[6px] px-2.5 text-xs transition-colors"
                   style={
                     active
                       ? { backgroundColor: 'var(--surface-muted)', color: 'var(--text)', fontWeight: 600 }
