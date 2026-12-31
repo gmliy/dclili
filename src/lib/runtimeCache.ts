@@ -19,16 +19,50 @@ const MAX_MEDIA_META_ENTRIES = 600
 const MAX_KEY_EPOCHS = 2000
 const EXPIRED_SWEEP_INTERVAL_MS = 60_000
 
-let siteSettingsEntry: CacheEntry<unknown> | null = null
-let siteSettingsInFlight: Promise<unknown> | null = null
-let siteSettingsEpoch = 0
+type RuntimeCacheStore = {
+  siteSettingsEntry: CacheEntry<unknown> | null
+  siteSettingsInFlight: Promise<unknown> | null
+  siteSettingsEpoch: number
+  taxonomyStatsEntries: Map<string, CacheEntry<unknown>>
+  taxonomyStatsInFlight: Map<string, Promise<unknown>>
+  taxonomyStatsEpoch: number
+  genericEntries: Map<string, CacheEntry<unknown>>
+  heavyEntries: Map<string, CacheEntry<unknown>>
+  mediaMetaEntries: Map<string, CacheEntry<unknown>>
+  genericInFlight: Map<string, Promise<unknown>>
+  namespaceEpochs: Map<string, number>
+  keyEpochs: Map<string, number>
+  lastSweepAt: number
+}
+
+const globalForRuntimeCache = globalThis as typeof globalThis & {
+  __dcliliRuntimeCacheStore?: RuntimeCacheStore
+}
+
+const store: RuntimeCacheStore =
+  globalForRuntimeCache.__dcliliRuntimeCacheStore ??
+  (globalForRuntimeCache.__dcliliRuntimeCacheStore = {
+    siteSettingsEntry: null,
+    siteSettingsInFlight: null,
+    siteSettingsEpoch: 0,
+    taxonomyStatsEntries: new Map<string, CacheEntry<unknown>>(),
+    taxonomyStatsInFlight: new Map<string, Promise<unknown>>(),
+    taxonomyStatsEpoch: 0,
+    genericEntries: new Map<string, CacheEntry<unknown>>(),
+    heavyEntries: new Map<string, CacheEntry<unknown>>(),
+    mediaMetaEntries: new Map<string, CacheEntry<unknown>>(),
+    genericInFlight: new Map<string, Promise<unknown>>(),
+    namespaceEpochs: new Map<string, number>(),
+    keyEpochs: new Map<string, number>(),
+    lastSweepAt: Date.now(),
+  })
 
 export function getSiteSettingsEpoch(): number {
-  return siteSettingsEpoch
+  return store.siteSettingsEpoch
 }
 
 export function getSiteSettingsCacheEntry<T>(): CacheEntry<T> | null {
-  return siteSettingsEntry as CacheEntry<T> | null
+  return store.siteSettingsEntry as CacheEntry<T> | null
 }
 
 export function setSiteSettingsCacheEntry<T>(
@@ -37,33 +71,32 @@ export function setSiteSettingsCacheEntry<T>(
   swrMs = ttlMs * 4,
   expectedEpoch?: number,
 ): void {
-  if (expectedEpoch !== undefined && expectedEpoch !== siteSettingsEpoch) return
+  if (expectedEpoch !== undefined && expectedEpoch !== store.siteSettingsEpoch) return
   const now = Date.now()
-  siteSettingsEntry = { data, expiresAt: now + ttlMs, staleUntil: now + ttlMs + swrMs }
+  store.siteSettingsEntry = { data, expiresAt: now + ttlMs, staleUntil: now + ttlMs + swrMs }
 }
 
 export function getSiteSettingsInFlight<T>(): Promise<T> | null {
-  return siteSettingsInFlight as Promise<T> | null
+  return store.siteSettingsInFlight as Promise<T> | null
 }
 
 export function setSiteSettingsInFlight<T>(promise: Promise<T> | null): void {
-  siteSettingsInFlight = promise
+  store.siteSettingsInFlight = promise
 }
 
 export function invalidateSiteSettingsCache(): void {
-  siteSettingsEpoch += 1
-  siteSettingsEntry = null
-  siteSettingsInFlight = null
+  store.siteSettingsEpoch += 1
+  store.siteSettingsEntry = null
+  store.siteSettingsInFlight = null
   invalidateCacheByPrefix('content:feed:')
   invalidateCacheByPrefix('content:home:')
 }
 
-const taxonomyStatsEntries = new Map<string, CacheEntry<unknown>>()
-const taxonomyStatsInFlight = new Map<string, Promise<unknown>>()
-let taxonomyStatsEpoch = 0
+const taxonomyStatsEntries = store.taxonomyStatsEntries
+const taxonomyStatsInFlight = store.taxonomyStatsInFlight
 
 export function getTaxonomyStatsEpoch(): number {
-  return taxonomyStatsEpoch
+  return store.taxonomyStatsEpoch
 }
 
 export function getTaxonomyStatsEntry<T>(key: string): CacheEntry<T> | undefined {
@@ -77,7 +110,7 @@ export function setTaxonomyStatsEntry<T>(
   swrMs = ttlMs * 2,
   expectedEpoch?: number,
 ): void {
-  if (expectedEpoch !== undefined && expectedEpoch !== taxonomyStatsEpoch) return
+  if (expectedEpoch !== undefined && expectedEpoch !== store.taxonomyStatsEpoch) return
   const now = Date.now()
   taxonomyStatsEntries.set(key, { data, expiresAt: now + ttlMs, staleUntil: now + ttlMs + swrMs })
 }
@@ -95,22 +128,21 @@ export function setTaxonomyStatsInFlight<T>(key: string, promise: Promise<T> | n
 }
 
 export function invalidateTaxonomyStatsCache(): void {
-  taxonomyStatsEpoch += 1
+  store.taxonomyStatsEpoch += 1
   taxonomyStatsEntries.clear()
   taxonomyStatsInFlight.clear()
 }
 
 // 隔离的三个 LRU 缓存池：避免几百张图集图片元数据挤出首页/频道列表缓存，并严控大对象堆内存上限
-const genericEntries = new Map<string, CacheEntry<unknown>>()
-const heavyEntries = new Map<string, CacheEntry<unknown>>()
-const mediaMetaEntries = new Map<string, CacheEntry<unknown>>()
-const genericInFlight = new Map<string, Promise<unknown>>()
+const genericEntries = store.genericEntries
+const heavyEntries = store.heavyEntries
+const mediaMetaEntries = store.mediaMetaEntries
+const genericInFlight = store.genericInFlight
 
 // 按命名空间（key 首段，如 content / taxlist / comments / history / unread / media / creator）与精确 key 隔离失效代次，
 // 防止用户浏览足迹、点赞、未读数等高频局部失效误伤首页/频道列表的并发缓存回写
-const namespaceEpochs = new Map<string, number>()
-const keyEpochs = new Map<string, number>()
-let lastSweepAt = Date.now()
+const namespaceEpochs = store.namespaceEpochs
+const keyEpochs = store.keyEpochs
 
 function getNamespace(key: string): string {
   const idx = key.indexOf(':')
@@ -175,8 +207,8 @@ function prunePool(map: Map<string, CacheEntry<unknown>>, max: number, now: numb
 }
 
 function sweepExpiredIfDue(now: number): void {
-  if (now - lastSweepAt < EXPIRED_SWEEP_INTERVAL_MS) return
-  lastSweepAt = now
+  if (now - store.lastSweepAt < EXPIRED_SWEEP_INTERVAL_MS) return
+  store.lastSweepAt = now
   prunePool(genericEntries, MAX_GENERIC_ENTRIES, now)
   prunePool(heavyEntries, MAX_HEAVY_ENTRIES, now)
   prunePool(mediaMetaEntries, MAX_MEDIA_META_ENTRIES, now)
