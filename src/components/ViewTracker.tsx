@@ -48,9 +48,11 @@ export function ViewTracker({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetType, targetId, historyOnly: true }),
-      }).catch(() => {
-        // 忽略足迹上报网络异常
       })
+        .then((res) => res.text())
+        .catch(() => {
+          // 忽略足迹上报网络异常
+        })
     }
 
     if (lastViewSentKeyRef.current === key) return
@@ -64,9 +66,11 @@ export function ViewTracker({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetType, targetId }),
-      }).catch(() => {
-        // 忽略统计上报网络异常
       })
+        .then((res) => res.text())
+        .catch(() => {
+          // 忽略统计上报网络异常
+        })
     }, 1500)
 
     return () => {

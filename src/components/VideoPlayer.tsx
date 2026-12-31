@@ -309,7 +309,9 @@ export function VideoPlayer({
             : {}),
         }),
         keepalive: true,
-      }).catch(() => {})
+      })
+        .then((res) => res.text())
+        .catch(() => {})
     }
 
     let resumeNoticeTimer: number | null = null
@@ -517,7 +519,9 @@ export function VideoPlayer({
                         progressOnly: true,
                       }),
                       keepalive: true,
-                    }).catch(() => {})
+                    })
+                      .then((res) => res.text())
+                      .catch(() => {})
                   }
                   void video.play().catch(() => {})
                 }
