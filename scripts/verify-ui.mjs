@@ -2506,8 +2506,10 @@ async function runFrontendPolishSuite(browser, token) {
     // Assert /articles/[slug] PC full-width 1440px left-main right-sidebar alignment, breadcrumb & no isolated back button
     if (articleSlug) {
       await page.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
-        waitUntil: 'networkidle',
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
       })
+      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
       const articleCheck = await page.evaluate((expectedCat) => {
         const mainEl = document.querySelector('main')
         const layout = document.querySelector('[data-testid="article-detail-layout"]')
@@ -3941,7 +3943,11 @@ async function runFrontendPolishSuite(browser, token) {
 
       // 375px / 768px / 1024px: /articles/[slug] has NO floating TOC button overlapping BackToTop
       if (vp.width <= 1024 && articleSlug) {
-        await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, { waitUntil: 'networkidle' })
+        await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 30000,
+        })
+        await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
         await vpPage.evaluate(() => window.scrollTo(0, 800))
         await vpPage.waitForTimeout(200)
         const tocNoOverlap = await vpPage.evaluate(() => {
@@ -4000,7 +4006,11 @@ async function runFrontendPolishSuite(browser, token) {
         }
 
         if (articleSlug) {
-          await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, { waitUntil: 'networkidle' })
+          await vpPage.goto(`${BASE_URL}/articles/${encodeURIComponent(articleSlug)}`, {
+            waitUntil: 'domcontentloaded',
+            timeout: 30000,
+          })
+          await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
           const mobileBcCheck = await vpPage.evaluate((expectedCat) => {
             const mbc = document.querySelector('[data-testid="breadcrumb-mobile"]')
             const bcItems = mbc
@@ -4349,7 +4359,11 @@ async function runFrontendPolishSuite(browser, token) {
 
         // Mobile (375px): gallery 3-mode viewer (单张 / 连看 / 缩略图), footer copy & collapse reset to 15 near top
         if (multiImageGallerySlug) {
-          await vpPage.goto(`${BASE_URL}/photos/${encodeURIComponent(multiImageGallerySlug)}`, { waitUntil: 'networkidle' })
+          await vpPage.goto(`${BASE_URL}/photos/${encodeURIComponent(multiImageGallerySlug)}`, {
+            waitUntil: 'domcontentloaded',
+            timeout: 30000,
+          })
+          await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
           const mSwitcher = vpPage.locator('[data-testid="gallery-mode-switcher"]')
           await mSwitcher.waitFor({ state: 'visible', timeout: 8000 })
           const mModeTexts = (await mSwitcher.locator('button').allInnerTexts()).map((t) => t.trim())
@@ -4622,7 +4636,11 @@ async function runFrontendPolishSuite(browser, token) {
         }
 
         if (videoSlug) {
-          await vpPage.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, { waitUntil: 'networkidle' })
+          await vpPage.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, {
+            waitUntil: 'domcontentloaded',
+            timeout: 30000,
+          })
+          await vpPage.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
           const videoGapCheck = await vpPage.evaluate(() => {
             const bc = document.querySelector('[data-testid="breadcrumb"]')
             const playerSection = document.querySelector('main section')
