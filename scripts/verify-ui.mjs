@@ -77,7 +77,7 @@ async function checkSecurityHeadersAndApis(token) {
   const routes = [
     '/admin/login',
     '/admin',
-    '/admin-tools',
+    '/admin/moderation',
     '/verify-email',
     '/site-api/admin/site-config',
     '/site-api/admin/integrations',
@@ -93,6 +93,18 @@ async function checkSecurityHeadersAndApis(token) {
     } else {
       fail(`Header Cache-Control ${route}`, `status=${res.status}, cache-control="${cc}"`)
     }
+  }
+
+  // Verify /admin-tools redirects to /admin
+  const redirectRes = await fetch(`${BASE_URL}/admin-tools`, {
+    headers: authGetHeaders,
+    redirect: 'manual',
+  })
+  const redirectLoc = redirectRes.headers.get('location') || ''
+  if (redirectRes.status >= 300 && redirectRes.status < 400 && redirectLoc.endsWith('/admin')) {
+    pass('Redirect /admin-tools -> /admin', `status=${redirectRes.status}, location="${redirectLoc}"`)
+  } else {
+    fail('Redirect /admin-tools -> /admin', `status=${redirectRes.status}, location="${redirectLoc}"`)
   }
 
   // Stage 2 API checks
@@ -179,6 +191,18 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     const sidebarNav = document.querySelector('.dc-sidebar__nav')
     const sidebarNavRect = sidebarNav ? sidebarNav.getBoundingClientRect() : null
     const sidebarItemCount = document.querySelectorAll('.dc-sidebar__item').length
+    const groupToggles = Array.from(document.querySelectorAll('.dc-sidebar__group-toggle'))
+    const groupStates = groupToggles.map((btn) => ({
+      label: (btn.textContent || '').trim(),
+      expanded: btn.getAttribute('aria-expanded'),
+    }))
+    const sidebarText = (document.querySelector('.dc-sidebar')?.textContent || '').trim()
+    const dashText = (document.querySelector('.dc-dash')?.textContent || '').trim()
+    const hasToolboxText =
+      sidebarText.includes('运营工具箱') ||
+      sidebarText.includes('工具箱优先') ||
+      dashText.includes('运营工具箱') ||
+      dashText.includes('工具箱优先')
     const stepNavText = (document.querySelector('.step-nav')?.textContent || '').trim()
 
     const clippedCards = []
@@ -199,6 +223,8 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       kpiCount,
       navOpen,
       sidebarItemCount,
+      groupStates,
+      hasToolboxText,
       brandWidth: brandRect ? Math.round(brandRect.width) : 0,
       brandLeft: brandRect ? Math.round(brandRect.left) : 0,
       stepHomeWidth: stepHomeRect ? Math.round(stepHomeRect.width) : 0,
@@ -208,7 +234,6 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       sidebarBrandLeft: sidebarBrandRect ? Math.round(sidebarBrandRect.left) : 0,
       sidebarNavTop: sidebarNavRect ? Math.round(sidebarNavRect.top) : 0,
       stepNavText,
-      actionHeight: actionRect ? Math.round(actionRect.height) : 0,
       themeHeight: themeRect ? Math.round(themeRect.height) : 0,
       accountHeight: accountRect ? Math.round(accountRect.height) : 0,
       themeRight: themeRect ? Math.round(themeRect.right) : 0,
@@ -223,13 +248,13 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     fail(`${label} executive dashboard overview`, JSON.stringify(layout))
   }
 
-  const heights = [layout.actionHeight, layout.themeHeight, layout.accountHeight].filter((h) => h > 0)
+  const heights = [layout.themeHeight, layout.accountHeight].filter((h) => h > 0)
   const maxH = heights.length > 0 ? Math.max(...heights) : 0
   const minH = heights.length > 0 ? Math.min(...heights) : 0
-  if (heights.length === 3 && maxH - minH <= 2) {
-    pass(`${label} header right controls height aligned`, `action=${layout.actionHeight}px, theme=${layout.themeHeight}px, account=${layout.accountHeight}px`)
+  if (heights.length === 2 && maxH - minH <= 2) {
+    pass(`${label} header right controls height aligned`, `theme=${layout.themeHeight}px, account=${layout.accountHeight}px`)
   } else {
-    fail(`${label} header right controls height aligned`, `action=${layout.actionHeight}px, theme=${layout.themeHeight}px, account=${layout.accountHeight}px`)
+    fail(`${label} header right controls height aligned`, `theme=${layout.themeHeight}px, account=${layout.accountHeight}px`)
   }
 
   if (layout.brandWidth >= 22 && layout.stepHomeWidth >= 22) {
@@ -247,7 +272,7 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
   if (
     !layout.navOpen ||
     !layout.togglerVisible ||
-    (layout.sidebarBrandLeft >= layout.togglerRight + 6 && layout.sidebarNavTop >= 54 && layout.sidebarItemCount >= 14)
+    (layout.sidebarBrandLeft >= layout.togglerRight + 6 && layout.sidebarNavTop >= 54 && layout.sidebarItemCount >= 2)
   ) {
     pass(
       `${label} bespoke iconic sidebar aligned & clear of collapse button`,
@@ -258,6 +283,35 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
       `${label} bespoke iconic sidebar aligned & clear of collapse button`,
       `togglerRight=${layout.togglerRight}, sidebarBrandLeft=${layout.sidebarBrandLeft}, sidebarNavTop=${layout.sidebarNavTop}, items=${layout.sidebarItemCount}`,
     )
+  }
+
+  if (!layout.hasToolboxText) {
+    pass(`${label} no legacy toolbox labels or hints`, 'clean')
+  } else {
+    fail(`${label} no legacy toolbox labels or hints`, 'found 运营工具箱 or 工具箱优先')
+  }
+
+  const allCollapsed =
+    layout.groupStates.length === 4 && layout.groupStates.every((g) => g.expanded === 'false')
+  if (allCollapsed) {
+    pass(`${label} 4 sidebar groups collapsed by default`, JSON.stringify(layout.groupStates))
+  } else {
+    fail(`${label} 4 sidebar groups collapsed by default`, JSON.stringify(layout.groupStates))
+  }
+
+  // Test clicking first group toggle expands it (when sidebar is visible)
+  if (layout.navOpen) {
+    const firstToggle = page.locator('.dc-sidebar__group-toggle').first()
+    await firstToggle.click()
+    await page.waitForTimeout(150)
+    const expandedAfterClick = await firstToggle.getAttribute('aria-expanded')
+    if (expandedAfterClick === 'true') {
+      pass(`${label} sidebar group expands on click`, 'aria-expanded=true')
+    } else {
+      fail(`${label} sidebar group expands on click`, `aria-expanded=${expandedAfterClick}`)
+    }
+    await firstToggle.click()
+    await page.waitForTimeout(100)
   }
 
   if (layout.stepNavText.includes('工作台') && !/\bDashboard\b/.test(layout.stepNavText)) {
@@ -876,7 +930,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
           left: rect ? Math.round(rect.left) : 0,
         }
       })
-      if (tabInfo.tabCount === 6 && tabInfo.left >= 12) {
+      if (tabInfo.tabCount === 7 && tabInfo.left >= 12) {
         pass(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, `tabCount=${tabInfo.tabCount}, left=${tabInfo.left}px`)
       } else {
         fail(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, JSON.stringify(tabInfo))
@@ -907,115 +961,66 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
   // Edit page sticky bar non-overlap & slug required asterisk hidden
   await checkEditPageStickyNoOverlap(authPage, `[${vpName}] /admin/collections/videos/create`)
 
-  // All Admin Tools tabs (merged inspect module + legacy sub-tab compatibility)
-  const toolTabs = [
-    'review',
-    'manage',
-    'analytics',
-    'bulk',
-    'users',
-    'orders',
-    'vip',
-    'inspect',
-    'notify',
-    'integrations',
-    'audit',
+  // Verify /admin-tools browser redirect to /admin
+  await authPage.goto(`${BASE_URL}/admin-tools`, { waitUntil: 'networkidle' })
+  const landedPath = new URL(authPage.url()).pathname
+  if (landedPath === '/admin') {
+    pass(`[${vpName}] /admin-tools redirects to /admin`, `landed=${landedPath}`)
+  } else {
+    fail(`[${vpName}] /admin-tools redirects to /admin`, `landed=${landedPath}`)
+  }
+
+  // Native Payload consolidated custom views
+  const customAdminViews = [
+    '/admin/moderation',
+    '/admin/batch',
+    '/admin/analytics',
+    '/admin/maintenance',
   ]
-  for (const tab of toolTabs) {
-    const routePath = `/admin-tools?tab=${tab}`
+  for (const routePath of customAdminViews) {
     const resp = await authPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
     if (resp && resp.status() >= 400) {
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
 
-    if (tab === 'review') {
+    if (routePath === '/admin/moderation') {
       await authPage.screenshot({
-        path: path.join(SCREENSHOT_DIR, `admin-tools-review-${vpName.toLowerCase()}.png`),
+        path: path.join(SCREENSHOT_DIR, `admin-moderation-${vpName.toLowerCase()}.png`),
         fullPage: false,
       })
     }
 
-    if (tab === 'inspect') {
-      const subCount = await authPage.locator('[aria-label="巡检与维护子模块"] [role="tab"]').count()
-      if (subCount === 3) {
-        pass(`[${vpName}] /admin-tools?tab=inspect merged 3 sub-tabs`, `subCount=${subCount}`)
+    if (routePath === '/admin/batch') {
+      const batchTabCount = await authPage.locator('[aria-label="批量工具切换"] [role="tab"]').count()
+      if (batchTabCount === 2) {
+        pass(`[${vpName}] /admin/batch dual-tab switcher`, `tabCount=${batchTabCount}`)
       } else {
-        fail(`[${vpName}] /admin-tools?tab=inspect merged 3 sub-tabs`, `subCount=${subCount}`)
+        fail(`[${vpName}] /admin/batch dual-tab switcher`, `tabCount=${batchTabCount}`)
       }
-    }
-
-    if (tab === 'notify') {
-      const notifyCheck = await authPage.evaluate(() => {
-        const subCount = document.querySelectorAll('[aria-label="站点设置分类"] [role="tab"]').length
-        const lockedSwitches = Array.from(document.querySelectorAll('button[role="switch"][disabled]'))
-        const lockedOff = lockedSwitches.every((btn) => btn.getAttribute('aria-checked') === 'false')
-        const emailLabel = Array.from(document.querySelectorAll('label')).find((el) =>
-          (el.textContent || '').includes('新用户注册需验证邮箱'),
-        )
-        const emailSwitchId = emailLabel ? emailLabel.getAttribute('for') : null
-        const emailSwitch = emailSwitchId ? document.getElementById(emailSwitchId) : null
-        return {
-          subCount,
-          lockedCount: lockedSwitches.length,
-          lockedOff,
-          emailSwitchFound: Boolean(emailSwitch),
-          emailAriaChecked: emailSwitch ? emailSwitch.getAttribute('aria-checked') : null,
-          emailDisabled: emailSwitch ? emailSwitch.hasAttribute('disabled') : false,
-        }
-      })
-      if (
-        notifyCheck.subCount === 4 &&
-        notifyCheck.lockedCount >= 1 &&
-        notifyCheck.lockedOff &&
-        notifyCheck.emailSwitchFound &&
-        notifyCheck.emailAriaChecked === 'false' &&
-        notifyCheck.emailDisabled
-      ) {
-        pass(`[${vpName}] /admin-tools?tab=notify sub-tabs & email-verify switch locked off`, JSON.stringify(notifyCheck))
-      } else {
-        fail(`[${vpName}] /admin-tools?tab=notify sub-tabs & email-verify switch locked off`, JSON.stringify(notifyCheck))
-      }
-      await authPage.screenshot({
-        path: path.join(SCREENSHOT_DIR, `admin-tools-settings-${vpName.toLowerCase()}.png`),
-        fullPage: false,
-      })
-    }
-
-    if (tab === 'integrations') {
-      const secCount = await authPage.locator('[aria-label="服务集成类别"] [role="tab"]').count()
-      if (secCount === 4) {
-        pass(`[${vpName}] /admin-tools?tab=integrations sub-tabs`, `secCount=${secCount}`)
-      } else {
-        fail(`[${vpName}] /admin-tools?tab=integrations sub-tabs`, `secCount=${secCount}`)
-      }
-      await authPage.screenshot({
-        path: path.join(SCREENSHOT_DIR, `admin-tools-integrations-${vpName.toLowerCase()}.png`),
-        fullPage: false,
-      })
-    }
-
-    if (tab === 'bulk') {
       const hasAbsPath = await authPage.evaluate(() =>
         (document.body.innerText || '').includes('/root/dclili/imports'),
       )
       if (!hasAbsPath) {
-        pass(`[${vpName}] /admin-tools?tab=bulk hides absolute server path`, 'clean')
+        pass(`[${vpName}] /admin/batch hides absolute server path`, 'clean')
       } else {
-        fail(`[${vpName}] /admin-tools?tab=bulk hides absolute server path`, 'found /root/dclili/imports in page text')
+        fail(`[${vpName}] /admin/batch hides absolute server path`, 'found /root/dclili/imports in page text')
+      }
+    }
+
+    if (routePath === '/admin/maintenance') {
+      const subCount = await authPage.locator('[aria-label="巡检与维护子模块"] [role="tab"]').count()
+      if (subCount === 3) {
+        pass(`[${vpName}] /admin/maintenance merged 3 sub-tabs`, `subCount=${subCount}`)
+      } else {
+        fail(`[${vpName}] /admin/maintenance merged 3 sub-tabs`, `subCount=${subCount}`)
       }
     }
   }
 
-  // Drawer clear of sticky site header + light/dark mode spot checks
-  await checkAdminToolsDrawerClearOfHeader(authPage, `[${vpName}]`, isMobile)
-  await checkLightDarkSpotCheck(authPage, `[${vpName}]`, '/admin-tools?tab=notify', isMobile)
+  // Light/dark mode spot checks on native admin views
+  await checkLightDarkSpotCheck(authPage, `[${vpName}]`, '/admin/moderation', isMobile)
   await checkLightDarkSpotCheck(authPage, `[${vpName}]`, '/admin', isMobile)
-
-  await authPage.goto(`${BASE_URL}/admin-tools?tab=notify`, { waitUntil: 'networkidle' })
-  await checkThreeStateThemeToggle(authPage, `[${vpName}] /admin-tools`, {
-    openMobileDrawer: isMobile,
-  })
 
   if (authErrors.length === 0) {
     pass(`[${vpName}] authenticated admin pages JS errors`, '0 pageerrors')
@@ -1027,7 +1032,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
 }
 
 async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
-  console.log(`\n=== Running Playwright Admin-Tools Tablet Suite: ${vpName} (${viewport.width}x${viewport.height}) ===`)
+  console.log(`\n=== Running Playwright Admin Tablet Suite: ${vpName} (${viewport.width}x${viewport.height}) ===`)
   const authCtx = await browser.newContext({
     viewport,
     deviceScaleFactor: 2,
@@ -1058,56 +1063,42 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   }
   await checkEditPageStickyNoOverlap(page, `[${vpName}] /admin/collections/videos/create`)
 
-  const tabs = [
-    'review',
-    'manage',
-    'analytics',
-    'bulk',
-    'users',
-    'orders',
-    'vip',
-    'inspect',
-    'notify',
-    'integrations',
-    'audit',
+  // Verify /admin-tools redirect on tablet
+  await page.goto(`${BASE_URL}/admin-tools`, { waitUntil: 'networkidle' })
+  const landedPath = new URL(page.url()).pathname
+  if (landedPath === '/admin') {
+    pass(`[${vpName}] /admin-tools redirects to /admin`, `landed=${landedPath}`)
+  } else {
+    fail(`[${vpName}] /admin-tools redirects to /admin`, `landed=${landedPath}`)
+  }
+
+  const customAdminViews = [
+    '/admin/moderation',
+    '/admin/batch',
+    '/admin/analytics',
+    '/admin/maintenance',
   ]
-  for (const tab of tabs) {
-    const routePath = `/admin-tools?tab=${tab}`
+  for (const routePath of customAdminViews) {
     const resp = await page.goto(`${BASE_URL}${routePath}`, { waitUntil: 'networkidle' })
     if (resp && resp.status() >= 400) {
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
     await checkOverflowAndControls(page, `[${vpName}] ${routePath}`, false)
 
-    if (tab === 'review') {
-      const drawerTriggerVisible = await page
-        .locator('button[aria-label="打开工具箱功能导航抽屉"]')
-        .isVisible()
-      if (drawerTriggerVisible) {
-        pass(`[${vpName}] collapsible drawer trigger visible (<1280px)`, `vw=${viewport.width}`)
-      } else {
-        fail(`[${vpName}] collapsible drawer trigger visible (<1280px)`, `vw=${viewport.width}`)
-      }
+    if (routePath === '/admin/moderation') {
       await page.screenshot({
-        path: path.join(SCREENSHOT_DIR, `admin-tools-review-${vpName.toLowerCase()}.png`),
-        fullPage: false,
-      })
-    }
-    if (tab === 'integrations' || tab === 'bulk') {
-      await page.screenshot({
-        path: path.join(SCREENSHOT_DIR, `admin-tools-${tab}-${vpName.toLowerCase()}.png`),
+        path: path.join(SCREENSHOT_DIR, `admin-moderation-${vpName.toLowerCase()}.png`),
         fullPage: false,
       })
     }
   }
 
-  await checkAdminToolsDrawerClearOfHeader(page, `[${vpName}]`, true)
-  await checkLightDarkSpotCheck(page, `[${vpName}]`, '/admin-tools?tab=notify', false)
+  await checkLightDarkSpotCheck(page, `[${vpName}]`, '/admin/moderation', false)
 
   if (errors.length === 0) {
-    pass(`[${vpName}] admin-tools JS errors`, '0 pageerrors')
+    pass(`[${vpName}] admin tablet JS errors`, '0 pageerrors')
   } else {
-    fail(`[${vpName}] admin-tools JS errors`, errors.join(' | '))
+    fail(`[${vpName}] admin tablet JS errors`, errors.join(' | '))
   }
   await authCtx.close()
 }

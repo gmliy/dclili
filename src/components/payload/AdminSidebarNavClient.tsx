@@ -3,6 +3,7 @@
 import { Logout, useNav } from '@payloadcms/ui'
 import {
   Activity,
+  BarChart3,
   Bell,
   Bookmark,
   ChevronDown,
@@ -19,10 +20,12 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  ListChecks,
   MessageSquare,
   Package,
   Search,
   Settings,
+  ShieldCheck,
   Sliders,
   Tag,
   Ticket,
@@ -33,7 +36,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 
 export type NavItemDef = {
   key: string
@@ -41,20 +44,22 @@ export type NavItemDef = {
   href: string
   iconKey: string
   exact?: boolean
-  badge?: string
+  countBadge?: number
 }
 
 export type NavGroupDef = {
   id: string
   label: string
-  hint?: string
   defaultCollapsed?: boolean
   items: NavItemDef[]
 }
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
   dashboard: LayoutDashboard,
-  tools: Wrench,
+  moderation: ShieldCheck,
+  batch: ListChecks,
+  analytics: BarChart3,
+  maintenance: Wrench,
   videos: Film,
   galleries: Images,
   articles: FileText,
@@ -80,32 +85,53 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; strokeW
   default: Sliders,
 }
 
+function matchPath(pathname: string, item: NavItemDef): boolean {
+  if (item.exact) return pathname === item.href
+  return pathname === item.href || pathname.startsWith(`${item.href}/`)
+}
+
+function buildCollapsedState(groups: NavGroupDef[], pathname: string): Record<string, boolean> {
+  const state: Record<string, boolean> = {}
+  for (const g of groups) {
+    const hasActive = g.items.some((item) => matchPath(pathname, item))
+    state[g.id] = Boolean(g.defaultCollapsed) && !hasActive
+  }
+  return state
+}
+
 export function AdminSidebarNavClient({
   siteName,
   adminEmail,
+  pinnedItems,
   groups,
 }: {
   siteName: string
   adminEmail: string
+  pinnedItems: NavItemDef[]
   groups: NavGroupDef[]
 }) {
   const pathname = usePathname() || '/admin'
   const { hydrated, navOpen, navRef, setNavOpen, shouldAnimate } = useNav()
 
-  const initialCollapsed = useMemo(() => {
-    const state: Record<string, boolean> = {}
-    for (const g of groups) {
-      const hasActive = g.items.some((item) =>
-        item.exact
-          ? pathname === item.href
-          : pathname === item.href || pathname.startsWith(`${item.href}/`),
-      )
-      state[g.id] = Boolean(g.defaultCollapsed) && !hasActive
-    }
-    return state
-  }, [groups, pathname])
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
+    buildCollapsedState(groups, pathname),
+  )
 
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(initialCollapsed)
+  // 路由切换时：若命中某个折叠分组的子项，自动展开该分组
+  useEffect(() => {
+    setCollapsed((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const g of groups) {
+        const hasActive = g.items.some((item) => matchPath(pathname, item))
+        if (hasActive && next[g.id]) {
+          next[g.id] = false
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [groups, pathname])
 
   const toggleGroup = (id: string) => {
     setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }))
@@ -128,11 +154,6 @@ export function AdminSidebarNavClient({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [navOpen, setNavOpen])
 
-  const isItemActive = (item: NavItemDef) => {
-    if (item.exact) return pathname === item.href
-    return pathname === item.href || pathname.startsWith(`${item.href}/`)
-  }
-
   const asideClass = [
     'nav',
     'dc-sidebar',
@@ -151,37 +172,59 @@ export function AdminSidebarNavClient({
         onClick={() => setNavOpen(false)}
       />
       <aside className={asideClass} inert={!navOpen ? true : undefined}>
-      <div className="nav__scroll dc-sidebar__inner" ref={navRef}>
-        {/* 顶部品牌栏（与主顶栏 56px 齐平，左侧预留 Payload 折叠按钮位） */}
-        <div className="dc-sidebar__head">
-          <Link href="/admin" prefetch={false} className="dc-sidebar__brand" onClick={closeIfMobile}>
-            <span className="dc-sidebar__brand-mark" aria-hidden="true">
-              DC
-            </span>
-            <span className="dc-sidebar__brand-name">{siteName}</span>
-            <span className="dc-sidebar__brand-tag">后台</span>
-          </Link>
+        <div className="nav__scroll dc-sidebar__inner" ref={navRef}>
+          {/* 顶部品牌栏 */}
+          <div className="dc-sidebar__head">
+            <Link href="/admin" prefetch={false} className="dc-sidebar__brand" onClick={closeIfMobile}>
+              <span className="dc-sidebar__brand-mark" aria-hidden="true">
+                DC
+              </span>
+              <span className="dc-sidebar__brand-name">{siteName}</span>
+              <span className="dc-sidebar__brand-tag">后台</span>
+            </Link>
 
-          <button
-            type="button"
-            className="nav__mobile-close dc-sidebar__mobile-close"
-            onClick={() => setNavOpen(false)}
-            tabIndex={!navOpen ? -1 : undefined}
-            aria-label="关闭侧边导航"
-          >
-            <X className="dc-sidebar__close-icon" strokeWidth={2} aria-hidden="true" />
-          </button>
-        </div>
+            <button
+              type="button"
+              className="nav__mobile-close dc-sidebar__mobile-close"
+              onClick={() => setNavOpen(false)}
+              tabIndex={!navOpen ? -1 : undefined}
+              aria-label="关闭侧边导航"
+            >
+              <X className="dc-sidebar__close-icon" strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
 
-        {/* 主导航分组列表 */}
-        <nav className="dc-sidebar__nav" aria-label="后台主导航">
-          {groups.map((group) => {
-            const isCollapsed = Boolean(collapsed[group.id])
-            const collapsible = group.id !== 'workspace'
+          {/* 主导航：顶部 2 个高频直达 + 下方 4 个默认折叠二级分组 */}
+          <nav className="dc-sidebar__nav" aria-label="后台主导航">
+            <div className="dc-sidebar__pinned">
+              {pinnedItems.map((item) => {
+                const active = matchPath(pathname, item)
+                const Icon = ICON_MAP[item.iconKey] || ICON_MAP.default
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    prefetch={false}
+                    aria-current={active ? 'page' : undefined}
+                    className={`dc-sidebar__item ${active ? 'is-active' : ''}`}
+                    onClick={closeIfMobile}
+                  >
+                    <Icon className="dc-sidebar__item-icon" strokeWidth={1.75} />
+                    <span className="dc-sidebar__item-label">{item.label}</span>
+                    {typeof item.countBadge === 'number' && item.countBadge > 0 ? (
+                      <span className="dc-sidebar__count" aria-label={`待处理 ${item.countBadge} 项`}>
+                        {item.countBadge > 99 ? '99+' : item.countBadge}
+                      </span>
+                    ) : null}
+                  </Link>
+                )
+              })}
+            </div>
 
-            return (
-              <div key={group.id} className="dc-sidebar__group">
-                {collapsible ? (
+            {groups.map((group) => {
+              const isCollapsed = Boolean(collapsed[group.id])
+              return (
+                <div key={group.id} className="dc-sidebar__group" data-group-id={group.id}>
                   <button
                     type="button"
                     className="dc-sidebar__group-toggle"
@@ -194,67 +237,51 @@ export function AdminSidebarNavClient({
                       strokeWidth={1.8}
                     />
                   </button>
-                ) : (
-                  <div className="dc-sidebar__group-label">{group.label}</div>
-                )}
 
-                {!isCollapsed && (
-                  <div className="dc-sidebar__list">
-                    {group.hint ? (
-                      <Link
-                        href="/admin-tools"
-                        prefetch={false}
-                        className="dc-sidebar__group-hint"
-                        onClick={closeIfMobile}
-                      >
-                        {group.hint} →
-                      </Link>
-                    ) : null}
-                    {group.items.map((item) => {
-                      const active = isItemActive(item)
-                      const Icon = ICON_MAP[item.iconKey] || ICON_MAP.default
-                      return (
-                        <Link
-                          key={item.key}
-                          href={item.href}
-                          prefetch={false}
-                          aria-current={active ? 'page' : undefined}
-                          className={`dc-sidebar__item ${active ? 'is-active' : ''}`}
-                          onClick={closeIfMobile}
-                        >
-                          <Icon className="dc-sidebar__item-icon" strokeWidth={1.75} />
-                          <span className="dc-sidebar__item-label">{item.label}</span>
-                          {item.badge ? (
-                            <span className="dc-sidebar__item-badge">{item.badge}</span>
-                          ) : null}
-                        </Link>
-                      )
-                    })}
-                  </div>
-                )}
+                  {!isCollapsed && (
+                    <div className="dc-sidebar__list">
+                      {group.items.map((item) => {
+                        const active = matchPath(pathname, item)
+                        const Icon = ICON_MAP[item.iconKey] || ICON_MAP.default
+                        return (
+                          <Link
+                            key={item.key}
+                            href={item.href}
+                            prefetch={false}
+                            aria-current={active ? 'page' : undefined}
+                            className={`dc-sidebar__item ${active ? 'is-active' : ''}`}
+                            onClick={closeIfMobile}
+                          >
+                            <Icon className="dc-sidebar__item-icon" strokeWidth={1.75} />
+                            <span className="dc-sidebar__item-label">{item.label}</span>
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </nav>
+
+          {/* 底部常驻操作区 */}
+          <div className="dc-sidebar__footer">
+            <Link href="/" prefetch={false} className="dc-sidebar__front-link" onClick={closeIfMobile}>
+              <ExternalLink className="dc-sidebar__item-icon" strokeWidth={1.75} />
+              <span>访问前台</span>
+            </Link>
+
+            <div className="dc-sidebar__account-row">
+              <span className="dc-sidebar__email" title={adminEmail}>
+                {adminEmail}
+              </span>
+              <div className="dc-sidebar__logout">
+                <Logout />
               </div>
-            )
-          })}
-        </nav>
-
-        {/* 底部常驻操作区 */}
-        <div className="dc-sidebar__footer">
-          <Link href="/" prefetch={false} className="dc-sidebar__front-link" onClick={closeIfMobile}>
-            <ExternalLink className="dc-sidebar__item-icon" strokeWidth={1.75} />
-            <span>访问站点前台</span>
-          </Link>
-
-          <div className="dc-sidebar__account-row">
-            <span className="dc-sidebar__email" title={adminEmail}>
-              {adminEmail}
-            </span>
-            <div className="dc-sidebar__logout">
-              <Logout />
             </div>
           </div>
         </div>
-      </div>
-    </aside>
+      </aside>
     </>
   )
 }

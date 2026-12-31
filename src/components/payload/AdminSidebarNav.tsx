@@ -9,29 +9,43 @@ type CustomNavProps = ServerProps & {
   visibleEntities?: VisibleEntities
 }
 
-const CONTENT_SLUGS = ['videos', 'galleries', 'articles', 'series', 'media', 'categories', 'tags']
-const MEMBER_SLUGS = ['users', 'plans', 'orders', 'comments', 'reports']
-const SYSTEM_GLOBALS = ['site-settings']
-const ADVANCED_GLOBALS = ['system-integrations']
-const MORE_SLUGS = [
-  'redeem-codes',
-  'likes',
-  'bookmarks',
-  'follows',
-  'view-history',
-  'notifications',
-  'admin-audit-logs',
-  'search-logs',
-]
+const SHORT_COL_LABELS: Record<string, string> = {
+  galleries: '写真',
+  videos: '视频',
+  articles: '文章',
+  categories: '分类',
+  tags: '标签',
+  series: '合集',
+  media: '媒体库',
+  users: '用户',
+  plans: '套餐',
+  orders: '订单',
+  'redeem-codes': '兑换码',
+  comments: '评论',
+  reports: '举报',
+  notifications: '通知',
+  likes: '点赞',
+  bookmarks: '收藏',
+  follows: '关注',
+  'view-history': '足迹',
+  'admin-audit-logs': '操作日志',
+  'search-logs': '搜索日志',
+}
 
-function resolveLabel(label: unknown, fallback: string): string {
+const SHORT_GLOBAL_LABELS: Record<string, string> = {
+  'site-settings': '站点设置',
+  'system-integrations': '服务集成',
+}
+
+function resolveLabel(slug: string, label: unknown, shortMap: Record<string, string>): string {
+  if (shortMap[slug]) return shortMap[slug]
   if (typeof label === 'string' && label.trim()) return label
   if (label && typeof label === 'object') {
     const obj = label as Record<string, unknown>
     if (typeof obj.zh === 'string' && obj.zh.trim()) return obj.zh
     if (typeof obj.en === 'string' && obj.en.trim()) return obj.en
   }
-  return fallback
+  return slug
 }
 
 export async function AdminSidebarNav(props: CustomNavProps) {
@@ -47,7 +61,7 @@ export async function AdminSidebarNav(props: CustomNavProps) {
     if (!visibleColSet.has(col.slug)) continue
     colMap.set(col.slug, {
       key: `col-${col.slug}`,
-      label: resolveLabel(col.labels?.plural, col.slug),
+      label: resolveLabel(col.slug, col.labels?.plural, SHORT_COL_LABELS),
       href: `/admin/collections/${col.slug}`,
       iconKey: col.slug,
     })
@@ -58,7 +72,7 @@ export async function AdminSidebarNav(props: CustomNavProps) {
     if (!visibleGlobalSet.has(g.slug)) continue
     globalMap.set(g.slug, {
       key: `global-${g.slug}`,
-      label: resolveLabel(g.label, g.slug),
+      label: resolveLabel(g.slug, g.label, SHORT_GLOBAL_LABELS),
       href: `/admin/globals/${g.slug}`,
       iconKey: g.slug,
     })
@@ -70,66 +84,88 @@ export async function AdminSidebarNav(props: CustomNavProps) {
   const pickGlobals = (slugs: string[]) =>
     slugs.map((s) => globalMap.get(s)).filter((item): item is NavItemDef => Boolean(item))
 
-  const usedCols = new Set([...CONTENT_SLUGS, ...MEMBER_SLUGS, ...MORE_SLUGS])
-  const extraCols = Array.from(colMap.entries())
-    .filter(([slug]) => !usedCols.has(slug))
-    .map(([, item]) => item)
+  let pendingCount = 0
+  let siteName = 'DCLILI'
 
-  const usedGlobals = new Set([...SYSTEM_GLOBALS, ...ADVANCED_GLOBALS])
-  const extraGlobals = Array.from(globalMap.entries())
-    .filter(([slug]) => !usedGlobals.has(slug))
-    .map(([, item]) => item)
+  try {
+    const [settings, dvRes, dgRes, daRes, pcRes, prRes] = await Promise.all([
+      getSiteSettings(),
+      payload.count({ collection: 'videos', where: { status: { equals: 'draft' } }, overrideAccess: true }),
+      payload.count({ collection: 'galleries', where: { status: { equals: 'draft' } }, overrideAccess: true }),
+      payload.count({ collection: 'articles', where: { status: { equals: 'draft' } }, overrideAccess: true }),
+      payload.count({ collection: 'comments', where: { approved: { equals: false } }, overrideAccess: true }),
+      payload.count({ collection: 'reports', where: { status: { equals: 'pending' } }, overrideAccess: true }),
+    ])
+    if (settings.siteName) siteName = settings.siteName
+    pendingCount =
+      dvRes.totalDocs + dgRes.totalDocs + daRes.totalDocs + pcRes.totalDocs + prRes.totalDocs
+  } catch {
+    // fallback silently
+  }
 
-  const advancedItems: NavItemDef[] = [
-    ...pickGlobals(ADVANCED_GLOBALS).map((item) => ({ ...item, badge: '工具箱优先' })),
-    ...pickCols(MORE_SLUGS).map((item) =>
-      item.iconKey === 'redeem-codes' ? { ...item, badge: '工具箱优先' } : item,
-    ),
-    ...extraCols,
+  const pinnedItems: NavItemDef[] = [
+    { key: 'pin-home', label: '工作台', href: '/admin', iconKey: 'dashboard', exact: true },
+    {
+      key: 'pin-moderation',
+      label: '审核中心',
+      href: '/admin/moderation',
+      iconKey: 'moderation',
+      countBadge: pendingCount > 0 ? pendingCount : undefined,
+    },
   ]
 
   const groups: NavGroupDef[] = [
     {
-      id: 'workspace',
-      label: '工作区',
+      id: 'content',
+      label: '内容',
+      defaultCollapsed: true,
       items: [
-        { key: 'ws-home', label: '工作台', href: '/admin', iconKey: 'dashboard', exact: true },
-        { key: 'ws-tools', label: '运营工具箱', href: '/admin-tools', iconKey: 'tools' },
+        ...pickCols(['galleries', 'videos', 'articles', 'categories', 'tags', 'series', 'media']),
+        { key: 'view-batch', label: '批量工具', href: '/admin/batch', iconKey: 'batch' },
       ],
     },
     {
-      id: 'content',
-      label: '内容管理',
-      items: pickCols(CONTENT_SLUGS),
-    },
-    {
       id: 'member',
-      label: '会员与互动',
-      items: pickCols(MEMBER_SLUGS),
+      label: '会员',
+      defaultCollapsed: true,
+      items: pickCols(['users', 'plans', 'orders', 'redeem-codes']),
     },
     {
       id: 'system',
-      label: '系统设置',
-      items: [...pickGlobals(SYSTEM_GLOBALS), ...extraGlobals],
+      label: '系统',
+      defaultCollapsed: true,
+      items: [
+        ...pickGlobals(['site-settings', 'system-integrations']),
+        { key: 'view-analytics', label: '数据排期', href: '/admin/analytics', iconKey: 'analytics' },
+        { key: 'view-maintenance', label: '维护巡检', href: '/admin/maintenance', iconKey: 'maintenance' },
+      ],
     },
     {
-      id: 'more',
-      label: '高级与底层数据',
-      hint: '服务集成与 VIP 卡密推荐在「运营工具箱」操作',
+      id: 'logs',
+      label: '日志与记录',
       defaultCollapsed: true,
-      items: advancedItems,
+      items: pickCols([
+        'comments',
+        'reports',
+        'notifications',
+        'likes',
+        'bookmarks',
+        'follows',
+        'view-history',
+        'admin-audit-logs',
+        'search-logs',
+      ]),
     },
   ].filter((g) => g.items.length > 0)
 
-  let siteName = 'DCLILI'
-  try {
-    const settings = await getSiteSettings()
-    if (settings.siteName) siteName = settings.siteName
-  } catch {
-    // fallback to DCLILI
-  }
-
   const adminEmail = typeof user?.email === 'string' ? user.email : '管理员'
 
-  return <AdminSidebarNavClient siteName={siteName} adminEmail={adminEmail} groups={groups} />
+  return (
+    <AdminSidebarNavClient
+      siteName={siteName}
+      adminEmail={adminEmail}
+      pinnedItems={pinnedItems}
+      groups={groups}
+    />
+  )
 }
