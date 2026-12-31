@@ -1161,12 +1161,17 @@ async function checkSiteSettingsRiskTabAndLayout(page, vpName, isMobile) {
 
       const htmlEl = document.documentElement
       const origTheme = htmlEl.getAttribute('data-theme')
+      const origTransition = checkedBox ? checkedBox.style.transition : ''
+      if (checkedBox) checkedBox.style.transition = 'none'
       htmlEl.setAttribute('data-theme', 'light')
+      void document.body.offsetHeight
       const lightCheckbox = measureCheckbox()
       htmlEl.setAttribute('data-theme', 'dark')
+      void document.body.offsetHeight
       const darkCheckbox = measureCheckbox()
       if (origTheme) htmlEl.setAttribute('data-theme', origTheme)
       else htmlEl.removeAttribute('data-theme')
+      if (checkedBox) checkedBox.style.transition = origTransition
 
       const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
       return {
@@ -1250,6 +1255,8 @@ async function checkSiteSettingsRiskTabAndLayout(page, vpName, isMobile) {
 }
 
 async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.waitForTimeout(100)
   const toggleBtn = page.locator('[data-integrations-toggle="true"]').first()
   if ((await toggleBtn.count()) === 0) {
     fail(`[${vpName}] /admin/globals/system-integrations collapsible toggle`, 'toggle button missing')

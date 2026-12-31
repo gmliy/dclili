@@ -1456,8 +1456,8 @@
     }
 
     .checkbox-input--checked .checkbox-input__input {
-      border-color: var(--dc-accent) !important;
-      background-color: var(--dc-accent) !important;
+      border-color: #f4f4f5 !important;
+      background-color: #f4f4f5 !important;
       color: #09090b !important;
 
       .checkbox-input__icon,
@@ -2404,6 +2404,12 @@
       padding-top: 4px !important;
       padding-bottom: 6px !important;
       margin-bottom: 4px !important;
+
+      &::before,
+      &::after {
+        display: none !important;
+        content: none !important;
+      }
     }
 
     .doc-controls__wrapper {
