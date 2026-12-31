@@ -2,3 +2,10 @@ allowBuilds:
   "@parcel/watcher": true
   esbuild: true
   sharp: true
+
+minimumReleaseAgeExclude:
+  - dompurify@3.5.3
+
+overrides:
+  dompurify: ">=3.5.3"
+  happy-dom: ">=21.0.4"
