@@ -1,48 +1,31 @@
 'use client'
 
-import { ArrowUp } from 'lucide-react'
-import { usePathname } from 'next/navigation'
+import { ArrowUpToLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 export function BackToTopButton() {
-  const pathname = usePathname()
   const [visible, setVisible] = useState(false)
-  const [footerLiftPx, setFooterLiftPx] = useState(0)
 
   useEffect(() => {
     let rafId = 0
-    const updatePosition = () => {
+    const updateVisibility = () => {
       rafId = 0
-      setVisible(window.scrollY > 520)
-
-      const footer = document.querySelector('footer')
-      if (footer) {
-        const rect = footer.getBoundingClientRect()
-        const overlap = window.innerHeight - rect.top
-        setFooterLiftPx(overlap > 0 ? Math.min(Math.ceil(overlap) + 12, 320) : 0)
-      } else {
-        setFooterLiftPx(0)
-      }
+      const shouldShow = window.scrollY > 400
+      setVisible((prev) => (prev === shouldShow ? prev : shouldShow))
     }
 
-    const onScrollOrResize = () => {
+    const onScroll = () => {
       if (rafId) return
-      rafId = window.requestAnimationFrame(updatePosition)
+      rafId = window.requestAnimationFrame(updateVisibility)
     }
 
-    updatePosition()
-    window.addEventListener('scroll', onScrollOrResize, { passive: true })
-    window.addEventListener('resize', onScrollOrResize, { passive: true })
+    updateVisibility()
+    window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
-      window.removeEventListener('scroll', onScrollOrResize)
-      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScroll)
       if (rafId) window.cancelAnimationFrame(rafId)
     }
-  }, [pathname])
-
-  if (!visible) return null
-
-  const isAdminTools = Boolean(pathname?.startsWith('/admin-tools'))
+  }, [])
 
   const scrollToTop = () => {
     const prefersReduced =
@@ -55,20 +38,19 @@ export function BackToTopButton() {
   return (
     <button
       type="button"
+      data-testid="back-to-top-button"
       onClick={scrollToTop}
       aria-label="返回页面顶部"
       title="返回顶部"
-      className={`glass-panel touch-manipulation fixed right-4 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-95 md:right-6 ${
-        isAdminTools
-          ? 'bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-8'
-          : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6'
+      aria-hidden={!visible}
+      tabIndex={visible ? 0 : -1}
+      className={`fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex h-10 w-10 touch-manipulation items-center justify-center rounded-full bg-neutral-900/90 text-white shadow-md backdrop-blur-sm transition-[opacity,transform] duration-200 ease-out active:scale-95 dark:bg-neutral-100/90 dark:text-neutral-900 md:right-6 md:bottom-6 ${
+        visible
+          ? 'opacity-100 translate-y-0'
+          : 'pointer-events-none translate-y-2 opacity-0'
       }`}
-      style={{
-        color: 'var(--text)',
-        transform: footerLiftPx > 0 ? `translateY(-${footerLiftPx}px)` : undefined,
-      }}
     >
-      <ArrowUp className="h-4 w-4" strokeWidth={2} />
+      <ArrowUpToLine size={18} strokeWidth={2} aria-hidden="true" />
     </button>
   )
 }

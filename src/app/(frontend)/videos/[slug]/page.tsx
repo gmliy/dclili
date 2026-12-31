@@ -316,7 +316,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
   ].filter(Boolean)
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div>
       <ScrollToTopOnMount routeKey={video.slug} />
       <script
         type="application/ld+json"
@@ -327,7 +327,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
       <Breadcrumb
         items={breadcrumbItems}
         currentPath={currentPath}
-        className="mb-0"
+        className="mb-3 sm:mb-4"
       />
 
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start lg:gap-9">

@@ -3609,6 +3609,115 @@ async function runFrontendPolishSuite(browser, token) {
         }
       }
 
+      // 375px & 1440px: /videos/[slug] breadcrumb-to-player spacing (>=12px) & BackToTopButton geometry/transition checks
+      if (vp.width === 375 || vp.width === 1440) {
+        if (videoSlug) {
+          await vpPage.goto(`${BASE_URL}/videos/${encodeURIComponent(videoSlug)}`, { waitUntil: 'networkidle' })
+          const videoGapCheck = await vpPage.evaluate(() => {
+            const bc = document.querySelector('[data-testid="breadcrumb"]')
+            const playerSection = document.querySelector('main section')
+            const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+            if (!bc || !playerSection) {
+              return { ok: false, reason: 'missing breadcrumb or player section', overflowPx }
+            }
+            const bcRect = bc.getBoundingClientRect()
+            const playerRect = playerSection.getBoundingClientRect()
+            const gapPx = Math.round((playerRect.top - bcRect.bottom) * 10) / 10
+            return {
+              ok: gapPx >= 12 && overflowPx === 0,
+              gapPx,
+              bcBottom: Math.round(bcRect.bottom),
+              playerTop: Math.round(playerRect.top),
+              overflowPx,
+            }
+          })
+          if (videoGapCheck.ok) {
+            pass(`[Frontend ${vp.name}px] /videos/[slug] breadcrumb bottom gap >= 12px`, JSON.stringify(videoGapCheck))
+          } else {
+            fail(`[Frontend ${vp.name}px] /videos/[slug] breadcrumb bottom gap >= 12px`, JSON.stringify(videoGapCheck))
+          }
+        }
+
+        await vpPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
+        await vpPage.evaluate(() => {
+          window.scrollTo(0, 0)
+        })
+        await vpPage.waitForTimeout(250)
+        const bttHidden = await vpPage.evaluate(() => {
+          const btn = document.querySelector('[data-testid="back-to-top-button"]')
+          if (!btn) return { ok: false, reason: 'missing button' }
+          const cs = getComputedStyle(btn)
+          return {
+            ok: parseFloat(cs.opacity) === 0 && cs.pointerEvents === 'none',
+            opacity: cs.opacity,
+            pointerEvents: cs.pointerEvents,
+          }
+        })
+        await vpPage.evaluate(() => {
+          window.scrollTo(0, 650)
+        })
+        await vpPage.waitForTimeout(300)
+        const bttVisible = await vpPage.evaluate((isMobileVp) => {
+          const btn = document.querySelector('[data-testid="back-to-top-button"]')
+          const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+          if (!btn) return { ok: false, reason: 'missing button', overflowPx }
+          const cs = getComputedStyle(btn)
+          const rect = btn.getBoundingClientRect()
+          const className = btn.getAttribute('class') || ''
+          const hasTransitionAll =
+            className.includes('transition-all') ||
+            cs.transitionProperty
+              .split(',')
+              .map((s) => s.trim())
+              .includes('all')
+          const rightGap = Math.round(window.innerWidth - rect.right)
+          const bottomGap = Math.round(window.innerHeight - rect.bottom)
+          const sizeOk = Math.abs(rect.width - 40) <= 1 && Math.abs(rect.height - 40) <= 1
+          let posOk = false
+          let gapAboveNav = null
+          if (isMobileVp) {
+            const bottomNav = document.querySelector('nav[aria-label="移动端底部导航"]')
+            const navRect = bottomNav ? bottomNav.getBoundingClientRect() : null
+            gapAboveNav = navRect ? Math.round(navRect.top - rect.bottom) : null
+            posOk =
+              gapAboveNav !== null &&
+              gapAboveNav >= 12 &&
+              gapAboveNav <= 24 &&
+              rightGap >= 12 &&
+              rightGap <= 20
+          } else {
+            posOk = bottomGap >= 20 && bottomGap <= 28 && rightGap >= 20 && rightGap <= 28
+          }
+          const ok =
+            cs.position === 'fixed' &&
+            parseFloat(cs.opacity) >= 0.99 &&
+            cs.pointerEvents !== 'none' &&
+            !hasTransitionAll &&
+            sizeOk &&
+            posOk &&
+            overflowPx === 0
+          return {
+            ok,
+            scrollY: Math.round(window.scrollY),
+            position: cs.position,
+            opacity: cs.opacity,
+            transitionProperty: cs.transitionProperty,
+            hasTransitionAll,
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            rightGap,
+            bottomGap,
+            gapAboveNav,
+            overflowPx,
+          }
+        }, vp.width === 375)
+        if (bttHidden.ok && bttVisible.ok) {
+          pass(`[Frontend ${vp.name}px] BackToTopButton position, no transition-all & overflow`, JSON.stringify({ hidden: bttHidden, visible: bttVisible }))
+        } else {
+          fail(`[Frontend ${vp.name}px] BackToTopButton position, no transition-all & overflow`, JSON.stringify({ hidden: bttHidden, visible: bttVisible }))
+        }
+      }
+
       // Mobile (375px) & Tablet (768px) /account native App frameless underline tabs, stat click & settings view assertions
       if (vp.width < 1024) {
         await vpPage.goto(`${BASE_URL}/account`, { waitUntil: 'networkidle' })
