@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { NextResponse } from 'next/server'
 import type { Where } from 'payload'
-import sharp from 'sharp'
+import sharp, { type Sharp } from 'sharp'
 
 import { recordAdminAudit } from '@/lib/auditLog'
 import { archiveOriginalImage, getEffectiveImageSettings } from '@/lib/imageOptimizer'
@@ -25,7 +25,7 @@ function isS3StorageEnabled(): boolean {
   return isS3Configured()
 }
 
-function encodeByExt(pipeline: sharp.Sharp, ext: string, quality: number): sharp.Sharp {
+function encodeByExt(pipeline: Sharp, ext: string, quality: number): Sharp {
   if (ext === '.jpg' || ext === '.jpeg') {
     return pipeline.jpeg({ quality, mozjpeg: true })
   }
