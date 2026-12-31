@@ -1211,8 +1211,8 @@
    * Document Edit, Global Settings & Collection List Pages (Calm & Constrained)
    * -------------------------------------------------------------------------- */
   .doc-header {
-    padding-top: 22px !important;
-    padding-bottom: 10px !important;
+    padding-top: 16px !important;
+    padding-bottom: 6px !important;
 
     h1 {
       font-size: 22px !important;
@@ -1227,16 +1227,30 @@
     top: var(--app-header-height) !important;
     z-index: 20 !important;
     background-color: var(--dc-glass-bg);
-    border-top: 1px solid var(--dc-border);
-    border-bottom: 1px solid var(--dc-border);
+    border-top: none !important;
+    border-bottom: 1px solid var(--dc-border) !important;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    min-height: 50px;
+    --doc-controls-height: 44px;
+    min-height: 44px !important;
+  }
+
+  .doc-controls__divider {
+    display: none !important;
+  }
+
+  .doc-controls__wrapper {
+    min-height: 44px !important;
+    height: auto !important;
+  }
+
+  .doc-controls__content {
+    padding: 6px 0 !important;
   }
 
   .document-fields__sidebar-wrap {
-    --sidebar-wrap-top: calc(var(--app-header-height) + var(--doc-controls-height, 56px));
-    --sidebar-wrap-height: calc(100vh - var(--app-header-height) - var(--doc-controls-height, 56px));
+    --sidebar-wrap-top: calc(var(--app-header-height) + var(--doc-controls-height, 44px));
+    --sidebar-wrap-height: calc(100vh - var(--app-header-height) - var(--doc-controls-height, 44px));
   }
 
   .document-fields__sidebar-fields {
@@ -1245,8 +1259,8 @@
   }
 
   .document-fields__main {
-    padding-top: 20px !important;
-    padding-bottom: 48px !important;
+    padding-top: 14px !important;
+    padding-bottom: 44px !important;
   }
 
   .document-fields__edit {
@@ -1325,11 +1339,12 @@
   }
 
   .tabs-field__tabs-wrap {
-    margin-bottom: 20px;
+    margin-bottom: 16px;
     padding-left: 0 !important;
     padding-right: 0 !important;
     border-bottom: 1px solid var(--dc-border) !important;
-    overflow-x: auto;
+    max-width: 100%;
+    overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
 
@@ -1340,7 +1355,7 @@
 
   .tabs-field__tabs {
     display: inline-flex !important;
-    flex-wrap: nowrap;
+    flex-wrap: nowrap !important;
     gap: 20px !important;
     padding: 0 !important;
     border: none !important;
@@ -1355,6 +1370,7 @@
 
   .tabs-field__tab-button {
     position: relative;
+    flex-shrink: 0 !important;
     padding: 10px 2px 12px !important;
     border: none !important;
     border-radius: 0 !important;
@@ -1362,7 +1378,7 @@
     font-weight: 500 !important;
     color: var(--dc-text-muted) !important;
     background: transparent !important;
-    white-space: nowrap;
+    white-space: nowrap !important;
     transition: color 150ms var(--dc-ease);
 
     &::after {
@@ -1500,17 +1516,31 @@
     }
   }
 
-  @media (min-width: 769px) {
-    .render-fields .field-type.row > .render-fields {
-      align-items: flex-start;
+  /* PC & iPad (>= 768px): 保留 2 列/多列 row 横向布局，并统一同行 checkbox / select / date 垂直基线 */
+  @media (min-width: 768px) {
+    .field-type.row > .row__fields {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      align-items: flex-start !important;
     }
 
-    .render-fields .field-type.row > .render-fields:has(.field-type:not(.checkbox)) > .field-type.checkbox {
-      padding-top: 32px;
-      min-height: 72px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
+    .field-type.row > .row__fields:has(> *:nth-child(2)) {
+      margin-inline: calc(var(--base) / -4) !important;
+
+      > * {
+        flex: 0 1 calc(var(--field-width, 50%) - var(--base) * 0.5) !important;
+        margin-inline: calc(var(--base) / 4) !important;
+        min-width: 0;
+      }
+    }
+
+    .field-type.row > .row__fields:has(> .field-type:not(.checkbox)) > .field-type.checkbox {
+      padding-top: 26px;
+    }
+
+    .field-type.row > .row__fields:has(> .field-type:not(.checkbox)) > .field-type.checkbox .checkbox-input {
+      min-height: 40px;
+      align-items: center !important;
     }
   }
 
@@ -1731,9 +1761,11 @@
   }
 
   .field-description {
+    display: block !important;
     font-size: 12px !important;
     color: var(--dc-text-muted) !important;
-    line-height: 1.5;
+    line-height: 1.55;
+    word-break: break-word;
   }
 
   input[type='text']:not(.rs__input),
@@ -1782,6 +1814,8 @@
       border-radius: 8px;
 
       input {
+        height: 40px !important;
+        min-height: 40px !important;
         border: 1px solid var(--dc-border-strong) !important;
         border-radius: 8px !important;
         background-color: var(--theme-input-bg) !important;
@@ -1926,6 +1960,7 @@
   }
 
   .dc-inline-link {
+    display: inline;
     color: var(--dc-text);
     font-weight: 500;
     text-decoration: underline;
@@ -2183,17 +2218,6 @@
       max-width: 100%;
     }
 
-    .render-fields .field-type.row > .render-fields {
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .render-fields .field-type.row > .render-fields > * {
-      width: 100% !important;
-      max-width: 100% !important;
-      min-width: 0;
-    }
-
     .doc-header__actions,
     .doc-controls__controls {
       flex-wrap: wrap;
@@ -2211,6 +2235,53 @@
     .table td {
       min-width: 112px;
       padding: 10px;
+    }
+  }
+
+  /* 手机端 (< 768px)：表单单列回落 + 去掉外层重边框与冗余套娃内边距 */
+  @media (max-width: 767px) {
+    .field-type.row > .row__fields {
+      display: block !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+      width: 100% !important;
+
+      > * {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        min-width: 0;
+      }
+    }
+
+    .tabs-field__content-wrap {
+      padding: 12px 0 0 !important;
+      border: none !important;
+      border-radius: 0 !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+    }
+
+    .tabs-field__tab-desc {
+      margin: 0 0 16px !important;
+      padding: 0 0 12px;
+    }
+
+    .collapsible {
+      border-radius: 8px;
+
+      &__toggle-wrap {
+        padding: 10px 12px !important;
+      }
+
+      &__content {
+        padding: 12px !important;
+      }
+    }
+
+    .array-field__row-content {
+      padding: 12px !important;
     }
   }
 

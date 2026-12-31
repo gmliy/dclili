@@ -28,6 +28,7 @@ export function AdminCustomViewShell({ viewProps, title, description, children }
       permissions={initPageResult.permissions}
       searchParams={searchParams}
       user={user}
+      viewActions={initPageResult.req.payload.config.admin?.components?.actions}
       visibleEntities={initPageResult.visibleEntities}
     >
       <SetStepNav nav={[{ label: title }]} />

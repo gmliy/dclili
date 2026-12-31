@@ -1740,18 +1740,18 @@ export function AdminToolsClient({
 
         {/* 右侧清爽内容区：启用 @container 按容器宽自适应分列 */}
         <div className="@container min-w-0 space-y-6">
-          {/* 批量工具双 Tab 切换条（嵌入模式） */}
+          {/* 批量工具双 Tab 切换条（嵌入模式，与设置页纯下划线 Tab 样式完全统一） */}
           {embeddedView === 'batch' && (
             <div
               role="tablist"
               aria-label="批量工具切换"
-              className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b"
+              className="flex items-center gap-x-5 overflow-x-auto border-b"
               style={{ borderColor: 'var(--border)' }}
             >
               {(
                 [
-                  { key: 'manage' as const, label: '批量管理', icon: <ListChecks className="h-3.5 w-3.5" /> },
-                  { key: 'bulk' as const, label: '批量发布', icon: <Upload className="h-3.5 w-3.5" /> },
+                  { key: 'manage' as const, label: '批量管理' },
+                  { key: 'bulk' as const, label: '批量发布' },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.key
@@ -1771,17 +1771,16 @@ export function AdminToolsClient({
                         // ignore
                       }
                     }}
-                    className="touch-manipulation relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 py-2 text-[13.5px] transition-colors"
+                    className="touch-manipulation relative inline-flex shrink-0 items-center whitespace-nowrap border-0 bg-transparent px-0.5 pb-3 pt-2.5 text-[13.5px] transition-colors"
                     style={{
                       color: active ? 'var(--text)' : 'var(--text-muted)',
                       fontWeight: active ? 600 : 500,
                     }}
                   >
-                    {tab.icon}
                     <span>{tab.label}</span>
                     {active && (
                       <span
-                        className="absolute inset-x-0 -bottom-px h-[2px] rounded-full"
+                        className="absolute inset-x-0 -bottom-px h-[2px] rounded-t-[2px]"
                         style={{ backgroundColor: 'var(--accent)' }}
                       />
                     )}
@@ -2467,11 +2466,11 @@ export function AdminToolsClient({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 items-start gap-6 @4xl:grid-cols-2">
+          <div className="grid grid-cols-1 items-stretch gap-6 @4xl:grid-cols-2">
             {/* 图集整包上传 / 服务器导入 */}
             <form
               onSubmit={handleBulkGallerySubmit}
-              className="@container space-y-4 rounded-[8px] border p-5"
+              className="@container flex h-full flex-col gap-4 rounded-[8px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2770,7 +2769,7 @@ export function AdminToolsClient({
                 </div>
               )}
 
-              <div className="flex justify-end pt-1">
+              <div className="mt-auto flex justify-end pt-1">
                 <button
                   type="submit"
                   disabled={busyKey === 'bulk-gallery'}
@@ -2792,7 +2791,7 @@ export function AdminToolsClient({
             {/* 视频批量导入（含格式校验预览 dry-run） */}
             <form
               onSubmit={handleBulkVideoSubmit}
-              className="@container space-y-4 rounded-[8px] border p-5"
+              className="@container flex h-full flex-col gap-4 rounded-[8px] border p-5"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2822,7 +2821,7 @@ export function AdminToolsClient({
               <textarea
                 rows={9}
                 required
-                placeholder={'示例视频一 | https://cdn.example.com/v1/index.m3u8 | 12:35 | 4K | 精彩幕后花絮\n示例视频二 | https://cdn.example.com/v2.mp4 | 08:20 | 1080P'}
+                placeholder={'示例一 | https://cdn.example.com/v1.m3u8 | 12:35 | 4K | 幕后花絮\n示例二 | https://cdn.example.com/v2.mp4 | 08:20 | 1080P'}
                 value={videoLines}
                 onChange={(e) => setVideoLines(e.target.value)}
                 className="w-full rounded-[6px] border p-3 font-mono text-base sm:text-xs"
@@ -2967,7 +2966,7 @@ export function AdminToolsClient({
                 </select>
               </div>
 
-              <div className="flex justify-end pt-1">
+              <div className="mt-auto flex justify-end pt-1">
                 <button
                   type="submit"
                   disabled={busyKey === 'bulk-videos' || (videoDryRun.rows.length > 0 && videoDryRun.validCount === 0)}

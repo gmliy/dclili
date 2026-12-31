@@ -11,13 +11,11 @@ import {
   PinOff,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   Square,
   Trash2,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 
 import { CopyButton } from '@/components/ui/CopyButton'
 import type { AccessLevel, TargetCollection } from '@/payload-types'
@@ -80,7 +78,6 @@ export function AdminBulkContentPanel({
   const [categoryFilter, setCategoryFilter] = useState<string>('')
   const [tagFilter, setTagFilter] = useState<string>('')
   const [keyword, setKeyword] = useState('')
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false)
 
   const reqIdRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
@@ -103,14 +100,6 @@ export function AdminBulkContentPanel({
   const [targetTagId, setTargetTagId] = useState('')
   const [targetSeriesId, setTargetSeriesId] = useState('')
   const [targetModelName, setTargetModelName] = useState('')
-
-  const activeMobileFilterCount = [
-    statusFilter !== 'all',
-    levelFilter !== 'all',
-    sortBy !== 'created',
-    Boolean(categoryFilter),
-    Boolean(tagFilter),
-  ].filter(Boolean).length
 
   useEffect(() => {
     if (!moreActionsOpen) return
@@ -136,20 +125,6 @@ export function AdminBulkContentPanel({
       setConfirmDelete(false)
     }
   }, [selectedIds.length])
-
-  useEffect(() => {
-    if (!filterDrawerOpen) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFilterDrawerOpen(false)
-    }
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = prev
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [filterDrawerOpen])
 
   const loadList = useCallback(
     async (targetPage = page) => {
@@ -231,15 +206,6 @@ export function AdminBulkContentPanel({
   const toggleOne = (id: number) => {
     setConfirmDelete(false)
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
-
-  const resetFilters = () => {
-    setStatusFilter('all')
-    setLevelFilter('all')
-    setSortBy('created')
-    setCategoryFilter('')
-    setTagFilter('')
-    setKeyword('')
   }
 
   const runBatchAction = async (
@@ -364,16 +330,16 @@ export function AdminBulkContentPanel({
           </span>
         </div>
 
-        {/* 手机端首屏：搜索 + 筛选抽屉触发器 + 快捷分类胶囊 */}
-        <div className="space-y-2.5 md:hidden">
-          <div className="flex items-center gap-2">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                void loadList(1)
-              }}
-              className="relative flex-1"
-            >
+        {/* 手机与窄平板（< 1024px）：次行「搜索框 + 刷新」，第三行「2 列规整网格下拉筛选」 */}
+        <div className="space-y-2.5 lg:hidden">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void loadList(1)
+            }}
+            className="flex min-w-0 items-center gap-2"
+          >
+            <div className="relative min-w-0 flex-1">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
                 style={{ color: 'var(--text-muted)' }}
@@ -383,75 +349,105 @@ export function AdminBulkContentPanel({
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="搜索标题关键词..."
-                className="h-11 w-full rounded-[6px] border pl-9 pr-3 text-base"
+                className="h-10 w-full min-w-0 rounded-[6px] border pl-9 pr-3 text-base sm:text-xs"
                 style={selectStyle}
               />
-            </form>
+            </div>
             <button
-              type="button"
-              onClick={() => setFilterDrawerOpen(true)}
-              aria-label="打开筛选抽屉"
-              className="touch-manipulation inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium"
+              type="submit"
+              disabled={loading}
+              aria-label="搜索并刷新列表"
+              className="touch-manipulation inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border px-3 text-xs font-medium"
               style={{
-                backgroundColor: activeMobileFilterCount > 0 ? 'var(--accent)' : 'var(--surface-subtle)',
-                borderColor: activeMobileFilterCount > 0 ? 'var(--accent)' : 'var(--border-strong)',
-                color: activeMobileFilterCount > 0 ? 'var(--accent-ink)' : 'var(--text)',
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text)',
               }}
             >
-              <SlidersHorizontal className="h-4 w-4" />
-              <span>筛选</span>
-              {activeMobileFilterCount > 0 && (
-                <span className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none" style={{ backgroundColor: 'var(--accent-badge-hover)' }}>
-                  {activeMobileFilterCount}
-                </span>
-              )}
+              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              <span>刷新</span>
             </button>
-          </div>
+          </form>
 
-          {categories.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setCategoryFilter('')}
-                className="touch-manipulation min-h-8 rounded-full border px-2.5 text-[11.5px] font-medium"
-                style={
-                  !categoryFilter
-                    ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                    : { backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
-                }
-              >
-                全部分类
-              </button>
-              {categories.slice(0, 6).map((c) => {
-                const active = categoryFilter === String(c.id)
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setCategoryFilter(active ? '' : String(c.id))}
-                    className="touch-manipulation min-h-8 rounded-full border px-2.5 text-[11.5px] font-medium"
-                    style={
-                      active
-                        ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                        : { backgroundColor: 'var(--surface-subtle)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
-                    }
-                  >
-                    {c.name}
-                  </button>
-                )
-              })}
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              aria-label="按发布状态筛选"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-10 w-full min-w-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
+              style={selectStyle}
+            >
+              <option value="all">全部状态</option>
+              <option value="published">已发布</option>
+              <option value="scheduled">定时发布</option>
+              <option value="draft">草稿/下架</option>
+            </select>
+
+            <select
+              aria-label="按权限等级筛选"
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+              className="h-10 w-full min-w-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
+              style={selectStyle}
+            >
+              <option value="all">全部权限</option>
+              <option value="public">公开</option>
+              <option value="login">登录可见</option>
+              <option value="vip">VIP 专属</option>
+            </select>
+
+            <select
+              aria-label="排序方式"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'created' | 'published' | 'views')}
+              className="h-10 w-full min-w-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
+              style={selectStyle}
+            >
+              <option value="created">按最新创建</option>
+              <option value="published">按发布时间</option>
+              <option value="views">按最多浏览</option>
+            </select>
+
+            <select
+              aria-label="按分类筛选"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="h-10 w-full min-w-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
+              style={selectStyle}
+            >
+              <option value="">全部分类</option>
+              {categories.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="按标签筛选"
+              value={tagFilter}
+              onChange={(e) => setTagFilter(e.target.value)}
+              className="col-span-2 h-10 w-full min-w-0 rounded-[6px] border px-2.5 text-base sm:text-xs"
+              style={selectStyle}
+            >
+              <option value="">全部标签</option>
+              {tags.map((t) => (
+                <option key={t.id} value={String(t.id)}>
+                  #{t.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* iPad / PC 多维内联筛选网格（1280px 桌面端单行排布，避免全部标签单独掉行） */}
-        <div className="hidden gap-2 md:grid md:grid-cols-6 @3xl:grid-cols-[minmax(180px,1.8fr)_repeat(5,minmax(0,1fr))]">
+        {/* PC / 横屏平板（>= 1024px）多维内联筛选网格 */}
+        <div className="hidden gap-2 lg:grid lg:grid-cols-6 @3xl:grid-cols-[minmax(180px,1.8fr)_repeat(5,minmax(0,1fr))]">
           <form
             onSubmit={(e) => {
               e.preventDefault()
               void loadList(1)
             }}
-            className="flex min-w-0 items-center gap-1.5 md:col-span-6 @3xl:col-span-1"
+            className="flex min-w-0 items-center gap-1.5 lg:col-span-6 @3xl:col-span-1"
           >
             <div className="relative min-w-0 flex-1">
               <Search
@@ -486,7 +482,7 @@ export function AdminBulkContentPanel({
             aria-label="按发布状态筛选"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-2 @3xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs lg:col-span-2 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="all">全部状态</option>
@@ -499,7 +495,7 @@ export function AdminBulkContentPanel({
             aria-label="按权限等级筛选"
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-2 @3xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs lg:col-span-2 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="all">全部权限</option>
@@ -512,7 +508,7 @@ export function AdminBulkContentPanel({
             aria-label="排序方式"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'created' | 'published' | 'views')}
-            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-2 @3xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs lg:col-span-2 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="created">按最新创建</option>
@@ -524,7 +520,7 @@ export function AdminBulkContentPanel({
             aria-label="按分类筛选"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-3 @3xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs lg:col-span-3 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="">全部分类</option>
@@ -539,7 +535,7 @@ export function AdminBulkContentPanel({
             aria-label="按标签筛选"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
-            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs md:col-span-3 @3xl:col-span-1"
+            className="h-10 min-w-0 rounded-[6px] border px-2 text-xs lg:col-span-3 @3xl:col-span-1"
             style={selectStyle}
           >
             <option value="">全部标签</option>
@@ -551,137 +547,6 @@ export function AdminBulkContentPanel({
           </select>
         </div>
       </div>
-
-      {/* 手机端筛选抽屉（Portal 至 body 且 z-[60]，避免顶栏裁切） */}
-      {filterDrawerOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[60] flex justify-end md:hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label="内容筛选抽屉"
-          >
-            <div
-              className="animate-backdrop-in fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-              onClick={() => setFilterDrawerOpen(false)}
-            />
-            <div
-              className="animate-drawer-right relative z-10 flex h-full w-[320px] max-w-[88vw] flex-col border-l p-4 pb-[calc(2rem+env(safe-area-inset-bottom))]"
-              style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-            >
-            <div className="mb-4 flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-              <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                筛选条件
-              </span>
-              <button
-                type="button"
-                onClick={() => setFilterDrawerOpen(false)}
-                aria-label="关闭筛选抽屉"
-                className="touch-manipulation inline-flex h-11 w-11 items-center justify-center rounded-[8px] border"
-                style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-4 overflow-y-auto">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>发布状态</label>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-11 w-full rounded-[6px] border px-3 text-base"
-                  style={selectStyle}
-                >
-                  <option value="all">全部状态</option>
-                  <option value="published">已发布</option>
-                  <option value="scheduled">定时发布</option>
-                  <option value="draft">草稿/下架</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>访问权限</label>
-                <select
-                  value={levelFilter}
-                  onChange={(e) => setLevelFilter(e.target.value)}
-                  className="h-11 w-full rounded-[6px] border px-3 text-base"
-                  style={selectStyle}
-                >
-                  <option value="all">全部权限</option>
-                  <option value="public">公开</option>
-                  <option value="login">登录可见</option>
-                  <option value="vip">VIP 专属</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>排序方式</label>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'created' | 'published' | 'views')}
-                  className="h-11 w-full rounded-[6px] border px-3 text-base"
-                  style={selectStyle}
-                >
-                  <option value="created">按最新创建</option>
-                  <option value="published">按发布时间</option>
-                  <option value="views">按最多浏览</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>内容分类</label>
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="h-11 w-full rounded-[6px] border px-3 text-base"
-                  style={selectStyle}
-                >
-                  <option value="">全部分类</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={String(c.id)}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>内容标签</label>
-                <select
-                  value={tagFilter}
-                  onChange={(e) => setTagFilter(e.target.value)}
-                  className="h-11 w-full rounded-[6px] border px-3 text-base"
-                  style={selectStyle}
-                >
-                  <option value="">全部标签</option>
-                  {tags.map((t) => (
-                    <option key={t.id} value={String(t.id)}>#{t.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="mt-4 flex items-center gap-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="touch-manipulation min-h-[44px] flex-1 rounded-[6px] border text-xs font-medium"
-                style={{ borderColor: 'var(--border-strong)', color: 'var(--text)' }}
-              >
-                重置全部
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterDrawerOpen(false)
-                  void loadList(1)
-                }}
-                className="touch-manipulation min-h-[44px] flex-1 rounded-[6px] text-xs font-medium"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-              >
-                应用筛选
-              </button>
-            </div>
-          </div>
-        </div>,
-          document.body,
-        )}
 
       {/* 列表顶栏：全选本页 + 提示 */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
@@ -723,124 +588,186 @@ export function AdminBulkContentPanel({
         >
           {items.map((item) => {
             const checked = selectedIds.includes(item.id)
+            const previewHref = item.slug
+              ? `/${collection === 'galleries' ? 'photos' : collection}/${encodeURIComponent(item.slug)}`
+              : ''
             return (
               <div
                 key={item.id}
-                className="flex items-start gap-3 px-3.5 py-3 text-xs transition-colors"
+                className="flex flex-col gap-2.5 px-3 py-3 text-xs transition-colors md:flex-row md:items-center md:gap-3 md:px-3.5"
                 style={{
                   borderColor: 'var(--border)',
                   backgroundColor: checked ? 'var(--surface-subtle)' : 'var(--surface)',
                 }}
               >
-                <button
-                  type="button"
-                  aria-label={`选择 ${item.title}`}
-                  onClick={() => toggleOne(item.id)}
-                  className="touch-manipulation -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px]"
-                  style={{ color: checked ? 'var(--text)' : 'var(--text-muted)' }}
-                >
-                  {checked ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
-                </button>
+                {/* 手机端上层：勾选框 + 固定宽高圆角缩略图 + flex-1 min-w-0 完整标题与状态徽标 */}
+                <div className="flex min-w-0 flex-1 items-start gap-2.5 md:items-center md:gap-3">
+                  <button
+                    type="button"
+                    aria-label={`选择 ${item.title}`}
+                    onClick={() => toggleOne(item.id)}
+                    className="touch-manipulation -ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] md:h-10 md:w-10"
+                    style={{ color: checked ? 'var(--text)' : 'var(--text-muted)' }}
+                  >
+                    {checked ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                  </button>
 
-                {/* 封面缩略图 */}
-                <div
-                  className="relative h-11 w-14 shrink-0 overflow-hidden rounded-[6px] border"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
-                >
-                  {item.coverUrl ? (
-                    <img
-                      src={item.coverUrl}
-                      alt={item.title}
-                      width={56}
-                      height={44}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-faint)' }}>
-                      <ImageIcon className="h-4 w-4" />
+                  {/* 封面缩略图 */}
+                  <div
+                    className="relative h-12 w-16 shrink-0 overflow-hidden rounded-[6px] border md:h-11 md:w-14"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
+                  >
+                    {item.coverUrl ? (
+                      <img
+                        src={item.coverUrl}
+                        alt={item.title}
+                        width={64}
+                        height={48}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-faint)' }}>
+                        <ImageIcon className="h-4 w-4" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-col gap-1.5 md:flex-row md:flex-wrap md:items-center md:gap-1.5">
+                      <span
+                        data-batch-item-title="true"
+                        className="line-clamp-2 min-w-0 break-words text-[13.5px] font-medium leading-snug md:order-2 md:line-clamp-1 md:truncate md:text-[13px]"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        {item.title}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1 md:order-1 md:shrink-0">
+                        {item.isPinned && (
+                          <span
+                            className="inline-flex items-center gap-0.5 rounded-[4px] border px-1.5 py-0.5 text-[10.5px] font-semibold"
+                            style={{
+                              backgroundColor: 'var(--accent)',
+                              borderColor: 'var(--accent)',
+                              color: 'var(--accent-ink)',
+                            }}
+                          >
+                            <Pin className="h-2.5 w-2.5" />
+                            置顶
+                          </span>
+                        )}
+                        <span
+                          className="rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
+                          style={
+                            item.isScheduled
+                              ? { backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }
+                              : item.status === 'published'
+                                ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
+                                : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)' }
+                          }
+                        >
+                          {item.isScheduled ? '定时发布' : item.status === 'published' ? '已发布' : '草稿'}
+                        </span>
+                        <span
+                          className="rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
+                          style={
+                            item.accessLevel === 'vip'
+                              ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
+                              : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
+                          }
+                        >
+                          {LEVEL_LABELS[item.accessLevel]}
+                        </span>
+                      </div>
                     </div>
-                  )}
+
+                    {/* 桌面/平板元信息与标签 */}
+                    <div className="hidden space-y-1 md:block">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <span className="tabular-nums">#{item.id}</span>
+                        <span className="tabular-nums">{item.viewCount} 浏览</span>
+                        {item.modelName && (
+                          <span style={{ color: 'var(--text-secondary)' }}>模特：{item.modelName}</span>
+                        )}
+                        {item.categories.length > 0 && (
+                          <span>分类：{item.categories.join(' / ')}</span>
+                        )}
+                      </div>
+
+                      {item.tags.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {item.tags.map((t) => (
+                            <span
+                              key={t}
+                              className="rounded-[4px] border px-1.5 py-0.5 text-[10.5px] leading-none"
+                              style={{
+                                backgroundColor: 'var(--surface-subtle)',
+                                borderColor: 'var(--border)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              #{t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {item.isPinned && (
-                      <span
-                        className="inline-flex items-center gap-0.5 rounded-[4px] border px-1.5 py-0.5 text-[10.5px] font-semibold"
-                        style={{
-                          backgroundColor: 'var(--accent)',
-                          borderColor: 'var(--accent)',
-                          color: 'var(--accent-ink)',
-                        }}
-                      >
-                        <Pin className="h-2.5 w-2.5" />
-                        置顶
+                {/* 手机端下层：分类/编号元信息 + 右侧紧凑操作按钮（预览/编辑） */}
+                <div
+                  className="flex items-center justify-between gap-2 border-t pt-2 md:hidden"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span className="tabular-nums shrink-0">#{item.id}</span>
+                    {item.categories.length > 0 ? (
+                      <span className="truncate">{item.categories.join(' / ')}</span>
+                    ) : (
+                      <span className="tabular-nums">{item.viewCount} 浏览</span>
+                    )}
+                    {item.modelName && (
+                      <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
+                        {item.modelName}
                       </span>
                     )}
-                    <span
-                      className="rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
-                      style={
-                        item.isScheduled
-                          ? { backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }
-                          : item.status === 'published'
-                            ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
-                            : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)' }
-                      }
-                    >
-                      {item.isScheduled ? '定时发布' : item.status === 'published' ? '已发布' : '草稿'}
-                    </span>
-                    <span
-                      className="rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
-                      style={
-                        item.accessLevel === 'vip'
-                          ? { backgroundColor: 'var(--vip)', color: 'var(--vip-ink)' }
-                          : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }
-                      }
-                    >
-                      {LEVEL_LABELS[item.accessLevel]}
-                    </span>
-                    <span className="min-w-0 truncate text-[13px] font-medium" style={{ color: 'var(--text)' }}>
-                      {item.title}
-                    </span>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    <span className="tabular-nums">#{item.id}</span>
-                    <span className="tabular-nums">{item.viewCount} 浏览</span>
-                    {item.modelName && (
-                      <span style={{ color: 'var(--text-secondary)' }}>模特：{item.modelName}</span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {previewHref && (
+                      <a
+                        href={previewHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="在新窗口预览前台页面"
+                        className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[6px] border px-2.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                      >
+                        <span>预览</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                     )}
-                    {item.categories.length > 0 && (
-                      <span>分类：{item.categories.join(' / ')}</span>
-                    )}
+                    <a
+                      href={item.adminUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="在 Payload 后台编辑"
+                      className="touch-manipulation inline-flex h-8 shrink-0 items-center gap-1 rounded-[6px] border px-2.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--surface-hover)]"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                    >
+                      <span>编辑</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
-
-                  {item.tags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {item.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-[4px] border px-1.5 py-0.5 text-[10.5px] leading-none"
-                          style={{
-                            backgroundColor: 'var(--surface-subtle)',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text-secondary)',
-                          }}
-                        >
-                          #{t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                  {item.slug && (
+                {/* 桌面/平板右侧操作按钮 */}
+                <div className="hidden shrink-0 flex-wrap items-center justify-end gap-1.5 md:flex">
+                  {previewHref && (
                     <>
                       <a
-                        href={`/${collection === 'galleries' ? 'photos' : collection}/${encodeURIComponent(item.slug)}`}
+                        href={previewHref}
                         target="_blank"
                         rel="noopener noreferrer"
                         title="在新窗口预览前台页面"
@@ -857,7 +784,7 @@ export function AdminBulkContentPanel({
                         title="复制前台访问链接"
                         getText={async () => {
                           const origin = typeof window !== 'undefined' ? window.location.origin : ''
-                          return `${origin}/${collection === 'galleries' ? 'photos' : collection}/${encodeURIComponent(item.slug)}`
+                          return `${origin}${previewHref}`
                         }}
                         onError={(msg) => onMessage('err', msg)}
                         className="min-h-[36px]"

@@ -935,6 +935,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       } else {
         fail(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, JSON.stringify(tabInfo))
       }
+      await checkSiteSettingsRiskTabAndLayout(authPage, vpName, isMobile)
       if (!isMobile) {
         await authPage.screenshot({
           path: path.join(SCREENSHOT_DIR, 'admin-site-settings-desktop.png'),
@@ -955,6 +956,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       } else {
         fail(`[${vpName}] /admin/globals/system-integrations tabs & secret masking`, JSON.stringify(integCheck))
       }
+      await checkSystemIntegrationsResponsive(authPage, vpName, isMobile)
     }
   }
 
@@ -1006,6 +1008,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       } else {
         fail(`[${vpName}] /admin/batch hides absolute server path`, 'found /root/dclili/imports in page text')
       }
+      await checkBatchResponsive(authPage, vpName, isMobile)
     }
 
     if (routePath === '/admin/maintenance') {
@@ -1029,6 +1032,150 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
   }
 
   await authCtx.close()
+}
+
+async function checkSiteSettingsRiskTabAndLayout(page, vpName, isMobile) {
+  const riskTab = page.locator('.tabs-field__tab-button', { hasText: '注册与风控' }).first()
+  if ((await riskTab.count()) > 0) {
+    await riskTab.click()
+    await page.waitForTimeout(200)
+    const descMetrics = await page.evaluate(() => {
+      const descs = Array.from(document.querySelectorAll('.field-description'))
+      const flexDescs = descs.filter((el) => window.getComputedStyle(el).display.includes('flex'))
+      const links = Array.from(document.querySelectorAll('.field-description .dc-inline-link'))
+      const badLinks = links.filter((el) => {
+        const d = window.getComputedStyle(el).display
+        const r = el.getBoundingClientRect()
+        return d !== 'inline' && d !== 'inline-flex' ? true : r.width > 0 && r.width < 24
+      })
+      const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+      return {
+        descCount: descs.length,
+        flexDescCount: flexDescs.length,
+        linkCount: links.length,
+        badLinkCount: badLinks.length,
+        overflowPx,
+      }
+    })
+    if (
+      descMetrics.descCount > 0 &&
+      descMetrics.flexDescCount === 0 &&
+      descMetrics.badLinkCount === 0 &&
+      descMetrics.overflowPx === 0
+    ) {
+      pass(`[${vpName}] /admin/globals/site-settings 注册与风控 inline description flow`, JSON.stringify(descMetrics))
+    } else {
+      fail(`[${vpName}] /admin/globals/site-settings 注册与风控 inline description flow`, JSON.stringify(descMetrics))
+    }
+  } else {
+    fail(`[${vpName}] /admin/globals/site-settings 注册与风控 tab presence`, 'tab not found')
+  }
+  void isMobile
+}
+
+async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
+  if (isMobile) {
+    const toggleBtn = page.locator('[data-integrations-toggle="true"]').first()
+    if ((await toggleBtn.count()) === 0) {
+      fail(`[${vpName}] /admin/globals/system-integrations mobile collapsible toggle`, 'toggle button missing')
+      return
+    }
+    const before = await page.evaluate(() => {
+      const btn = document.querySelector('[data-integrations-toggle="true"]')
+      const panel = document.querySelector('[data-integrations-collapsible="true"]')
+      const panelStyle = panel ? window.getComputedStyle(panel) : null
+      return {
+        expanded: btn?.getAttribute('aria-expanded'),
+        panelDisplay: panelStyle?.display || 'missing',
+        overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+      }
+    })
+    if (before.expanded === 'false' && before.panelDisplay === 'none' && before.overflowPx === 0) {
+      pass(`[${vpName}] /admin/globals/system-integrations mobile panel collapsed by default`, JSON.stringify(before))
+    } else {
+      fail(`[${vpName}] /admin/globals/system-integrations mobile panel collapsed by default`, JSON.stringify(before))
+    }
+
+    await toggleBtn.click()
+    await page.waitForTimeout(180)
+    const after = await page.evaluate(() => {
+      const btn = document.querySelector('[data-integrations-toggle="true"]')
+      const panel = document.querySelector('[data-integrations-collapsible="true"]')
+      const panelStyle = panel ? window.getComputedStyle(panel) : null
+      return {
+        expanded: btn?.getAttribute('aria-expanded'),
+        panelDisplay: panelStyle?.display || 'missing',
+        overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+      }
+    })
+    if (after.expanded === 'true' && after.panelDisplay !== 'none' && after.overflowPx === 0) {
+      pass(`[${vpName}] /admin/globals/system-integrations mobile panel expands with zero overflow`, JSON.stringify(after))
+    } else {
+      fail(`[${vpName}] /admin/globals/system-integrations mobile panel expands with zero overflow`, JSON.stringify(after))
+    }
+    await toggleBtn.click()
+    await page.waitForTimeout(120)
+  } else {
+    const desktopMetrics = await page.evaluate(() => {
+      const fromInput = document.querySelector('#field-smtpFrom')
+      const resendInput = document.querySelector('#field-resendApiKey')
+      const fromRect = fromInput ? fromInput.getBoundingClientRect() : null
+      const resendRect = resendInput ? resendInput.getBoundingClientRect() : null
+      const sameRow = Boolean(
+        fromRect &&
+          resendRect &&
+          Math.abs(fromRect.top - resendRect.top) <= 24 &&
+          resendRect.left > fromRect.left + 40,
+      )
+      const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+      return {
+        sameRow,
+        fromTop: fromRect ? Math.round(fromRect.top) : -1,
+        resendTop: resendRect ? Math.round(resendRect.top) : -1,
+        fromLeft: fromRect ? Math.round(fromRect.left) : -1,
+        resendLeft: resendRect ? Math.round(resendRect.left) : -1,
+        overflowPx,
+      }
+    })
+    if (desktopMetrics.sameRow && desktopMetrics.overflowPx === 0) {
+      pass(`[${vpName}] /admin/globals/system-integrations 2-col row pairing`, JSON.stringify(desktopMetrics))
+    } else {
+      fail(`[${vpName}] /admin/globals/system-integrations 2-col row pairing`, JSON.stringify(desktopMetrics))
+    }
+  }
+}
+
+async function checkBatchResponsive(page, vpName, isMobile) {
+  await page.waitForTimeout(300)
+  const metrics = await page.evaluate((mobile) => {
+    const themeBtn = document.querySelector('.app-header [data-theme-toggle="cycle"]')
+    const themeRect = themeBtn ? themeBtn.getBoundingClientRect() : null
+    const themeVisible = Boolean(themeRect && themeRect.width >= 28 && themeRect.height >= 28)
+    const titles = Array.from(document.querySelectorAll('[data-batch-item-title="true"]'))
+    const titleWidths = titles
+      .map((el) => Math.round(el.getBoundingClientRect().width))
+      .filter((w) => w > 0)
+    const minTitleWidth = titleWidths.length > 0 ? Math.min(...titleWidths) : null
+    const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+    return { mobile, themeVisible, titleCount: titleWidths.length, minTitleWidth, overflowPx }
+  }, isMobile)
+
+  if (metrics.themeVisible) {
+    pass(`[${vpName}] /admin/batch header theme toggle visible`, JSON.stringify({ themeVisible: metrics.themeVisible }))
+  } else {
+    fail(`[${vpName}] /admin/batch header theme toggle visible`, JSON.stringify(metrics))
+  }
+
+  if (isMobile) {
+    if (metrics.titleCount === 0 || (metrics.minTitleWidth !== null && metrics.minTitleWidth >= 150)) {
+      pass(
+        `[${vpName}] /admin/batch mobile card title width >= 150px`,
+        `titleCount=${metrics.titleCount}, minWidth=${metrics.minTitleWidth ?? 'no-items'}`,
+      )
+    } else {
+      fail(`[${vpName}] /admin/batch mobile card title width >= 150px`, JSON.stringify(metrics))
+    }
+  }
 }
 
 async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
@@ -1073,6 +1220,8 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
   }
 
   const customAdminViews = [
+    '/admin/globals/site-settings',
+    '/admin/globals/system-integrations',
     '/admin/moderation',
     '/admin/batch',
     '/admin/analytics',
@@ -1084,6 +1233,18 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
       fail(`[${vpName}] ${routePath} HTTP status`, `status=${resp.status()}`)
     }
     await checkOverflowAndControls(page, `[${vpName}] ${routePath}`, false)
+
+    if (routePath === '/admin/globals/site-settings') {
+      await checkSiteSettingsRiskTabAndLayout(page, vpName, false)
+    }
+
+    if (routePath === '/admin/globals/system-integrations') {
+      await checkSystemIntegrationsResponsive(page, vpName, false)
+    }
+
+    if (routePath === '/admin/batch') {
+      await checkBatchResponsive(page, vpName, false)
+    }
 
     if (routePath === '/admin/moderation') {
       await page.screenshot({

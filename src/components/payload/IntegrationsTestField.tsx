@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, Cloud, Loader2, Mail, RefreshCw, Send, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Cloud, Loader2, Mail, RefreshCw, Send, X } from 'lucide-react'
 import React, { useCallback, useEffect, useState } from 'react'
 
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -31,6 +31,7 @@ export function IntegrationsTestField() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [testEmailTo, setTestEmailTo] = useState('')
+  const [mobileExpanded, setMobileExpanded] = useState(false)
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
   const loadSummary = useCallback(async () => {
@@ -92,13 +93,21 @@ export function IntegrationsTestField() {
     { key: 's3', label: 'S3 / R2 存储', item: summary?.status?.s3 },
   ]
 
+  const callbackRows = summary?.callbacks
+    ? [
+        { key: 'stripe', label: 'Stripe Webhook', url: summary.callbacks.stripeWebhookUrl },
+        { key: 'epay', label: '易支付回调', url: summary.callbacks.epayNotifyUrl },
+      ]
+    : []
+
   return (
-    <div className="dc-admin-embed dc-list-toolbar" style={{ marginBottom: 20 }}>
+    <div className="dc-admin-embed dc-list-toolbar" style={{ marginBottom: 16 }}>
       <div className="dc-list-toolbar__panel space-y-3">
+        {/* 首屏概览行：状态小标 + 右侧手机折叠开关 / 桌面刷新按钮 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
-              服务连接状态与测试
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+              服务连接状态
             </span>
             {statusItems.map(({ key, label, item }) => {
               const ok = Boolean(item?.configured)
@@ -119,11 +128,28 @@ export function IntegrationsTestField() {
             })}
           </div>
 
+          {/* 手机端折叠开关（< 768px 显示） */}
+          <button
+            type="button"
+            data-integrations-toggle="true"
+            aria-expanded={mobileExpanded}
+            onClick={() => setMobileExpanded((prev) => !prev)}
+            className="dc-list-toolbar__btn shrink-0 md:hidden"
+            style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+          >
+            <span>测试与回调</span>
+            <ChevronDown
+              size={13}
+              className={`transition-transform duration-150 ${mobileExpanded ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {/* 桌面 / iPad 刷新状态按钮（>= 768px 显示） */}
           <button
             type="button"
             onClick={() => void loadSummary()}
             disabled={loading}
-            className="dc-list-toolbar__btn"
+            className="dc-list-toolbar__btn hidden shrink-0 md:inline-flex"
             style={{ minHeight: 28, padding: '0 9px', fontSize: 12 }}
           >
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
@@ -131,62 +157,107 @@ export function IntegrationsTestField() {
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => void runAction('verify_email')}
-            className="dc-list-toolbar__btn"
-          >
-            {busy === 'verify_email' ? <Loader2 size={13} className="animate-spin" /> : <Mail size={13} />}
-            <span>验证邮件配置</span>
-          </button>
+        {/* 测试操作与 Webhook 区域：手机端默认折叠，桌面/iPad 始终展开 */}
+        <div
+          data-integrations-collapsible="true"
+          className={
+            mobileExpanded
+              ? 'block space-y-3 border-t pt-3'
+              : 'hidden space-y-3 md:block md:border-t md:pt-3'
+          }
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadSummary()}
+              disabled={loading}
+              className="dc-list-toolbar__btn md:hidden"
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              <span>刷新状态</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => void runAction('verify_s3')}
-            className="dc-list-toolbar__btn"
-          >
-            {busy === 'verify_s3' ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />}
-            <span>测试 S3 / R2 连接</span>
-          </button>
-
-          <div className="flex flex-1 flex-wrap items-center gap-1.5 sm:max-w-md">
-            <input
-              type="email"
-              value={testEmailTo}
-              onChange={(e) => setTestEmailTo(e.target.value)}
-              placeholder="收件邮箱（发送测试邮件）"
-              className="h-[34px] min-w-[160px] flex-1 rounded-[7px] border px-2.5 text-xs"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
-            />
             <button
               type="button"
               disabled={busy !== null}
-              onClick={() => void runAction('test_email')}
-              className="dc-list-toolbar__btn dc-list-toolbar__btn--primary"
+              onClick={() => void runAction('verify_email')}
+              className="dc-list-toolbar__btn"
             >
-              {busy === 'test_email' ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-              <span>发测试信</span>
+              {busy === 'verify_email' ? <Loader2 size={13} className="animate-spin" /> : <Mail size={13} />}
+              <span>验证邮件配置</span>
             </button>
-          </div>
-        </div>
 
-        {summary?.callbacks ? (
-          <div className="flex flex-wrap items-center gap-3 border-t pt-2.5 text-[11.5px]" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-            <span className="inline-flex items-center gap-1.5">
-              <span>Stripe Webhook:</span>
-              <code className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px]">{summary.callbacks.stripeWebhookUrl}</code>
-              <CopyButton text={summary.callbacks.stripeWebhookUrl} label="复制" />
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span>易支付回调:</span>
-              <code className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px]">{summary.callbacks.epayNotifyUrl}</code>
-              <CopyButton text={summary.callbacks.epayNotifyUrl} label="复制" />
-            </span>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void runAction('verify_s3')}
+              className="dc-list-toolbar__btn"
+            >
+              {busy === 'verify_s3' ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />}
+              <span>测试 S3 / R2 连接</span>
+            </button>
+
+            <div className="flex w-full min-w-0 items-center gap-1.5 md:max-w-md md:flex-1">
+              <input
+                type="email"
+                value={testEmailTo}
+                onChange={(e) => setTestEmailTo(e.target.value)}
+                placeholder="收件邮箱（发送测试邮件）"
+                className="h-[34px] min-w-0 flex-1 rounded-[7px] border px-2.5 text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
+              />
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void runAction('test_email')}
+                className="dc-list-toolbar__btn dc-list-toolbar__btn--primary shrink-0"
+              >
+                {busy === 'test_email' ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                <span>发测试信</span>
+              </button>
+            </div>
           </div>
-        ) : null}
+
+          {callbackRows.length > 0 ? (
+            <div
+              className="flex flex-col gap-2 border-t pt-2.5 text-[11.5px]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+            >
+              {callbackRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="flex min-w-0 flex-col gap-1 md:flex-row md:items-center md:gap-2.5"
+                >
+                  <span
+                    className="shrink-0 text-[11.5px] font-medium md:w-28"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {row.label}
+                  </span>
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <code
+                      className="dc-no-scrollbar min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-[6px] border px-2 py-1 font-mono text-[11px]"
+                      style={{
+                        borderColor: 'var(--border)',
+                        backgroundColor: 'var(--surface-subtle)',
+                        color: 'var(--text)',
+                      }}
+                    >
+                      {row.url}
+                    </code>
+                    <CopyButton
+                      text={row.url}
+                      label="复制"
+                      className="shrink-0"
+                      size="sm"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
 
         {notice ? (
           <div className={`dc-list-toolbar__notice ${notice.type === 'ok' ? 'is-ok' : 'is-err'}`}>

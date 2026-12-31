@@ -250,6 +250,21 @@ html[data-theme='dark'] .dc-admin-embed {
   padding: 16px;
 }
 
+@media (max-width: 767px) {
+  .dc-list-toolbar__panel {
+    padding: 12px;
+  }
+}
+
+.dc-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.dc-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .dc-list-toolbar__notice {
   display: flex;
   align-items: center;

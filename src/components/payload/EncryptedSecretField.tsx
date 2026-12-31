@@ -63,7 +63,11 @@ export const EncryptedSecretField: TextFieldClientComponent = ({ field, path }) 
   return (
     <div
       className={`field-type text dc-secret-field${showError ? ' error' : ''}`}
-      style={field.admin?.width ? { width: field.admin.width } : undefined}
+      style={
+        field.admin?.width
+          ? ({ '--field-width': field.admin.width } as React.CSSProperties)
+          : undefined
+      }
     >
       <div className="dc-secret-field__head">
         <FieldLabel htmlFor={inputId} label={field.label} path={path} required={field.required} />
