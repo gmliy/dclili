@@ -1419,7 +1419,7 @@ async function checkRedeemCodesAdminRefactor(page, vpName) {
   const batchToggle = page.locator('[data-testid="redeem-list-toolbar"] button', { hasText: '批次管理' }).first()
   await batchToggle.click()
   await page.locator('[data-testid="redeem-batches-panel"]').waitFor({ state: 'visible', timeout: 15000 })
-  await page.locator('[data-testid="batch-disable-btn"]').first().waitFor({ state: 'visible', timeout: 15000 })
+  await page.locator('[data-testid="batch-disable-btn"]:visible').first().waitFor({ state: 'visible', timeout: 15000 })
 
   const batchMetrics = await page.evaluate(() => {
     const disableBtns = Array.from(document.querySelectorAll('[data-testid="batch-disable-btn"]')).filter(
