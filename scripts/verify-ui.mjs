@@ -3656,7 +3656,18 @@ async function runFrontendPolishSuite(browser, token) {
         await vpPage.evaluate(() => {
           window.scrollTo(0, 650)
         })
-        await vpPage.waitForTimeout(300)
+        await vpPage
+          .waitForFunction(
+            () => {
+              const btn = document.querySelector('[data-testid="back-to-top-button"]')
+              if (!btn) return false
+              const cs = getComputedStyle(btn)
+              return parseFloat(cs.opacity) >= 0.99 && cs.pointerEvents !== 'none'
+            },
+            { timeout: 2000 },
+          )
+          .catch(() => {})
+        await vpPage.waitForTimeout(100)
         const bttVisible = await vpPage.evaluate((isMobileVp) => {
           const btn = document.querySelector('[data-testid="back-to-top-button"]')
           const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
