@@ -8,10 +8,17 @@ type ShellProps = {
   viewProps: AdminViewServerProps
   title: string
   description?: string
+  hideHeader?: boolean
   children: React.ReactNode
 }
 
-export function AdminCustomViewShell({ viewProps, title, description, children }: ShellProps) {
+export function AdminCustomViewShell({
+  viewProps,
+  title,
+  description,
+  hideHeader = false,
+  children,
+}: ShellProps) {
   const { initPageResult, params, searchParams } = viewProps
   const user = initPageResult?.req?.user
 
@@ -28,17 +35,19 @@ export function AdminCustomViewShell({ viewProps, title, description, children }
       permissions={initPageResult.permissions}
       searchParams={searchParams}
       user={user}
-      viewActions={initPageResult.req.payload.config.admin?.components?.actions}
+      viewActions={viewProps.viewActions ?? initPageResult.req.payload.config.admin?.components?.actions}
       visibleEntities={initPageResult.visibleEntities}
     >
       <SetStepNav nav={[{ label: title }]} />
       <div className="dc-admin-view">
-        <header className="dc-admin-view__header">
-          <div>
-            <h1 className="dc-admin-view__title">{title}</h1>
-            {description ? <p className="dc-admin-view__desc">{description}</p> : null}
-          </div>
-        </header>
+        {!hideHeader ? (
+          <header className="dc-admin-view__header">
+            <div>
+              <h1 className="dc-admin-view__title">{title}</h1>
+              {description ? <p className="dc-admin-view__desc">{description}</p> : null}
+            </div>
+          </header>
+        ) : null}
         {children}
       </div>
     </DefaultTemplate>

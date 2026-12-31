@@ -184,7 +184,16 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     const accountBtn = document.querySelector('.app-header__account')
     const accountRect = accountBtn ? accountBtn.getBoundingClientRect() : null
     const dashHero = document.querySelector('.dc-dash__hero')
+    const hasStatusLine = Boolean(document.querySelector('.dc-dash__status-line'))
     const kpiCount = document.querySelectorAll('.dc-dash__kpi').length
+    const actionLabels = Array.from(document.querySelectorAll('.dc-dash__actions .dc-dash__btn')).map((el) =>
+      (el.textContent || '').trim(),
+    )
+    const quickTileCount = document.querySelectorAll('.dc-dash__quick-tile').length
+    const panelRects = Array.from(document.querySelectorAll('.dc-dash__panel')).map((el) => {
+      const r = el.getBoundingClientRect()
+      return { width: Math.round(r.width), height: Math.round(r.height) }
+    })
     const navOpen = Boolean(document.querySelector('.template-default--nav-open'))
     const sidebarBrand = document.querySelector('.dc-sidebar__brand')
     const sidebarBrandRect = sidebarBrand ? sidebarBrand.getBoundingClientRect() : null
@@ -220,7 +229,12 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     return {
       vw,
       hasHero: Boolean(dashHero),
+      hasStatusLine,
+      hasStatusText: dashText.includes('邮件发信未配置') || dashText.includes('邮件发信就绪'),
       kpiCount,
+      actionLabels,
+      quickTileCount,
+      panelRects,
       navOpen,
       sidebarItemCount,
       groupStates,
@@ -242,10 +256,20 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     }
   })
 
-  if (layout.hasHero && layout.kpiCount >= 5) {
-    pass(`${label} executive dashboard overview`, `kpiCount=${layout.kpiCount}`)
+  if (layout.hasHero && layout.kpiCount === 4 && !layout.hasStatusLine && !layout.hasStatusText) {
+    pass(`${label} executive dashboard overview (4 KPIs, no status line)`, `kpiCount=${layout.kpiCount}, actions=${layout.actionLabels.join('/')}, quickTiles=${layout.quickTileCount}`)
   } else {
-    fail(`${label} executive dashboard overview`, JSON.stringify(layout))
+    fail(`${label} executive dashboard overview (4 KPIs, no status line)`, JSON.stringify(layout))
+  }
+
+  if (layout.vw >= 1024 && layout.panelRects.length === 2) {
+    const wDiff = Math.abs(layout.panelRects[0].width - layout.panelRects[1].width)
+    const hDiff = Math.abs(layout.panelRects[0].height - layout.panelRects[1].height)
+    if (wDiff <= 2 && hDiff <= 2) {
+      pass(`${label} lower 2 panels equal width & height`, JSON.stringify(layout.panelRects))
+    } else {
+      fail(`${label} lower 2 panels equal width & height`, JSON.stringify(layout.panelRects))
+    }
   }
 
   const heights = [layout.themeHeight, layout.accountHeight].filter((h) => h > 0)
@@ -987,6 +1011,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     await checkOverflowAndControls(authPage, `[${vpName}] ${routePath}`, isMobile)
 
     if (routePath === '/admin/moderation') {
+      await checkModerationRefactor(authPage, vpName, isMobile)
       await authPage.screenshot({
         path: path.join(SCREENSHOT_DIR, `admin-moderation-${vpName.toLowerCase()}.png`),
         fullPage: false,
@@ -1145,6 +1170,73 @@ async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
   }
 }
 
+async function checkModerationRefactor(page, vpName, isMobile) {
+  await page.waitForTimeout(350)
+  const headerAndClean = await page.evaluate(() => {
+    const themeBtn = document.querySelector('.app-header [data-theme-toggle="cycle"]')
+    const themeRect = themeBtn ? themeBtn.getBoundingClientRect() : null
+    const themeVisible = Boolean(themeRect && themeRect.width >= 28 && themeRect.height >= 28)
+    const viewText = (document.querySelector('.dc-admin-view')?.textContent || '').trim()
+    const hasDupStats = viewText.includes('直达视频管理') || viewText.includes('直达图集管理')
+    const tabLabels = Array.from(
+      document.querySelectorAll('[role="tablist"][aria-label="审核队列分类"] [role="tab"]'),
+    ).map((el) => (el.textContent || '').trim())
+    const hasNotifyCheckbox = Boolean(document.querySelector('[data-report-notify-checkbox="true"]'))
+    const hasSubmitBtn = Array.from(document.querySelectorAll('.dc-admin-view button')).some(
+      (b) => (b.textContent || '').trim() === '处理并提交',
+    )
+    const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+    return {
+      themeVisible,
+      hasDupStats,
+      tabLabels,
+      hasNotifyCheckbox,
+      hasSubmitBtn,
+      overflowPx,
+    }
+  })
+
+  if (headerAndClean.themeVisible) {
+    pass(`[${vpName}] /admin/moderation header theme toggle visible`, 'ok')
+  } else {
+    fail(`[${vpName}] /admin/moderation header theme toggle visible`, JSON.stringify(headerAndClean))
+  }
+
+  if (!headerAndClean.hasDupStats) {
+    pass(`[${vpName}] /admin/moderation removes duplicate 6 stat cards`, 'clean')
+  } else {
+    fail(`[${vpName}] /admin/moderation removes duplicate 6 stat cards`, 'found legacy stat card text')
+  }
+
+  if (headerAndClean.tabLabels.length === 3) {
+    pass(`[${vpName}] /admin/moderation 3 underline primary tabs`, headerAndClean.tabLabels.join(' | '))
+    const tabs = page.locator('[role="tablist"][aria-label="审核队列分类"] [role="tab"]')
+    for (let i = 0; i < 3; i += 1) {
+      await tabs.nth(i).click()
+      await page.waitForTimeout(120)
+      const selected = await tabs.nth(i).getAttribute('aria-selected')
+      const ov = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth))
+      if (selected !== 'true' || ov > 0) {
+        fail(`[${vpName}] /admin/moderation tab switch #${i}`, `selected=${selected}, overflow=${ov}`)
+      }
+    }
+    await tabs.nth(0).click()
+    await page.waitForTimeout(120)
+  } else {
+    fail(`[${vpName}] /admin/moderation 3 underline primary tabs`, JSON.stringify(headerAndClean.tabLabels))
+  }
+
+  if (headerAndClean.hasNotifyCheckbox && headerAndClean.hasSubmitBtn && headerAndClean.overflowPx === 0) {
+    pass(
+      `[${vpName}] /admin/moderation report card notify checkbox & submit button`,
+      `notify=${headerAndClean.hasNotifyCheckbox}, submit=${headerAndClean.hasSubmitBtn}, overflow=0`,
+    )
+  } else {
+    fail(`[${vpName}] /admin/moderation report card notify checkbox & submit button`, JSON.stringify(headerAndClean))
+  }
+  void isMobile
+}
+
 async function checkBatchResponsive(page, vpName, isMobile) {
   await page.waitForTimeout(300)
   const metrics = await page.evaluate((mobile) => {
@@ -1247,6 +1339,7 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
     }
 
     if (routePath === '/admin/moderation') {
+      await checkModerationRefactor(page, vpName, false)
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, `admin-moderation-${vpName.toLowerCase()}.png`),
         fullPage: false,
@@ -4106,6 +4199,69 @@ async function main() {
   const token = await ensureAdminAndGetCookie()
   await checkSecurityHeadersAndApis(token)
 
+  // Seed a temporary pending report so all 4 viewports verify the refactored report card + reply flow
+  const cookieHeader = `payload-token=${token}`
+  let seededReportId = null
+  let seededNotifyReportId = null
+  try {
+    const meRes = await fetch(`${BASE_URL}/api/users/me`, { headers: { Cookie: cookieHeader } })
+    const meJson = await meRes.json().catch(() => ({}))
+    const adminId = meJson?.user?.id
+    if (adminId) {
+      const createRep = await fetch(`${BASE_URL}/api/reports`, {
+        method: 'POST',
+        headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
+        body: JSON.stringify({
+          reporter: adminId,
+          targetType: 'videos',
+          targetId: 1,
+          reason: 'broken_link',
+          details: 'CI 自动化验收测试举报内容',
+          status: 'pending',
+        }),
+      })
+      const repJson = await createRep.json().catch(() => ({}))
+      seededReportId = repJson?.doc?.id ?? null
+
+      // Also verify backend resolve + notifyReporter creates a notification
+      const createRep2 = await fetch(`${BASE_URL}/api/reports`, {
+        method: 'POST',
+        headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
+        body: JSON.stringify({
+          reporter: adminId,
+          targetType: 'galleries',
+          targetId: 1,
+          reason: 'broken_link',
+          details: 'CI 站内信回复闭环测试',
+          status: 'pending',
+        }),
+      })
+      const rep2Json = await createRep2.json().catch(() => ({}))
+      seededNotifyReportId = rep2Json?.doc?.id ?? null
+      if (seededNotifyReportId) {
+        const modRes = await fetch(`${BASE_URL}/site-api/admin/moderate`, {
+          method: 'POST',
+          headers: { Cookie: cookieHeader, 'Content-Type': 'application/json', Origin: BASE_URL },
+          body: JSON.stringify({
+            type: 'reports',
+            id: seededNotifyReportId,
+            action: 'resolve',
+            reason: '已修复图片加载问题',
+            notifyReporter: true,
+          }),
+        })
+        const modJson = await modRes.json().catch(() => ({}))
+        if (modRes.ok && modJson.ok && modJson.notified === true) {
+          pass('API /site-api/admin/moderate report reply notification', `reportId=${seededNotifyReportId}, msg="${modJson.message}"`)
+        } else {
+          fail('API /site-api/admin/moderate report reply notification', `status=${modRes.status}, body=${JSON.stringify(modJson)}`)
+        }
+      }
+    }
+  } catch (err) {
+    fail('Seed test report for moderation UI check', err instanceof Error ? err.message : String(err))
+  }
+
   const browser = await chromium.launch({ headless: true })
   try {
     await runViewportSuite(
@@ -4142,6 +4298,12 @@ async function main() {
     await runFrontendPolishSuite(browser, token)
   } finally {
     await browser.close()
+    for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {
+      await fetch(`${BASE_URL}/api/reports/${rid}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
   }
 
   console.log(`\n=== Summary: ${results.length - failures}/${results.length} passed, ${failures} failed ===`)

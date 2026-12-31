@@ -16,6 +16,7 @@ export function ModerationView(props: AdminViewServerProps) {
       viewProps={props}
       title="审核中心"
       description="集中处理投稿草稿、待审评论与用户举报反馈"
+      hideHeader
     >
       <AdminToolsClient adminEmail={adminEmail} embeddedView="moderation" />
     </AdminCustomViewShell>

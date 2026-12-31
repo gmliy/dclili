@@ -44,6 +44,7 @@ import type { RedeemBatchRow } from '@/components/AdminRedeemBatchesPanel'
 import { FileDropPicker, ToggleSwitch } from '@/components/ui/AdminControls'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { getReportReasonLabel, getReportTargetTypeLabel } from '@/lib/reportLabels'
 
 const AdminAnalyticsPanel = dynamic(
   () => import('@/components/AdminAnalyticsPanel').then((m) => m.AdminAnalyticsPanel),
@@ -205,6 +206,7 @@ type OverviewData = {
     targetId: number
     reason: string
     details: string
+    reporterId?: number | null
     reporterName: string
     createdAt: string
     adminUrl: string
@@ -217,6 +219,7 @@ type OverviewData = {
     reason: string
     details: string
     status: 'resolved' | 'dismissed'
+    reporterId?: number | null
     reporterName: string
     createdAt: string
     updatedAt: string
@@ -298,27 +301,14 @@ function formatDateTimeShort(iso: string | null | undefined): string {
   })
 }
 
-const REPORT_REASON_MAP: Record<string, string> = {
-  broken_link: '资源失效/无法播放',
-  inappropriate: '违规或不当内容',
-  copyright: '侵权/版权问题',
-  spam: '垃圾广告',
-  other: '其他问题',
-}
-
-function getReportReasonLabel(reason: string, targetType: string): string {
-  if (reason === 'broken_link' && (targetType === 'galleries' || targetType === 'articles')) {
-    return '无法加载/显示异常'
-  }
-  return REPORT_REASON_MAP[reason] || reason
-}
-
 const TYPE_LABEL_MAP: Record<string, string> = {
   videos: '视频',
   galleries: '图集',
   articles: '文章',
   comments: '评论',
 }
+
+type ModerationSubTab = 'reports' | 'drafts' | 'comments'
 
 export type EmbeddedAdminView = 'moderation' | 'batch' | 'maintenance'
 
@@ -353,9 +343,12 @@ export function AdminToolsClient({
   const [confirmDeleteOrphans, setConfirmDeleteOrphans] = useState(false)
   const [confirmMaintenance, setConfirmMaintenance] = useState(false)
 
-  // 待办审核增强状态：举报分栏、备注、批量勾选
+  // 待办审核增强状态：主 Tab、举报分栏、备注、站内信通知开关、批量勾选
+  const [moderationSubTab, setModerationSubTab] = useState<ModerationSubTab>('reports')
+  const moderationTabInitializedRef = useRef(false)
   const [reportViewTab, setReportViewTab] = useState<'pending' | 'resolved' | 'dismissed'>('pending')
   const [reportNotes, setReportNotes] = useState<Record<number, string>>({})
+  const [reportNotifyMap, setReportNotifyMap] = useState<Record<number, boolean>>({})
   const [selectedCommentIds, setSelectedCommentIds] = useState<number[]>([])
   const [selectedReportIds, setSelectedReportIds] = useState<number[]>([])
   const [batchReportNote, setBatchReportNote] = useState('')
@@ -688,8 +681,21 @@ export function AdminToolsClient({
   const [broadcastMessage, setBroadcastMessage] = useState('')
   const [broadcastLink, setBroadcastLink] = useState('')
 
+  const toastTimerRef = useRef<number | null>(null)
   const showMsg = useCallback((type: 'ok' | 'err', text: string) => {
     setBanner({ type, text })
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current)
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setBanner((prev) => (prev?.text === text ? null : prev))
+    }, 4000)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    }
   }, [])
 
   const overviewAbortRef = useRef<AbortController | null>(null)
@@ -712,6 +718,21 @@ export function AdminToolsClient({
       if (reqId !== overviewReqIdRef.current) return
       if (!res.ok) throw new Error(data.error || '加载失败')
       setOverview(data)
+      if (!moderationTabInitializedRef.current) {
+        moderationTabInitializedRef.current = true
+        const pendingReportsLen = Array.isArray(data.pendingReports) ? data.pendingReports.length : 0
+        const draftsLen = Array.isArray(data.drafts) ? data.drafts.length : 0
+        const commentsLen = Array.isArray(data.pendingComments) ? data.pendingComments.length : 0
+        if (pendingReportsLen > 0) {
+          setModerationSubTab('reports')
+        } else if (draftsLen > 0) {
+          setModerationSubTab('drafts')
+        } else if (commentsLen > 0) {
+          setModerationSubTab('comments')
+        } else {
+          setModerationSubTab('reports')
+        }
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (reqId !== overviewReqIdRef.current) return
@@ -833,6 +854,7 @@ export function AdminToolsClient({
     id: number,
     action: 'approve' | 'reject' | 'delete' | 'resolve' | 'dismiss',
     customReason?: string,
+    notifyReporter?: boolean,
   ) => {
     const reason = (customReason || '').trim()
     const key = `${type}:${id}:${action}`
@@ -841,12 +863,25 @@ export function AdminToolsClient({
       const res = await fetch('/site-api/admin/moderate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, id, action, reason }),
+        body: JSON.stringify({
+          type,
+          id,
+          action,
+          reason,
+          ...(type === 'reports' ? { notifyReporter: Boolean(notifyReporter) } : {}),
+        }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || '操作失败')
+      if (type === 'reports') {
+        setReportNotes((prev) => {
+          const next = { ...prev }
+          delete next[id]
+          return next
+        })
+      }
       showMsg('ok', data.message || '操作成功')
-      await loadOverview()
+      await loadOverview(true)
     } catch (err) {
       showMsg('err', err instanceof Error ? err.message : '操作失败')
     } finally {
@@ -1790,23 +1825,27 @@ export function AdminToolsClient({
             </div>
           )}
 
-          {/* 审核中心快捷刷新栏（嵌入模式） */}
+          {/* 审核中心紧凑标题行（嵌入模式：刷新按钮收至标题行右侧，不单独占一行） */}
           {embeddedView === 'moderation' && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <header className="dc-admin-view__header !mb-0 !pb-3.5">
+              <div className="min-w-0 flex-1">
+                <h1 className="dc-admin-view__title">审核中心</h1>
+                <p className="dc-admin-view__desc">集中处理投稿草稿、待审评论与用户举报反馈</p>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   void loadOverview(true)
-                  void loadImportJobs()
                 }}
                 disabled={loadingOverview}
-                className="touch-manipulation inline-flex min-h-9 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                aria-label="刷新审核队列"
+                className="touch-manipulation inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[7px] border px-3 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
                 style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
-                <span>刷新待办队列</span>
+                <span>刷新</span>
               </button>
-            </div>
+            </header>
           )}
 
           {/* 当前模块页头（仅非嵌入模式） */}
@@ -1821,29 +1860,32 @@ export function AdminToolsClient({
           </div>
           )}
 
-          {/* 全局提示条 */}
+          {/* 全局 Toast 提示（浮层 + 可关闭，确保滚动后依然可见） */}
           {banner && (
             <div
-              className="flex items-center justify-between gap-3 rounded-[8px] border px-4 py-3 text-sm"
+              role="status"
+              aria-live="polite"
+              className="fixed bottom-5 right-4 z-[90] flex max-w-[calc(100vw-2rem)] items-center justify-between gap-3 rounded-[9px] border px-4 py-3 text-sm shadow-lg sm:right-6"
               style={{
                 borderColor: banner.type === 'ok' ? 'var(--success)' : 'var(--danger)',
                 backgroundColor: banner.type === 'ok' ? 'var(--success-soft)' : 'var(--danger-soft)',
                 color: 'var(--text)',
+                boxShadow: 'var(--shadow-md)',
               }}
             >
-              <span>{banner.text}</span>
+              <span className="min-w-0 break-words font-medium">{banner.text}</span>
               <button
                 type="button"
                 onClick={() => setBanner(null)}
-                className="text-xs opacity-70 hover:opacity-100"
+                className="shrink-0 text-xs opacity-75 hover:opacity-100"
               >
                 关闭
               </button>
             </div>
           )}
 
-          {/* 概览指标卡仅在「待办审核」首页展示；加载期间展示等高骨架屏消除 CLS 跳动 */}
-          {activeTab === 'review' && !overview && loadingOverview && (
+          {/* 概览指标卡仅在非嵌入模式展示；/admin/moderation 彻底删除顶部 6 张重复统计卡 */}
+          {!embeddedView && activeTab === 'review' && !overview && loadingOverview && (
             <div
               aria-label="正在加载运营概览指标"
               className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6"
@@ -1862,7 +1904,7 @@ export function AdminToolsClient({
             </div>
           )}
 
-          {activeTab === 'review' && overview && (
+          {!embeddedView && activeTab === 'review' && overview && (
             <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
               {(
                 [
@@ -1955,120 +1997,481 @@ export function AdminToolsClient({
             </div>
           )}
 
-          {/* Tab 1: 聚合待办审核 */}
+          {/* Tab 1: 聚合待办审核（3 个纯下划线主 Tab，首屏直达队列） */}
           {activeTab === 'review' && (
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-              待审核投稿草稿 ({overview?.drafts.length ?? 0})
-            </h2>
-            {!overview || overview.drafts.length === 0 ? (
-              <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                暂无待审核的视频、图集或文章草稿。
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--border)] rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                {overview.drafts.map((item) => (
-                  <div key={`${item.type}-${item.id}`} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-[4px] px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}>
-                          {TYPE_LABEL_MAP[item.type]}
-                        </span>
-                        <span className="truncate text-sm font-medium" style={{ color: 'var(--text)' }}>
-                          {item.title}
-                        </span>
-                      </div>
-                      <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
-                        投稿人：{item.authorName} · {item.meta} · 提交于 {formatDateTimeShort(item.createdAt)}
+        <div className="space-y-5">
+          {/* 3 主 Tab 切换条（与设置页/批量工具纯下划线 Tab 样式完全统一） */}
+          <div
+            role="tablist"
+            aria-label="审核队列分类"
+            className="dc-no-scrollbar flex items-center gap-x-5 overflow-x-auto border-b"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            {(
+              [
+                {
+                  key: 'reports' as const,
+                  label: '举报反馈',
+                  count: overview?.pendingReports.length ?? 0,
+                },
+                {
+                  key: 'drafts' as const,
+                  label: '投稿草稿',
+                  count: overview?.drafts.length ?? 0,
+                },
+                {
+                  key: 'comments' as const,
+                  label: '待审评论',
+                  count: overview?.pendingComments.length ?? 0,
+                },
+              ] as const
+            ).map((tab) => {
+              const active = moderationSubTab === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setModerationSubTab(tab.key)}
+                  className="touch-manipulation relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-0 bg-transparent px-0.5 pb-3 pt-1 text-[14px] transition-colors"
+                  style={{
+                    color: active ? 'var(--text)' : 'var(--text-muted)',
+                    fontWeight: active ? 600 : 500,
+                  }}
+                >
+                  <span>
+                    {tab.label} ({tab.count})
+                  </span>
+                  {active && (
+                    <span
+                      className="absolute inset-x-0 -bottom-px h-[2px] rounded-t-[2px]"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* 子视图 A：举报反馈 */}
+          {moderationSubTab === 'reports' && (
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                {/* 干净单层分段条（去掉双层重叠边框） */}
+                <div
+                  role="tablist"
+                  aria-label="举报状态切换"
+                  className="inline-flex items-center gap-1 rounded-[8px] p-1 text-xs"
+                  style={{ backgroundColor: 'var(--surface-subtle)' }}
+                >
+                  {(
+                    [
+                      { key: 'pending', label: '待处理', count: overview?.pendingReports.length ?? 0 },
+                      {
+                        key: 'resolved',
+                        label: '已处理',
+                        count: (overview?.handledReports || []).filter((r) => r.status === 'resolved').length,
+                      },
+                      {
+                        key: 'dismissed',
+                        label: '已忽略',
+                        count: (overview?.handledReports || []).filter((r) => r.status === 'dismissed').length,
+                      },
+                    ] as const
+                  ).map((rt) => {
+                    const active = reportViewTab === rt.key
+                    return (
+                      <button
+                        key={rt.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setReportViewTab(rt.key)}
+                        className="touch-manipulation min-h-8 rounded-[6px] border-0 px-3 text-xs font-medium transition-colors"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--accent)',
+                                color: 'var(--accent-ink)',
+                              }
+                            : {
+                                backgroundColor: 'transparent',
+                                color: 'var(--text-secondary)',
+                              }
+                        }
+                      >
+                        {rt.label} ({rt.count})
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {reportViewTab === 'pending' && overview && overview.pendingReports.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedReportIds((prev) =>
+                        prev.length === overview.pendingReports.length
+                          ? []
+                          : overview.pendingReports.map((r) => r.id),
+                      )
+                    }
+                    className="touch-manipulation min-h-8 rounded-[6px] border px-2.5 text-xs transition-colors hover:bg-[var(--surface-hover)]"
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
+                  >
+                    {selectedReportIds.length === overview.pendingReports.length ? '取消全选' : '全选待处理'}
+                  </button>
+                )}
+              </div>
+
+              {/* 待处理举报批量操作条 */}
+              {reportViewTab === 'pending' && selectedReportIds.length > 0 && (
+                <div
+                  className="flex flex-wrap items-center gap-2 rounded-[8px] border p-3 text-xs"
+                  style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--surface-subtle)' }}
+                >
+                  <span className="tabular-nums font-medium" style={{ color: 'var(--text)' }}>
+                    已选 {selectedReportIds.length} 条举报：
+                  </span>
+                  <input
+                    type="text"
+                    value={batchReportNote}
+                    onChange={(e) => setBatchReportNote(e.target.value)}
+                    placeholder="统一处理备注（选填，将写入操作日志）"
+                    className="h-9 min-w-[180px] flex-1 rounded-[6px] border px-2.5 text-base sm:text-sm"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={busyKey !== null}
+                    onClick={() => void handleBatchModerate('reports', selectedReportIds, 'resolve', batchReportNote)}
+                    className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                  >
+                    批量已处理
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null}
+                    onClick={() => void handleBatchModerate('reports', selectedReportIds, 'dismiss', batchReportNote)}
+                    className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                    style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
+                  >
+                    批量忽略
+                  </button>
+                </div>
+              )}
+
+              {reportViewTab === 'pending' ? (
+                !overview || overview.pendingReports.length === 0 ? (
+                  <p className="rounded-[8px] border p-5 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)', backgroundColor: 'var(--surface)' }}>
+                    暂无待处理举报。
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {overview.pendingReports.map((r) => {
+                      const checked = selectedReportIds.includes(r.id)
+                      const noteVal = reportNotes[r.id] || ''
+                      const hasReporterUser = typeof r.reporterId === 'number' && r.reporterId > 0
+                      const notifyChecked = hasReporterUser ? (reportNotifyMap[r.id] ?? true) : false
+                      return (
+                        <article
+                          key={r.id}
+                          data-report-card={r.id}
+                          className="space-y-3 rounded-[10px] border p-4"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+                        >
+                          {/* 顶部行：勾选框 + 举报类型标签 + 紧凑文字链「查看目标 ↗」 */}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <input
+                                type="checkbox"
+                                aria-label={`勾选举报 #${r.id}`}
+                                checked={checked}
+                                onChange={() =>
+                                  setSelectedReportIds((prev) =>
+                                    prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id],
+                                  )
+                                }
+                                className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                              />
+                              <span
+                                className="inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-xs font-medium"
+                                style={{ backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }}
+                              >
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                <span>{getReportReasonLabel(r.reason, r.targetType, r.targetId)}</span>
+                              </span>
+                              <span className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                                {r.targetId === 0
+                                  ? `全站留言 #${r.id}`
+                                  : `${getReportTargetTypeLabel(r.targetType)} #${r.targetId}`}
+                              </span>
+                            </div>
+
+                            <Link
+                              prefetch={false}
+                              href={r.targetAdminUrl || r.adminUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium underline-offset-4 hover:underline"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              <span>{r.targetAdminUrl ? '查看目标 ↗' : '查看记录 ↗'}</span>
+                            </Link>
+                          </div>
+
+                          {/* 中间内容：反馈正文、反馈人与提交时间 */}
+                          <div className="space-y-1.5 pl-6">
+                            {r.details ? (
+                              <p className="whitespace-pre-line text-sm leading-relaxed" style={{ color: 'var(--text)' }}>
+                                {r.details}
+                              </p>
+                            ) : (
+                              <p className="text-xs italic" style={{ color: 'var(--text-muted)' }}>
+                                未填写补充说明
+                              </p>
+                            )}
+                            <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                              反馈人：{r.reporterName} · 提交时间：{formatDateTimeShort(r.createdAt)}
+                            </p>
+                          </div>
+
+                          {/* 底部处理区：紧凑输入框 + 通知反馈人勾选 + 处理并提交/忽略 */}
+                          <div className="space-y-2.5 border-t pt-3 pl-6" style={{ borderColor: 'var(--border)' }}>
+                            <input
+                              type="text"
+                              value={noteVal}
+                              onChange={(e) => setReportNotes((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                              placeholder="填写回复内容或处理备注..."
+                              className="h-10 w-full rounded-[7px] border px-3 text-base sm:h-9 sm:text-sm"
+                              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-2.5">
+                              <label
+                                className={`inline-flex items-center gap-2 text-xs select-none ${hasReporterUser ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  data-report-notify-checkbox="true"
+                                  disabled={!hasReporterUser}
+                                  checked={notifyChecked}
+                                  onChange={(e) =>
+                                    setReportNotifyMap((prev) => ({ ...prev, [r.id]: e.target.checked }))
+                                  }
+                                  className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                                />
+                                <span>
+                                  同时发站内信通知反馈人
+                                  {!hasReporterUser ? '（访客不可通知）' : ''}
+                                </span>
+                              </label>
+
+                              <div className="flex shrink-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={busyKey !== null}
+                                  onClick={() => void handleModerate('reports', r.id, 'dismiss', noteVal, false)}
+                                  className="touch-manipulation inline-flex h-9 items-center justify-center rounded-[7px] border px-3.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
+                                >
+                                  忽略
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyKey !== null}
+                                  onClick={() =>
+                                    void handleModerate('reports', r.id, 'resolve', noteVal, notifyChecked)
+                                  }
+                                  className="touch-manipulation inline-flex h-9 items-center justify-center rounded-[7px] border px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                                  style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                                >
+                                  处理并提交
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                )
+              ) : (
+                (() => {
+                  const hist = (overview?.handledReports || []).filter((r) => r.status === reportViewTab)
+                  if (hist.length === 0) {
+                    return (
+                      <p className="rounded-[8px] border p-5 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)', backgroundColor: 'var(--surface)' }}>
+                        暂无「{reportViewTab === 'resolved' ? '已处理' : '已忽略'}」历史举报记录。
                       </p>
+                    )
+                  }
+                  return (
+                    <div className="divide-y divide-[var(--border)] rounded-[10px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                      {hist.map((r) => (
+                        <div key={r.id} className="flex flex-col justify-between gap-2 p-4 @xl:flex-row @xl:items-center">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span
+                                className="rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold"
+                                style={
+                                  r.status === 'resolved'
+                                    ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
+                                    : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)' }
+                                }
+                              >
+                                {r.status === 'resolved' ? '已处理' : '已忽略'}
+                              </span>
+                              <span className="font-medium" style={{ color: 'var(--text)' }}>
+                                {getReportReasonLabel(r.reason, r.targetType, r.targetId)}
+                              </span>
+                              <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                                {r.targetId === 0
+                                  ? `全站留言 #${r.id}`
+                                  : `${getReportTargetTypeLabel(r.targetType)} #${r.targetId}`}
+                              </span>
+                            </div>
+                            {r.details && <p className="whitespace-pre-line text-xs" style={{ color: 'var(--text-secondary)' }}>用户反馈：{r.details}</p>}
+                            {r.handledNote && (
+                              <p className="text-xs font-medium" style={{ color: 'var(--text)' }}>
+                                处理备注：{r.handledNote}
+                              </p>
+                            )}
+                            <p className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                              反馈人：{r.reporterName} · 提交于 {formatDateTimeShort(r.createdAt)} · 处理于 {formatDateTimeShort(r.updatedAt)}
+                              {r.handledBy ? `（${r.handledBy}）` : ''}
+                            </p>
+                          </div>
+                          <Link
+                            prefetch={false}
+                            href={r.targetAdminUrl || r.adminUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex shrink-0 items-center text-xs font-medium underline-offset-4 hover:underline"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {r.targetAdminUrl ? '查看目标 ↗' : '查看记录 ↗'}
+                          </Link>
+                        </div>
+                      ))}
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Link
-                        prefetch={false}
-                        href={item.adminUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-[6px] border px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                      >
-                        详情
-                      </Link>
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() => void handleModerate(item.type, item.id, 'approve')}
-                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
-                      >
-                        通过发布
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() => {
-                          setRejectDraftTarget({ type: item.type, id: item.id })
-                          setRejectDraftReason('')
-                        }}
-                        className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
-                      >
-                        驳回
-                      </button>
-                    </div>
-                    {rejectDraftTarget?.type === item.type && rejectDraftTarget?.id === item.id && (
-                      <div
-                        className="mt-2 flex w-full flex-wrap items-center gap-2 border-t pt-2.5"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <input
-                          type="text"
-                          value={rejectDraftReason}
-                          onChange={(e) => setRejectDraftReason(e.target.value)}
-                          placeholder="输入驳回原因（可选，将通知投稿作者）"
-                          className="h-9 min-w-[200px] flex-1 rounded-[6px] border px-3 text-base sm:text-xs"
-                          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
-                        />
+                  )
+                })()
+              )}
+            </section>
+          )}
+
+          {/* 子视图 B：投稿草稿 */}
+          {moderationSubTab === 'drafts' && (
+            <section className="space-y-3">
+              {!overview || overview.drafts.length === 0 ? (
+                <p className="rounded-[8px] border p-5 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)', backgroundColor: 'var(--surface)' }}>
+                  暂无待审核的视频、图集或文章草稿。
+                </p>
+              ) : (
+                <div className="divide-y divide-[var(--border)] rounded-[10px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                  {overview.drafts.map((item) => (
+                    <div key={`${item.type}-${item.id}`} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-[4px] px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}>
+                            {TYPE_LABEL_MAP[item.type]}
+                          </span>
+                          <span className="truncate text-sm font-medium" style={{ color: 'var(--text)' }}>
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                          投稿人：{item.authorName} · {item.meta} · 提交于 {formatDateTimeShort(item.createdAt)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Link
+                          prefetch={false}
+                          href={item.adminUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-[6px] border px-2.5 py-1.5 text-xs hover:bg-[var(--surface-hover)]"
+                          style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                        >
+                          详情
+                        </Link>
                         <button
                           type="button"
                           disabled={busyKey !== null}
-                          onClick={async () => {
-                            const r = rejectDraftReason
-                            setRejectDraftTarget(null)
-                            setRejectDraftReason('')
-                            await handleModerate(item.type, item.id, 'reject', r)
-                          }}
-                          className="h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
-                          style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                          onClick={() => void handleModerate(item.type, item.id, 'approve')}
+                          className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
                         >
-                          确认驳回
+                          通过发布
                         </button>
                         <button
                           type="button"
+                          disabled={busyKey !== null}
                           onClick={() => {
-                            setRejectDraftTarget(null)
+                            setRejectDraftTarget({ type: item.type, id: item.id })
                             setRejectDraftReason('')
                           }}
-                          className="h-9 rounded-[6px] border px-3 text-xs"
-                          style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                          className="rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
                         >
-                          取消
+                          驳回
                         </button>
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+                      {rejectDraftTarget?.type === item.type && rejectDraftTarget?.id === item.id && (
+                        <div
+                          className="mt-2 flex w-full flex-wrap items-center gap-2 border-t pt-2.5"
+                          style={{ borderColor: 'var(--border)' }}
+                        >
+                          <input
+                            type="text"
+                            value={rejectDraftReason}
+                            onChange={(e) => setRejectDraftReason(e.target.value)}
+                            placeholder="输入驳回原因（可选，将通知投稿作者）"
+                            className="h-9 min-w-[200px] flex-1 rounded-[6px] border px-3 text-base sm:text-sm"
+                            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                          />
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={async () => {
+                              const r = rejectDraftReason
+                              setRejectDraftTarget(null)
+                              setRejectDraftReason('')
+                              await handleModerate(item.type, item.id, 'reject', r)
+                            }}
+                            className="h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
+                            style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                          >
+                            确认驳回
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectDraftTarget(null)
+                              setRejectDraftReason('')
+                            }}
+                            className="h-9 rounded-[6px] border px-3 text-xs"
+                            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                          >
+                            取消
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                待审核评论 ({overview?.pendingComments.length ?? 0})
-              </h2>
+          {/* 子视图 C：待审评论 */}
+          {moderationSubTab === 'comments' && (
+            <section className="space-y-3">
               {overview && overview.pendingComments.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -2079,7 +2482,7 @@ export function AdminToolsClient({
                       )
                     }
                     className="touch-manipulation min-h-8 rounded-[6px] border px-2.5 text-xs"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+                    style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
                   >
                     {selectedCommentIds.length === overview.pendingComments.length ? '取消全选' : '全选评论'}
                   </button>
@@ -2107,317 +2510,62 @@ export function AdminToolsClient({
                   )}
                 </div>
               )}
-            </div>
-            {!overview || overview.pendingComments.length === 0 ? (
-              <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                暂无待审核评论。
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--border)] rounded-[6px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                {overview.pendingComments.map((c) => {
-                  const checked = selectedCommentIds.includes(c.id)
-                  return (
-                    <div key={c.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <input
-                          type="checkbox"
-                          aria-label={`勾选评论 #${c.id}`}
-                          checked={checked}
-                          onChange={() =>
-                            setSelectedCommentIds((prev) =>
-                              prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id],
-                            )
-                          }
-                          className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
-                        />
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-sm" style={{ color: 'var(--text)' }}>{c.content}</p>
-                          <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
-                            用户：{c.authorName} · 目标：{TYPE_LABEL_MAP[c.targetType] || c.targetType}#{c.targetId} · 提交于 {formatDateTimeShort(c.createdAt)}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={busyKey !== null}
-                          onClick={() => void handleModerate('comments', c.id, 'approve')}
-                          className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                          style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
-                        >
-                          通过
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyKey !== null}
-                          onClick={() => void handleModerate('comments', c.id, 'delete')}
-                          className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                          style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
-                        >
-                          删除
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  举报与内容反馈
-                </h2>
-                <div
-                  role="tablist"
-                  aria-label="举报状态切换"
-                  className="inline-flex rounded-[6px] border p-0.5 text-xs"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
-                >
-                  {(
-                    [
-                      { key: 'pending', label: '待处理', count: overview?.pendingReports.length ?? 0 },
-                      {
-                        key: 'resolved',
-                        label: '已处理',
-                        count: (overview?.handledReports || []).filter((r) => r.status === 'resolved').length,
-                      },
-                      {
-                        key: 'dismissed',
-                        label: '已忽略',
-                        count: (overview?.handledReports || []).filter((r) => r.status === 'dismissed').length,
-                      },
-                    ] as const
-                  ).map((rt) => (
-                    <button
-                      key={rt.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={reportViewTab === rt.key}
-                      onClick={() => setReportViewTab(rt.key)}
-                      className="touch-manipulation min-h-8 rounded-[5px] px-2.5 text-xs font-medium transition-colors"
-                      style={
-                        reportViewTab === rt.key
-                          ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                          : { color: 'var(--text-secondary)' }
-                      }
-                    >
-                      {rt.label} ({rt.count})
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {reportViewTab === 'pending' && overview && overview.pendingReports.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedReportIds((prev) =>
-                      prev.length === overview.pendingReports.length
-                        ? []
-                        : overview.pendingReports.map((r) => r.id),
-                    )
-                  }
-                  className="touch-manipulation min-h-8 rounded-[6px] border px-2.5 text-xs"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                >
-                  {selectedReportIds.length === overview.pendingReports.length ? '取消全选' : '全选待处理'}
-                </button>
-              )}
-            </div>
-
-            {/* 待处理举报批量操作条 */}
-            {reportViewTab === 'pending' && selectedReportIds.length > 0 && (
-              <div
-                className="flex flex-wrap items-center gap-2 rounded-[8px] border p-3 text-xs"
-                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--surface-subtle)' }}
-              >
-                <span className="tabular-nums font-medium" style={{ color: 'var(--text)' }}>
-                  已选 {selectedReportIds.length} 条举报：
-                </span>
-                <input
-                  type="text"
-                  value={batchReportNote}
-                  onChange={(e) => setBatchReportNote(e.target.value)}
-                  placeholder="统一处理备注（选填，将写入操作日志）"
-                  className="h-9 min-w-[180px] flex-1 rounded-[6px] border px-2.5 text-base sm:text-xs"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
-                />
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  onClick={() => void handleBatchModerate('reports', selectedReportIds, 'resolve', batchReportNote)}
-                  className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
-                >
-                  批量已处理
-                </button>
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  onClick={() => void handleBatchModerate('reports', selectedReportIds, 'dismiss', batchReportNote)}
-                  className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium disabled:opacity-50"
-                  style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--surface)', color: 'var(--text-secondary)' }}
-                >
-                  批量忽略
-                </button>
-              </div>
-            )}
-
-            {reportViewTab === 'pending' ? (
-              !overview || overview.pendingReports.length === 0 ? (
-                <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                  暂无待处理举报。
+              {!overview || overview.pendingComments.length === 0 ? (
+                <p className="rounded-[8px] border p-5 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)', backgroundColor: 'var(--surface)' }}>
+                  暂无待审核评论。
                 </p>
               ) : (
-                <div className="divide-y divide-[var(--border)] rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                  {overview.pendingReports.map((r) => {
-                    const checked = selectedReportIds.includes(r.id)
-                    const noteVal = reportNotes[r.id] || ''
+                <div className="divide-y divide-[var(--border)] rounded-[10px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+                  {overview.pendingComments.map((c) => {
+                    const checked = selectedCommentIds.includes(c.id)
                     return (
-                      <div key={r.id} className="space-y-3 p-4">
-                        <div className="flex flex-col justify-between gap-3 @xl:flex-row @xl:items-start">
-                          <div className="flex min-w-0 items-start gap-3">
-                            <input
-                              type="checkbox"
-                              aria-label={`勾选举报 #${r.id}`}
-                              checked={checked}
-                              onChange={() =>
-                                setSelectedReportIds((prev) =>
-                                  prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id],
-                                )
-                              }
-                              className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
-                            />
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--text)' }}>
-                                <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--warning)' }} />
-                                <span>{r.targetId === 0 ? '在线留言' : getReportReasonLabel(r.reason, r.targetType)}</span>
-                                <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                                  {r.targetId === 0
-                                    ? `(全站留言#${r.id})`
-                                    : `(${TYPE_LABEL_MAP[r.targetType] || r.targetType}#${r.targetId})`}
-                                </span>
-                              </div>
-                              {r.details && <p className="whitespace-pre-line text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{r.details}</p>}
-                              <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
-                                反馈人：{r.reporterName} · 提交时间：{formatDateTimeShort(r.createdAt)}
-                              </p>
-                            </div>
-                          </div>
-                          <Link
-                            prefetch={false}
-                            href={r.targetAdminUrl || r.adminUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="touch-manipulation inline-flex min-h-9 shrink-0 items-center justify-center rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)]"
-                            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                          >
-                            {r.targetAdminUrl ? '查看目标内容' : '查看留言记录'}
-                          </Link>
-                        </div>
-
-                        {/* 处理备注与动作行 */}
-                        <div className="flex flex-col gap-2 pl-7 @xl:flex-row @xl:items-center">
+                      <div key={c.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                        <div className="flex min-w-0 items-start gap-3">
                           <input
-                            type="text"
-                            value={noteVal}
-                            onChange={(e) => setReportNotes((prev) => ({ ...prev, [r.id]: e.target.value }))}
-                            placeholder="填写处理备注（选填，例如：已修复失效链接 / 核实无违规）"
-                            className="h-10 min-w-0 flex-1 rounded-[6px] border px-3 text-base sm:h-9 sm:text-xs"
-                            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
+                            type="checkbox"
+                            aria-label={`勾选评论 #${c.id}`}
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedCommentIds((prev) =>
+                                prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id],
+                              )
+                            }
+                            className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
                           />
-                          <div className="flex shrink-0 items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={busyKey !== null}
-                              onClick={() => void handleModerate('reports', r.id, 'resolve', noteVal)}
-                              className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
-                              style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
-                            >
-                              标记已处理
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyKey !== null}
-                              onClick={() => void handleModerate('reports', r.id, 'dismiss', noteVal)}
-                              className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs hover:bg-[var(--surface-hover)] disabled:opacity-50"
-                              style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                            >
-                              忽略
-                            </button>
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-sm" style={{ color: 'var(--text)' }}>{c.content}</p>
+                            <p className="tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
+                              用户：{c.authorName} · 目标：{TYPE_LABEL_MAP[c.targetType] || c.targetType}#{c.targetId} · 提交于 {formatDateTimeShort(c.createdAt)}
+                            </p>
                           </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => void handleModerate('comments', c.id, 'approve')}
+                            className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                            style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
+                          >
+                            通过
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => void handleModerate('comments', c.id, 'delete')}
+                            className="touch-manipulation min-h-9 rounded-[6px] border px-3 text-xs font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+                            style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                          >
+                            删除
+                          </button>
                         </div>
                       </div>
                     )
                   })}
                 </div>
-              )
-            ) : (
-              (() => {
-                const hist = (overview?.handledReports || []).filter((r) => r.status === reportViewTab)
-                if (hist.length === 0) {
-                  return (
-                    <p className="rounded-[6px] border p-4 text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
-                      暂无「{reportViewTab === 'resolved' ? '已处理' : '已忽略'}」历史举报记录。
-                    </p>
-                  )
-                }
-                return (
-                  <div className="divide-y divide-[var(--border)] rounded-[8px] border" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
-                    {hist.map((r) => (
-                      <div key={r.id} className="flex flex-col justify-between gap-2 p-4 @xl:flex-row @xl:items-center">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span
-                              className="rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-semibold"
-                              style={
-                                r.status === 'resolved'
-                                  ? { backgroundColor: 'var(--success-soft)', color: 'var(--success)' }
-                                  : { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)' }
-                              }
-                            >
-                              {r.status === 'resolved' ? '已处理' : '已忽略'}
-                            </span>
-                            <span className="font-medium" style={{ color: 'var(--text)' }}>
-                              {r.targetId === 0 ? '在线留言' : getReportReasonLabel(r.reason, r.targetType)}
-                            </span>
-                            <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                              {r.targetId === 0
-                                ? `(全站留言#${r.id})`
-                                : `(${TYPE_LABEL_MAP[r.targetType] || r.targetType}#${r.targetId})`}
-                            </span>
-                          </div>
-                          {r.details && <p className="whitespace-pre-line text-xs" style={{ color: 'var(--text-secondary)' }}>用户反馈：{r.details}</p>}
-                          {r.handledNote && (
-                            <p className="text-xs font-medium" style={{ color: 'var(--text)' }}>
-                              处理备注：{r.handledNote}
-                            </p>
-                          )}
-                          <p className="tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            反馈人：{r.reporterName} · 提交于 {formatDateTimeShort(r.createdAt)} · 处理于 {formatDateTimeShort(r.updatedAt)}
-                            {r.handledBy ? `（${r.handledBy}）` : ''}
-                          </p>
-                        </div>
-                        <Link
-                          prefetch={false}
-                          href={r.targetAdminUrl || r.adminUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="touch-manipulation inline-flex min-h-8 shrink-0 items-center rounded-[6px] border px-2.5 text-xs hover:bg-[var(--surface-hover)]"
-                          style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-                        >
-                          {r.targetAdminUrl ? '查看目标' : '查看记录'}
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                )
-              })()
-            )}
-          </section>
+              )}
+            </section>
+          )}
         </div>
       )}
 

@@ -1,18 +1,18 @@
 import {
-  ArrowUpRight,
   BarChart3,
   CheckCircle2,
   KeyRound,
-  Link2,
+  Layers,
   Settings,
   Ticket,
+  Wrench,
 } from 'lucide-react'
 import Link from 'next/link'
 import type { ServerProps } from 'payload'
 import React from 'react'
 
-import { getEffectiveEmailConfig } from '@/lib/integrations'
-import { getPublishedWhere, getSiteSettings } from '@/lib/payload'
+import { getPublishedWhere } from '@/lib/payload'
+import { getReportReasonLabel, getReportTargetTypeLabel } from '@/lib/reportLabels'
 
 type PendingItem = {
   key: string
@@ -20,21 +20,6 @@ type PendingItem = {
   title: string
   meta: string
   href: string
-}
-
-const REPORT_REASON_LABELS: Record<string, string> = {
-  broken_link: '链接或资源失效',
-  inappropriate: '违规或不当内容',
-  copyright: '侵权/版权问题',
-  spam: '垃圾广告',
-  other: '其他问题',
-}
-
-const TARGET_TYPE_LABELS: Record<string, string> = {
-  videos: '视频',
-  galleries: '图集',
-  articles: '文章',
-  comments: '评论',
 }
 
 function formatCents(cnyCents: number, usdCents: number): string {
@@ -45,17 +30,15 @@ function formatCents(cnyCents: number, usdCents: number): string {
 }
 
 export async function AdminDashboardOverview(props: ServerProps) {
-  const { payload, user } = props
+  const { payload } = props
   const nowIso = new Date().toISOString()
   const publishedWhere = getPublishedWhere(nowIso)
 
   let usersCount = 0
   let activeVipCount = 0
-  let unverifiedCount = 0
   let videosCount = 0
   let galleriesCount = 0
   let articlesCount = 0
-  let mediaCount = 0
   let draftCount = 0
   let pendingCommentsCount = 0
   let pendingReportsCount = 0
@@ -63,23 +46,14 @@ export async function AdminDashboardOverview(props: ServerProps) {
   let revenueCnyCents = 0
   let revenueUsdCents = 0
   let pendingItems: PendingItem[] = []
-  let emailConfigured = false
-  let emailProvider = 'none'
-  let allowRegistration = true
-  let requireEmailVerification = false
-  let siteName = 'DCLILI'
 
   try {
     const [
-      settings,
-      emailCfg,
       uRes,
       vipRes,
-      unverRes,
       vRes,
       gRes,
       aRes,
-      mRes,
       dvRes,
       dgRes,
       daRes,
@@ -87,8 +61,6 @@ export async function AdminDashboardOverview(props: ServerProps) {
       prRes,
       ordersRes,
     ] = await Promise.all([
-      getSiteSettings(),
-      getEffectiveEmailConfig(),
       payload.count({ collection: 'users', overrideAccess: true }),
       payload.count({
         collection: 'users',
@@ -105,15 +77,9 @@ export async function AdminDashboardOverview(props: ServerProps) {
         },
         overrideAccess: true,
       }),
-      payload.count({
-        collection: 'users',
-        where: { emailVerified: { equals: false } },
-        overrideAccess: true,
-      }),
       payload.count({ collection: 'videos', where: publishedWhere, overrideAccess: true }),
       payload.count({ collection: 'galleries', where: publishedWhere, overrideAccess: true }),
       payload.count({ collection: 'articles', where: publishedWhere, overrideAccess: true }),
-      payload.count({ collection: 'media', overrideAccess: true }),
       payload.find({
         collection: 'videos',
         where: { status: { equals: 'draft' } },
@@ -161,19 +127,11 @@ export async function AdminDashboardOverview(props: ServerProps) {
       }),
     ])
 
-    siteName = settings.siteName || 'DCLILI'
-    allowRegistration = settings.allowRegistration !== false
-    requireEmailVerification = settings.requireEmailVerification === true
-    emailConfigured = emailCfg.configured
-    emailProvider = emailCfg.provider
-
     usersCount = uRes.totalDocs
     activeVipCount = vipRes.totalDocs
-    unverifiedCount = unverRes.totalDocs
     videosCount = vRes.totalDocs
     galleriesCount = gRes.totalDocs
     articlesCount = aRes.totalDocs
-    mediaCount = mRes.totalDocs
     draftCount = dvRes.totalDocs + dgRes.totalDocs + daRes.totalDocs
     pendingCommentsCount = pcRes.totalDocs
     pendingReportsCount = prRes.totalDocs
@@ -194,14 +152,17 @@ export async function AdminDashboardOverview(props: ServerProps) {
       targetType?: string | null
       targetId?: number | null
     }>) {
-      const targetLabel = (r.targetType && TARGET_TYPE_LABELS[r.targetType]) || r.targetType || '内容'
-      const reasonLabel = (r.reason && REPORT_REASON_LABELS[r.reason]) || r.reason || '待核查'
+      const targetLabel = getReportTargetTypeLabel(r.targetType)
+      const reasonLabel = getReportReasonLabel(r.reason, r.targetType, r.targetId)
       items.push({
         key: `rep-${r.id}`,
         badge: '举报',
-        title: `待处理举报 #${r.id}（${targetLabel} #${r.targetId ?? '-'}）`,
+        title:
+          r.targetId === 0
+            ? `在线留言 #${r.id}`
+            : `待处理举报 #${r.id}（${targetLabel} #${r.targetId ?? '-'}）`,
         meta: reasonLabel,
-        href: `/admin/collections/reports/${r.id}`,
+        href: '/admin/moderation',
       })
     }
     for (const v of dvRes.docs as Array<{ id: number; title?: string | null }>) {
@@ -216,8 +177,8 @@ export async function AdminDashboardOverview(props: ServerProps) {
     for (const g of dgRes.docs as Array<{ id: number; title?: string | null }>) {
       items.push({
         key: `g-${g.id}`,
-        badge: '图集',
-        title: g.title || `未命名图集 #${g.id}`,
+        badge: '写真',
+        title: g.title || `未命名写真 #${g.id}`,
         meta: '待审核',
         href: `/admin/collections/galleries/${g.id}`,
       })
@@ -238,47 +199,23 @@ export async function AdminDashboardOverview(props: ServerProps) {
 
   const totalContent = videosCount + galleriesCount + articlesCount
   const totalPending = draftCount + pendingCommentsCount + pendingReportsCount
-  const adminEmail = typeof user?.email === 'string' ? user.email : '管理员'
 
   return (
     <section className="dc-dash" aria-label="工作台总览">
-      {/* 开放式极简页头：直接落于画布之上，告别套娃盒子 */}
       <header className="dc-dash__hero">
         <div className="dc-dash__hero-copy">
           <h1 className="dc-dash__title">工作台</h1>
-          <div className="dc-dash__status-line">
-            <span className="dc-dash__meta-item">{siteName}</span>
-            <span className="dc-dash__sep" aria-hidden="true">·</span>
-            <Link href="/admin/globals/system-integrations" prefetch={false} className="dc-dash__status-link">
-              <span className={`dc-dash__dot ${emailConfigured ? 'is-ok' : 'is-warn'}`} />
-              <span>
-                {emailConfigured
-                  ? `邮件发信就绪（${emailProvider === 'resend' ? 'Resend' : 'SMTP'}）`
-                  : '邮件发信未配置'}
-              </span>
-            </Link>
-            <span className="dc-dash__sep" aria-hidden="true">·</span>
-            <Link href="/admin/globals/site-settings" prefetch={false} className="dc-dash__status-link">
-              <span className={`dc-dash__dot ${allowRegistration ? 'is-ok' : 'is-muted'}`} />
-              <span>
-                注册{allowRegistration ? '开放' : '关闭'}
-                {requireEmailVerification ? '（需验证邮箱）' : ''}
-              </span>
-            </Link>
-            <span className="dc-dash__sep dc-dash__sep--desktop" aria-hidden="true">·</span>
-            <span className="dc-dash__meta-item dc-dash__meta-item--desktop">{adminEmail}</span>
-          </div>
         </div>
 
         <div className="dc-dash__actions">
-          <Link href="/admin/collections/videos/create" prefetch={false} className="dc-dash__btn dc-dash__btn--primary">
-            新建视频
+          <Link href="/admin/collections/galleries/create" prefetch={false} className="dc-dash__btn dc-dash__btn--primary">
+            发写真
           </Link>
-          <Link href="/admin/collections/galleries/create" prefetch={false} className="dc-dash__btn">
-            新建图集
+          <Link href="/admin/collections/videos/create" prefetch={false} className="dc-dash__btn">
+            发视频
           </Link>
-          <Link href="/admin/collections/media/create" prefetch={false} className="dc-dash__btn">
-            上传媒体
+          <Link href="/admin/collections/articles/create" prefetch={false} className="dc-dash__btn">
+            写文章
           </Link>
           <Link href="/admin/batch?tab=bulk" prefetch={false} className="dc-dash__btn">
             批量发布
@@ -286,22 +223,13 @@ export async function AdminDashboardOverview(props: ServerProps) {
         </div>
       </header>
 
-      {/* 5 列独立指标卡（拆分已付订单与媒体库） */}
+      {/* 4 列对称指标卡：手机 2x2 / iPad 2x2 / PC 4 列等宽 */}
       <div className="dc-dash__kpis">
-        <Link href="/admin/collections/users" prefetch={false} className="dc-dash__kpi">
-          <span className="dc-dash__kpi-label">注册用户</span>
-          <strong className="dc-dash__kpi-value">{usersCount}</strong>
-          <span className="dc-dash__kpi-sub">
-            有效 VIP {activeVipCount}
-            {unverifiedCount > 0 ? ` · 未验证 ${unverifiedCount}` : ''}
-          </span>
-        </Link>
-
         <Link href="/admin/batch" prefetch={false} className="dc-dash__kpi">
           <span className="dc-dash__kpi-label">已发布内容</span>
           <strong className="dc-dash__kpi-value">{totalContent}</strong>
           <span className="dc-dash__kpi-sub">
-            视频 {videosCount} · 图集 {galleriesCount} · 文章 {articlesCount}
+            写真 {galleriesCount} · 视频 {videosCount} · 文章 {articlesCount}
           </span>
         </Link>
 
@@ -310,11 +238,17 @@ export async function AdminDashboardOverview(props: ServerProps) {
           prefetch={false}
           className={`dc-dash__kpi ${totalPending > 0 ? 'dc-dash__kpi--alert' : ''}`}
         >
-          <span className="dc-dash__kpi-label">待处理事项</span>
+          <span className="dc-dash__kpi-label">待审核处理</span>
           <strong className="dc-dash__kpi-value">{totalPending}</strong>
           <span className="dc-dash__kpi-sub">
-            草稿 {draftCount} · 评论 {pendingCommentsCount} · 举报 {pendingReportsCount}
+            投稿 {draftCount} · 待审评论 {pendingCommentsCount} · 举报 {pendingReportsCount}
           </span>
+        </Link>
+
+        <Link href="/admin/collections/users" prefetch={false} className="dc-dash__kpi">
+          <span className="dc-dash__kpi-label">注册用户</span>
+          <strong className="dc-dash__kpi-value">{usersCount}</strong>
+          <span className="dc-dash__kpi-sub">有效 VIP {activeVipCount} 人</span>
         </Link>
 
         <Link href="/admin/collections/orders" prefetch={false} className="dc-dash__kpi">
@@ -322,15 +256,9 @@ export async function AdminDashboardOverview(props: ServerProps) {
           <strong className="dc-dash__kpi-value">{paidOrdersCount}</strong>
           <span className="dc-dash__kpi-sub">{formatCents(revenueCnyCents, revenueUsdCents)}</span>
         </Link>
-
-        <Link href="/admin/collections/media" prefetch={false} className="dc-dash__kpi">
-          <span className="dc-dash__kpi-label">媒体库</span>
-          <strong className="dc-dash__kpi-value">{mediaCount}</strong>
-          <span className="dc-dash__kpi-sub">图片与封面资源总数</span>
-        </Link>
       </div>
 
-      {/* 宽松双栏工作区：无嵌套重边框 */}
+      {/* 严格等宽等高双栏面板 */}
       <div className="dc-dash__panels">
         <div className="dc-dash__panel">
           <div className="dc-dash__panel-head">
@@ -366,60 +294,47 @@ export async function AdminDashboardOverview(props: ServerProps) {
             <h2>常用功能直达</h2>
           </div>
 
-          <div className="dc-dash__quick-rows">
-            <Link href="/admin/globals/site-settings" prefetch={false} className="dc-dash__quick-row">
+          <div className="dc-dash__quick-grid">
+            <Link href="/admin/globals/site-settings" prefetch={false} className="dc-dash__quick-tile">
               <span className="dc-dash__quick-icon">
-                <Settings size={15} strokeWidth={1.75} />
+                <Settings size={16} strokeWidth={1.75} />
               </span>
-              <div className="dc-dash__quick-copy">
-                <strong>站点设置与注册策略</strong>
-                <span>品牌信息、注册与邮箱验证、公告导航、SEO 与站内通知</span>
-              </div>
-              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
+              <span className="dc-dash__quick-label">站点设置</span>
             </Link>
 
-            <Link href="/admin/globals/system-integrations" prefetch={false} className="dc-dash__quick-row">
+            <Link href="/admin/globals/system-integrations" prefetch={false} className="dc-dash__quick-tile">
               <span className="dc-dash__quick-icon">
-                <KeyRound size={15} strokeWidth={1.75} />
+                <KeyRound size={16} strokeWidth={1.75} />
               </span>
-              <div className="dc-dash__quick-copy">
-                <strong>服务集成与连通测试</strong>
-                <span>SMTP / Resend 连通性校验、在线支付、人机验证与对象存储</span>
-              </div>
-              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
+              <span className="dc-dash__quick-label">服务集成</span>
             </Link>
 
-            <Link href="/admin/analytics" prefetch={false} className="dc-dash__quick-row">
+            <Link href="/admin/analytics" prefetch={false} className="dc-dash__quick-tile">
               <span className="dc-dash__quick-icon">
-                <BarChart3 size={15} strokeWidth={1.75} />
+                <BarChart3 size={16} strokeWidth={1.75} />
               </span>
-              <div className="dc-dash__quick-copy">
-                <strong>数据排期看板</strong>
-                <span>转化趋势、热门搜索词统计与定时内容发布队列</span>
-              </div>
-              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
+              <span className="dc-dash__quick-label">数据排期</span>
             </Link>
 
-            <Link href="/admin/collections/redeem-codes" prefetch={false} className="dc-dash__quick-row">
+            <Link href="/admin/collections/redeem-codes" prefetch={false} className="dc-dash__quick-tile">
               <span className="dc-dash__quick-icon">
-                <Ticket size={15} strokeWidth={1.75} />
+                <Ticket size={16} strokeWidth={1.75} />
               </span>
-              <div className="dc-dash__quick-copy">
-                <strong>兑换码与卡密管理</strong>
-                <span>批量制卡、导出核销报表与按批次管理</span>
-              </div>
-              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
+              <span className="dc-dash__quick-label">兑换码</span>
             </Link>
 
-            <Link href="/admin/maintenance" prefetch={false} className="dc-dash__quick-row">
+            <Link href="/admin/maintenance" prefetch={false} className="dc-dash__quick-tile">
               <span className="dc-dash__quick-icon">
-                <Link2 size={15} strokeWidth={1.75} />
+                <Wrench size={16} strokeWidth={1.75} />
               </span>
-              <div className="dc-dash__quick-copy">
-                <strong>维护巡检</strong>
-                <span>健康检查、媒体压缩与孤儿清理、资源死链测活与例行维护</span>
-              </div>
-              <ArrowUpRight size={15} className="dc-dash__quick-arrow" />
+              <span className="dc-dash__quick-label">维护巡检</span>
+            </Link>
+
+            <Link href="/admin/batch" prefetch={false} className="dc-dash__quick-tile">
+              <span className="dc-dash__quick-icon">
+                <Layers size={16} strokeWidth={1.75} />
+              </span>
+              <span className="dc-dash__quick-label">批量工具</span>
             </Link>
           </div>
         </div>

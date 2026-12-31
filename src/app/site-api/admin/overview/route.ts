@@ -326,17 +326,26 @@ export async function GET(request: Request) {
       adminUrl: `/admin/collections/comments/${c.id}`,
     }))
 
-    const pendingReports = (pendingReportsRes.docs as Report[]).map((r) => ({
-      id: r.id,
-      targetType: r.targetType,
-      targetId: r.targetId,
-      reason: r.reason,
-      details: r.details || '',
-      reporterName: r.reporter ? getDisplayName(r.reporter as User | number | null) : '访客',
-      createdAt: r.createdAt,
-      adminUrl: `/admin/collections/reports/${r.id}`,
-      targetAdminUrl: r.targetId > 0 ? `/admin/collections/${r.targetType}/${r.targetId}` : '',
-    }))
+    const pendingReports = (pendingReportsRes.docs as Report[]).map((r) => {
+      const reporterId =
+        r.reporter && typeof r.reporter === 'object'
+          ? r.reporter.id
+          : typeof r.reporter === 'number'
+            ? r.reporter
+            : null
+      return {
+        id: r.id,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        reason: r.reason,
+        details: r.details || '',
+        reporterId,
+        reporterName: r.reporter ? getDisplayName(r.reporter as User | number | null) : '访客',
+        createdAt: r.createdAt,
+        adminUrl: `/admin/collections/reports/${r.id}`,
+        targetAdminUrl: r.targetId > 0 ? `/admin/collections/${r.targetType}/${r.targetId}` : '',
+      }
+    })
 
     const reportNoteMap = new Map<number, { note: string; operatorEmail: string; handledAt: string }>()
     for (const log of (reportAuditRes.docs || []) as Array<{
@@ -382,6 +391,12 @@ export async function GET(request: Request) {
 
     const handledReports = (handledReportsRes.docs as Report[]).map((r) => {
       const meta = reportNoteMap.get(r.id)
+      const reporterId =
+        r.reporter && typeof r.reporter === 'object'
+          ? r.reporter.id
+          : typeof r.reporter === 'number'
+            ? r.reporter
+            : null
       return {
         id: r.id,
         targetType: r.targetType,
@@ -389,6 +404,7 @@ export async function GET(request: Request) {
         reason: r.reason,
         details: r.details || '',
         status: r.status === 'dismissed' ? ('dismissed' as const) : ('resolved' as const),
+        reporterId,
         reporterName: r.reporter ? getDisplayName(r.reporter as User | number | null) : '访客',
         createdAt: r.createdAt,
         updatedAt: r.updatedAt || r.createdAt,

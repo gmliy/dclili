@@ -15,6 +15,7 @@ type ModeratePayload = {
   ids?: number[]
   action?: 'approve' | 'reject' | 'delete' | 'resolve' | 'dismiss'
   reason?: string
+  notifyReporter?: boolean
 }
 
 export async function POST(request: Request) {
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       ? Array.from(new Set(body.ids.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0))).slice(0, 50)
       : []
     const reason = (typeof body.reason === 'string' ? body.reason : '').trim().slice(0, 300)
+    const notifyReporter = body.notifyReporter === true
 
     if (!type || !action || (batchIds.length === 0 && (!Number.isInteger(id) || id <= 0))) {
       return NextResponse.json({ error: '无效的审核参数' }, { status: 400 })
@@ -461,9 +463,13 @@ export async function POST(request: Request) {
     }
 
     if (type === 'reports') {
-      const existingReport = await payload
+      const existingReport = (await payload
         .findByID({ collection: 'reports', id, depth: 0, overrideAccess: true })
-        .catch(() => null)
+        .catch(() => null)) as {
+        id: number
+        status?: string | null
+        reporter?: number | { id: number } | null
+      } | null
       if (!existingReport) {
         return NextResponse.json({ error: '举报记录不存在或已被删除' }, { status: 404 })
       }
@@ -481,18 +487,53 @@ export async function POST(request: Request) {
           data: { status: targetStatus },
           overrideAccess: true,
         })
+
+        let notified = false
+        if (action === 'resolve' && notifyReporter) {
+          const reporterId =
+            existingReport.reporter && typeof existingReport.reporter === 'object'
+              ? existingReport.reporter.id
+              : typeof existingReport.reporter === 'number'
+                ? existingReport.reporter
+                : null
+          if (typeof reporterId === 'number' && reporterId > 0) {
+            await createNotification({
+              recipientId: reporterId,
+              actorId: reporterId === user.id ? null : user.id,
+              type: 'system',
+              title: '您的反馈已处理',
+              message: reason
+                ? `处理状态：已处理\n管理员回复：${reason}`
+                : '处理状态：已处理\n您的反馈已处理，感谢您的反馈与支持。',
+              link: '/notifications',
+            })
+            notified = true
+          }
+        }
+
         void recordAdminAudit({
           payload,
           operator: { id: user.id, email: user.email },
           action: action === 'resolve' ? 'moderate_report_resolve' : 'moderate_report_dismiss',
           targetType: 'reports',
           targetCount: 1,
-          summary: `${action === 'resolve' ? `标记举报 #${id} 为已处理` : `忽略举报 #${id}`}${reason ? ` · 备注：${reason}` : ''}`,
-          details: { reportId: id, status: targetStatus, ...(reason ? { note: reason } : {}) },
+          summary: `${action === 'resolve' ? `标记举报 #${id} 为已处理` : `忽略举报 #${id}`}${reason ? ` · 备注：${reason}` : ''}${notified ? '（已发站内信通知）' : ''}`,
+          details: {
+            reportId: id,
+            status: targetStatus,
+            ...(reason ? { note: reason } : {}),
+            ...(notified ? { notifiedReporter: true } : {}),
+          },
         })
         return NextResponse.json({
           ok: true,
-          message: action === 'resolve' ? '举报已标记为已处理' : '举报已忽略',
+          notified,
+          message:
+            action === 'resolve'
+              ? notified
+                ? '已处理并发送站内信通知反馈人'
+                : '举报已标记为已处理'
+              : '举报已忽略',
         })
       }
       return NextResponse.json({ error: '不支持的操作类型' }, { status: 400 })
