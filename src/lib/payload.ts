@@ -3,7 +3,11 @@ import { headers } from 'next/headers'
 import { getPayload, type Where } from 'payload'
 import { cache } from 'react'
 
-import { extractJwtSessionVersionFromHeaders, isVipOrAdminUser } from '@/access/roles'
+import {
+  extractJwtSessionVersionFromHeaders,
+  isVipOrAdminUser,
+  verifyPayloadJwtFromHeaders,
+} from '@/access/roles'
 import {
   getCachedOrCompute,
   getSiteSettingsCacheEntry,
@@ -358,22 +362,69 @@ export const getSiteSettings = cache(async (): Promise<SiteSetting> => {
 const getCurrentUserCached = cache(async (): Promise<User | null> => {
   try {
     const requestHeaders = await headers()
-    const cookieHeader = requestHeaders.get('cookie') || ''
-    const authHeader = requestHeaders.get('authorization') || ''
-    // 匿名游客未携带任何会话凭据时直接跳过 payload.auth()，减少每页不必要的鉴权与数据库开销
-    if (!cookieHeader.includes('payload-token=') && !authHeader.trim()) {
+    const { present, payload: jwtPayload } = verifyPayloadJwtFromHeaders(requestHeaders)
+    // 匿名游客或签名无效/过期令牌直接短路返回 null，跳过 payload.auth() 全集合权限计算
+    if (!present || !jwtPayload || jwtPayload.collection !== 'users' || !jwtPayload.id) {
       return null
     }
+    const userId = Number(jwtPayload.id)
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return null
+    }
+
     const payload = await getPayloadClient()
-    const { user } = await payload.auth({ headers: requestHeaders })
-    const typedUser = (user as User | null) ?? null
+    const typedUser = (await payload
+      .findByID({
+        collection: 'users',
+        id: userId,
+        depth: 0,
+        select: {
+          email: true,
+          nickname: true,
+          bio: true,
+          avatar: true,
+          role: true,
+          vipExpiresAt: true,
+          followersCount: true,
+          emailVerified: true,
+          emailVerifiedAt: true,
+          sessionVersion: true,
+          bannedUntil: true,
+          commentBannedUntil: true,
+          submitBannedUntil: true,
+          lockUntil: true,
+          sessions: true,
+          createdAt: true,
+          updatedAt: true,
+        } as never,
+        overrideAccess: true,
+      })
+      .catch(() => null)) as (User & {
+      lockUntil?: string | null
+      sessions?: Array<{ id?: string; expiresAt?: string | null }> | null
+    }) | null
     if (!typedUser) return null
 
+    // 校验 Payload 原生 sid 会话（若令牌携带 sid，要求该会话仍在有效期内）
+    if (jwtPayload.sid) {
+      const sessions = Array.isArray(typedUser.sessions) ? typedUser.sessions : []
+      const matchedSession = sessions.find((s) => s?.id === jwtPayload.sid)
+      if (!matchedSession) {
+        return null
+      }
+      if (matchedSession.expiresAt) {
+        const expMs = Date.parse(matchedSession.expiresAt)
+        if (Number.isFinite(expMs) && expMs <= Date.now()) {
+          return null
+        }
+      }
+    }
+
     // 已封禁/锁定的账号立即失效会话（支持 bannedUntil 与旧版 lockUntil）
-    if (getAccountBanStatus(typedUser as User & { lockUntil?: string | null }).active) {
+    if (getAccountBanStatus(typedUser).active) {
       return null
     }
-    const lockUntilRaw = (typedUser as { lockUntil?: string | null }).lockUntil
+    const lockUntilRaw = typedUser.lockUntil
     if (lockUntilRaw) {
       const lockMs = Date.parse(lockUntilRaw)
       if (Number.isFinite(lockMs) && lockMs > Date.now()) {
@@ -384,8 +435,8 @@ const getCurrentUserCached = cache(async (): Promise<User | null> => {
     // 校验 sessionVersion：修改或重置密码后，旧设备持有的历史 JWT（Cookie 或 Authorization 头）自动失效
     const dbSessionVersion = Number(typedUser.sessionVersion ?? 0)
     if (dbSessionVersion > 0) {
-      const tokenVersion = extractJwtSessionVersionFromHeaders(requestHeaders)
-      if (tokenVersion === null || tokenVersion !== dbSessionVersion) {
+      const tokenVersion = Number(jwtPayload.sessionVersion ?? 0)
+      if (!Number.isFinite(tokenVersion) || tokenVersion !== dbSessionVersion) {
         return null
       }
     }
@@ -398,7 +449,7 @@ const getCurrentUserCached = cache(async (): Promise<User | null> => {
       }
     }
 
-    return typedUser
+    return typedUser as User
   } catch {
     return null
   }
@@ -1083,7 +1134,7 @@ export const getCachedTags = cache(async (): Promise<Tag[]> => {
   }, { staleWhileRevalidateMs: 300_000 })
 })
 
-type RecentHistoryItem = {
+export type RecentHistoryItem = {
   key: string
   targetType: TargetCollection
   title: string
@@ -1105,7 +1156,7 @@ export async function getRecentViewHistoryItems(
   if (!userId) return []
   return getCachedOrCompute(
     `history:${userId}:${limit}`,
-    30_000,
+    10_000,
     async () => {
   try {
     const payload = await getPayloadClient()
@@ -1216,6 +1267,6 @@ export async function getRecentViewHistoryItems(
     return []
   }
     },
-    { staleWhileRevalidateMs: 30_000 },
+    { staleWhileRevalidateMs: 0 },
   )
 }

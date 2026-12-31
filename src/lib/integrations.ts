@@ -1,4 +1,5 @@
 import { getPayloadClient } from '@/lib/payload'
+import { getCachedOrCompute, invalidateSystemIntegrationsCache } from '@/lib/runtimeCache'
 import { decryptSecret } from '@/lib/secretVault'
 
 export type SystemIntegrationsDoc = {
@@ -32,32 +33,33 @@ export type SystemIntegrationsDoc = {
 }
 
 const CACHE_TTL_MS = 30_000
-let cachedDoc: SystemIntegrationsDoc | null | undefined = undefined
-let cachedAt = 0
 
 export function invalidateIntegrationsCache(): void {
-  cachedDoc = undefined
-  cachedAt = 0
+  invalidateSystemIntegrationsCache()
 }
 
 export async function getSystemIntegrationsDoc(forceRefresh = false): Promise<SystemIntegrationsDoc | null> {
-  const now = Date.now()
-  if (!forceRefresh && cachedDoc !== undefined && now - cachedAt < CACHE_TTL_MS) {
-    return cachedDoc
+  if (forceRefresh) {
+    invalidateSystemIntegrationsCache()
   }
-  try {
-    const payload = await getPayloadClient()
-    const doc = (await payload.findGlobal({
-      slug: 'system-integrations' as never,
-      depth: 0,
-      overrideAccess: true,
-    })) as unknown as SystemIntegrationsDoc | null
-    cachedDoc = doc || null
-    cachedAt = now
-    return cachedDoc
-  } catch {
-    return null
-  }
+  return getCachedOrCompute<SystemIntegrationsDoc | null>(
+    'system:integrations',
+    CACHE_TTL_MS,
+    async () => {
+      try {
+        const payload = await getPayloadClient()
+        const doc = (await payload.findGlobal({
+          slug: 'system-integrations' as never,
+          depth: 0,
+          overrideAccess: true,
+        })) as unknown as SystemIntegrationsDoc | null
+        return doc || null
+      } catch {
+        return null
+      }
+    },
+    { staleWhileRevalidateMs: CACHE_TTL_MS * 4 },
+  )
 }
 
 export type EffectiveEmailConfig = {

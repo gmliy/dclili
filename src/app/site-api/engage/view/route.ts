@@ -89,6 +89,7 @@ export async function POST(request: Request) {
       targetType?: TargetCollection
       targetId?: number
       progressOnly?: boolean
+      historyOnly?: boolean
       progressSeconds?: number
       durationSeconds?: number
     }
@@ -96,6 +97,8 @@ export async function POST(request: Request) {
     const targetType = body.targetType
     const targetId = Number(body.targetId)
     const progressOnly = body.progressOnly === true
+    const historyOnly = body.historyOnly === true
+    const skipViewIncrement = progressOnly || historyOnly
     const rawProgress = Number(body.progressSeconds)
     const progressSeconds =
       Number.isFinite(rawProgress) && rawProgress >= 0 ? Math.min(86_400, Math.floor(rawProgress)) : null
@@ -122,12 +125,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '内容不存在' }, { status: 404 })
     }
 
-    if (progressOnly && !user) {
+    if (skipViewIncrement && !user) {
       return NextResponse.json({ ok: true, skipped: true })
     }
 
-    // 仅正式浏览计数时消耗单条防刷桶，避免播放进度同步误占浏览量计数窗口
-    const perItemAllowed = progressOnly
+    // 仅正式浏览计数时消耗单条防刷桶，避免足迹/播放进度同步误占浏览量计数窗口
+    const perItemAllowed = skipViewIncrement
       ? false
       : checkRateLimit(request, `engage:view:${targetType}:${targetId}`, {
           limit: 1,
@@ -138,57 +141,75 @@ export async function POST(request: Request) {
 
     const initialViewCount = Number(doc.viewCount) || 0
     const viewTask =
-      !progressOnly && perItemAllowed
+      !skipViewIncrement && perItemAllowed
         ? incrementViewCountAtomically(payload, targetType, targetId, initialViewCount)
         : Promise.resolve(initialViewCount)
 
     const dailyViewTask =
-      !progressOnly && perItemAllowed
+      !skipViewIncrement && perItemAllowed
         ? recordDailyView(payload, targetType)
         : Promise.resolve()
 
-    // 若用户已登录，与浏览量自增并行写入或更新浏览/观看足迹与断点进度
+    // 若用户已登录，优先使用单条 PostgreSQL 原子 UPSERT 写入浏览足迹，彻底消除 find+update 串行开销与进程锁竞争
     const historyTask = user
-      ? withLock(`history:${user.id}:${targetType}:${targetId}`, async () => {
+      ? (async () => {
           const uniqueKey = `${user.id}:${targetType}:${targetId}`
           const nowIso = new Date().toISOString()
-          const progressPatch = {
-            ...(progressSeconds !== null ? { progressSeconds } : {}),
-            ...(durationSeconds !== null ? { durationSeconds } : {}),
+          const dbWithPool = payload.db as {
+            pool?: { query: (sql: string, params: unknown[]) => Promise<unknown> }
           }
-          const existing = await payload.find({
-            collection: 'view-history',
-            where: { uniqueKey: { equals: uniqueKey } },
-            limit: 1,
-            pagination: false,
-            depth: 0,
-            select: {},
-            overrideAccess: true,
-          })
-
-          if (existing.docs.length > 0) {
-            await payload.update({
-              collection: 'view-history',
-              id: existing.docs[0].id,
-              data: { lastViewedAt: nowIso, ...progressPatch },
-              overrideAccess: true,
-            })
+          if (dbWithPool?.pool?.query) {
+            await dbWithPool.pool.query(
+              `INSERT INTO "view_history"
+                 ("user_id", "target_type", "target_id", "unique_key", "last_viewed_at", "progress_seconds", "duration_seconds", "created_at", "updated_at")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+               ON CONFLICT ("unique_key") DO UPDATE
+               SET "last_viewed_at" = EXCLUDED."last_viewed_at",
+                   "progress_seconds" = COALESCE(EXCLUDED."progress_seconds", "view_history"."progress_seconds"),
+                   "duration_seconds" = COALESCE(EXCLUDED."duration_seconds", "view_history"."duration_seconds"),
+                   "updated_at" = NOW()`,
+              [user.id, targetType, targetId, uniqueKey, nowIso, progressSeconds, durationSeconds],
+            )
           } else {
-            await payload.create({
-              collection: 'view-history',
-              data: {
-                user: user.id,
-                targetType,
-                targetId,
-                uniqueKey,
-                lastViewedAt: nowIso,
-                ...progressPatch,
-              },
-              overrideAccess: true,
+            await withLock(`history:${user.id}:${targetType}:${targetId}`, async () => {
+              const progressPatch = {
+                ...(progressSeconds !== null ? { progressSeconds } : {}),
+                ...(durationSeconds !== null ? { durationSeconds } : {}),
+              }
+              const existing = await payload.find({
+                collection: 'view-history',
+                where: { uniqueKey: { equals: uniqueKey } },
+                limit: 1,
+                pagination: false,
+                depth: 0,
+                select: {},
+                overrideAccess: true,
+              })
+              if (existing.docs.length > 0) {
+                await payload.update({
+                  collection: 'view-history',
+                  id: existing.docs[0].id,
+                  data: { lastViewedAt: nowIso, ...progressPatch },
+                  overrideAccess: true,
+                })
+              } else {
+                await payload.create({
+                  collection: 'view-history',
+                  data: {
+                    user: user.id,
+                    targetType,
+                    targetId,
+                    uniqueKey,
+                    lastViewedAt: nowIso,
+                    ...progressPatch,
+                  },
+                  overrideAccess: true,
+                })
+              }
             })
           }
           invalidateUserHistoryCache(user.id)
-        })
+        })()
       : Promise.resolve()
 
     const [nextViewCount] = await Promise.all([viewTask, dailyViewTask, historyTask])

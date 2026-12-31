@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 
-import { isEmailConfigured } from '@/lib/email'
-import { issueAndSendVerificationEmail } from '@/lib/emailVerification'
+import { isEmailConfigured, sendEmailVerificationMail } from '@/lib/email'
+import { EMAIL_VERIFY_TTL_HOURS, prepareVerificationEmail } from '@/lib/emailVerification'
 import { getCurrentUser, getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
@@ -84,11 +84,23 @@ export async function POST(request: Request) {
 
     // 仅对存在且尚未验证的账号发信；对未登录请求不暴露邮箱是否存在或状态
     if (target && target.emailVerified === false) {
-      await issueAndSendVerificationEmail({
+      const { verifyUrl } = await prepareVerificationEmail({
         payload,
         userId: target.id,
-        email: target.email,
-        siteName: settings.siteName || 'DCLILI',
+      })
+      const siteName = settings.siteName || 'DCLILI'
+      const recipientEmail = target.email
+      after(async () => {
+        try {
+          await sendEmailVerificationMail({
+            to: recipientEmail,
+            siteName,
+            verifyUrl,
+            ttlHours: EMAIL_VERIFY_TTL_HOURS,
+          })
+        } catch (mailErr) {
+          console.error('[auth/resend-verification] async sendEmail failed:', mailErr)
+        }
       })
     } else if (currentUser && target && target.id === currentUser.id && target.emailVerified !== false) {
       return NextResponse.json(

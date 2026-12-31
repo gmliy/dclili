@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 
 import { fetchApprovedCommentsPage } from '@/lib/comments'
 import { withLock } from '@/lib/lock'
@@ -272,50 +272,57 @@ export async function POST(request: Request) {
       invalidateCommentsCache(targetType, targetId)
     }
 
-    // 审核通过的评论通知被回复者和作品作者；待审核评论通知管理员
-    if (autoApproved) {
+    // 审核通过的评论通知被回复者和作品作者；待审核评论通知管理员（全部移入 after() 避免阻塞响应）
+    const actorName = getDisplayName(user)
+    const actorId = user.id
+    const targetTitle = targetDoc?.title || '作品'
+    const targetSlug = targetDoc?.slug ? String(targetDoc.slug) : ''
+    const authorId =
+      typeof targetDoc?.author === 'object' ? targetDoc.author?.id : targetDoc?.author
+
+    after(async () => {
       try {
-        const link = targetDoc?.slug
-          ? `/${targetType === 'galleries' ? 'photos' : targetType}/${encodeURIComponent(String(targetDoc.slug))}`
-          : ''
-        const notifiedIds = new Set<number>([user.id])
+        if (autoApproved) {
+          const link = targetSlug
+            ? `/${targetType === 'galleries' ? 'photos' : targetType}/${encodeURIComponent(targetSlug)}`
+            : ''
+          const notifiedIds = new Set<number>([actorId])
 
-        if (parentAuthorId && !notifiedIds.has(parentAuthorId)) {
-          notifiedIds.add(parentAuthorId)
-          await createNotification({
-            recipientId: parentAuthorId,
-            actorId: user.id,
-            type: 'comment',
-            title: `${getDisplayName(user)} 回复了你的评论`,
-            message: `「${targetDoc?.title || '作品'}」：${content.slice(0, 80)}`,
-            link,
-          })
-        }
+          if (parentAuthorId && !notifiedIds.has(parentAuthorId)) {
+            notifiedIds.add(parentAuthorId)
+            await createNotification({
+              recipientId: parentAuthorId,
+              actorId,
+              type: 'comment',
+              title: `${actorName} 回复了你的评论`,
+              message: `「${targetTitle}」：${content.slice(0, 80)}`,
+              link,
+            })
+          }
 
-        const authorId =
-          typeof targetDoc?.author === 'object' ? targetDoc.author?.id : targetDoc?.author
-        if (authorId && !notifiedIds.has(authorId)) {
-          await createNotification({
-            recipientId: authorId,
-            actorId: user.id,
+          if (authorId && !notifiedIds.has(authorId)) {
+            await createNotification({
+              recipientId: authorId,
+              actorId,
+              type: 'comment',
+              title: `${actorName} 评论了你的作品`,
+              message: `「${targetTitle}」：${content.slice(0, 80)}`,
+              link,
+            })
+          }
+        } else {
+          await notifyAdmins({
+            actorId,
             type: 'comment',
-            title: `${getDisplayName(user)} 评论了你的作品`,
-            message: `「${targetDoc?.title || '作品'}」：${content.slice(0, 80)}`,
-            link,
+            title: `收到待审核评论：${targetTitle.slice(0, 36)}`,
+            message: `${actorName}：${content.slice(0, 80)}`,
+            link: '/admin/collections/comments',
           })
         }
       } catch {
-        // 通知发送失败不影响评论主流程
+        // 异步通知发送失败不影响评论主流程
       }
-    } else {
-      await notifyAdmins({
-        actorId: user.id,
-        type: 'comment',
-        title: `收到待审核评论：${(targetDoc?.title || '作品').slice(0, 36)}`,
-        message: `${getDisplayName(user)}：${content.slice(0, 80)}`,
-        link: '/admin/collections/comments',
-      })
-    }
+    })
 
     const authorAvatarUrl = autoApproved ? await resolveMediaUrl(user.avatar, 'thumbnail') : null
 

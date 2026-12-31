@@ -68,7 +68,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       }
       trackEvent('login', { method: 'email' })
       router.push(redirect)
-      router.refresh()
     } catch {
       setError('网络异常，请稍后重试')
       setResetSignal((n) => n + 1)

@@ -200,12 +200,9 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
 
   const categoryIds = categories.map((c) => c.id)
   const primaryCategory = categories[0] ? { id: categories[0].id, name: categories[0].name } : null
-  const [engagement, prevNext, seriesList, savedProgressRes] = await Promise.all([
-    getUserEngagementState(user?.id, 'videos', video.id, author?.id),
-    fetchPrevNextItems('videos', video, primaryCategory),
-    fetchSeriesContainingItem('videos', video.id),
+  const savedProgressRes =
     user && access.allowed
-      ? getPayloadClient().then((p) =>
+      ? await getPayloadClient().then((p) =>
           p
             .find({
               collection: 'view-history',
@@ -218,8 +215,7 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
             })
             .catch(() => null),
         )
-      : Promise.resolve(null),
-  ])
+      : null
   const initialProgressSeconds =
     (savedProgressRes?.docs?.[0] as { progressSeconds?: number | null } | undefined)
       ?.progressSeconds ?? null
@@ -322,7 +318,18 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      {access.allowed && <ViewTracker targetType="videos" targetId={video.id} />}
+      {access.allowed && (
+        <ViewTracker
+          targetType="videos"
+          targetId={video.id}
+          title={video.title}
+          href={currentPath}
+          categoryName={categories[0]?.name}
+          badge={categories[0]?.name || '视频'}
+          coverUrl={getMediaUrl(video.coverImage, 'thumbnail')}
+          isLoggedIn={Boolean(user)}
+        />
+      )}
 
       <Breadcrumb
         items={breadcrumbItems}
@@ -433,48 +440,36 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
               </div>
             </div>
 
-            <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
-              {author && (
-                <div className="min-w-0 sm:flex-1">
-                  <AuthorBar
-                    key={`author-${author.id}`}
-                    authorId={author.id}
-                    authorName={getDisplayName(author)}
-                    authorBio={author.bio}
-                    avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
-                    initialFollowersCount={author.followersCount ?? 0}
-                    initialFollowing={engagement.following}
-                    isSelf={user?.id === author.id}
-                    isLoggedIn={Boolean(user)}
-                    variant="minimal"
-                  />
+            <Suspense
+              fallback={
+                <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="h-9 w-40 skeleton-block rounded-full" style={{ backgroundColor: 'var(--surface-subtle)' }} />
+                  <div className="h-9 w-56 skeleton-block rounded-full" style={{ backgroundColor: 'var(--surface-subtle)' }} />
                 </div>
-              )}
-
-              <EngagementBar
-                key={`videos:${video.id}`}
-                targetType="videos"
-                targetId={video.id}
-                initialLiked={engagement.liked}
-                initialBookmarked={engagement.bookmarked}
-                initialLikeCount={video.likeCount ?? 0}
-                initialBookmarkCount={video.bookmarkCount ?? 0}
-                isLoggedIn={Boolean(user)}
-                shareTitle={video.title}
+              }
+            >
+              <StreamedVideoEngagement
+                userId={user?.id}
+                videoId={video.id}
+                videoTitle={video.title}
+                likeCount={video.likeCount ?? 0}
+                bookmarkCount={video.bookmarkCount ?? 0}
+                author={author}
                 shareCoverUrl={!isCoverProtected || access.allowed ? coverUrl : null}
-                shareAuthorName={author ? getDisplayName(author) : null}
                 shareSiteName={settings.siteName}
                 shareTwitterHandle={settings.twitterHandle}
-                variant="minimal"
               />
-            </div>
+            </Suspense>
 
             <VideoDescriptionBox description={video.description} tags={videoTags} />
           </header>
 
-          <SeriesMembershipCard seriesList={seriesList} currentType="videos" currentId={video.id} />
-
-          <PrevNextNav collection="videos" data={prevNext} compact />
+          <Suspense fallback={null}>
+            <StreamedVideoSeriesAndPrevNext
+              video={video}
+              primaryCategory={primaryCategory}
+            />
+          </Suspense>
 
           <Suspense
             fallback={
@@ -511,6 +506,86 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
         </Suspense>
       </div>
     </div>
+  )
+}
+
+async function StreamedVideoEngagement({
+  userId,
+  videoId,
+  videoTitle,
+  likeCount,
+  bookmarkCount,
+  author,
+  shareCoverUrl,
+  shareSiteName,
+  shareTwitterHandle,
+}: {
+  userId?: number
+  videoId: number
+  videoTitle: string
+  likeCount: number
+  bookmarkCount: number
+  author: User | null
+  shareCoverUrl: string | null
+  shareSiteName?: string | null
+  shareTwitterHandle?: string | null
+}) {
+  const engagement = await getUserEngagementState(userId, 'videos', videoId, author?.id)
+  return (
+    <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+      {author && (
+        <div className="min-w-0 sm:flex-1">
+          <AuthorBar
+            key={`author-${author.id}`}
+            authorId={author.id}
+            authorName={getDisplayName(author)}
+            authorBio={author.bio}
+            avatarUrl={getMediaUrl(author.avatar, 'thumbnail')}
+            initialFollowersCount={author.followersCount ?? 0}
+            initialFollowing={engagement.following}
+            isSelf={userId === author.id}
+            isLoggedIn={Boolean(userId)}
+            variant="minimal"
+          />
+        </div>
+      )}
+
+      <EngagementBar
+        key={`videos:${videoId}`}
+        targetType="videos"
+        targetId={videoId}
+        initialLiked={engagement.liked}
+        initialBookmarked={engagement.bookmarked}
+        initialLikeCount={likeCount}
+        initialBookmarkCount={bookmarkCount}
+        isLoggedIn={Boolean(userId)}
+        shareTitle={videoTitle}
+        shareCoverUrl={shareCoverUrl}
+        shareAuthorName={author ? getDisplayName(author) : null}
+        shareSiteName={shareSiteName}
+        shareTwitterHandle={shareTwitterHandle}
+        variant="minimal"
+      />
+    </div>
+  )
+}
+
+async function StreamedVideoSeriesAndPrevNext({
+  video,
+  primaryCategory,
+}: {
+  video: Video
+  primaryCategory: { id: number; name: string } | null
+}) {
+  const [seriesList, prevNext] = await Promise.all([
+    fetchSeriesContainingItem('videos', video.id),
+    fetchPrevNextItems('videos', video, primaryCategory),
+  ])
+  return (
+    <>
+      <SeriesMembershipCard seriesList={seriesList} currentType="videos" currentId={video.id} />
+      <PrevNextNav collection="videos" data={prevNext} compact />
+    </>
   )
 }
 

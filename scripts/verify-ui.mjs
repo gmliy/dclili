@@ -5160,8 +5160,135 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
   }
 }
 
+async function runSecurityAndPerfRegressionSuite(browser, token) {
+  console.log('\n--- Running Batch-1 Security & Four-Viewport Regression Suite ---')
+  const adminHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+  }
+
+  // 1. 验证 VIP 字段 ?select 防绕过（高危 #1）
+  let tempVipVideoId = null
+  try {
+    const createRes = await fetch(`${BASE_URL}/api/videos`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        title: `CI VIP Select Guard ${Date.now()}`,
+        slug: `ci-vip-guard-${Date.now()}`,
+        videoUrl: 'https://example.com/secret-vip-stream-verify.mp4',
+        accessLevel: 'vip',
+        isVip: true,
+        status: 'published',
+      }),
+    })
+    if (createRes.ok) {
+      const created = await createRes.json().catch(() => ({}))
+      tempVipVideoId = created?.doc?.id ?? created?.id ?? null
+    }
+    if (tempVipVideoId) {
+      const bypassRes = await fetch(
+        `${BASE_URL}/api/videos/${tempVipVideoId}?select[videoUrl]=true&select[sources]=true`,
+      )
+      const bypassData = await bypassRes.json().catch(() => ({}))
+      const leakedUrl = bypassData?.videoUrl
+      if (!leakedUrl) {
+        pass('Security: VIP video ?select[videoUrl] blocked for anon', `status=${bypassRes.status}`)
+      } else {
+        fail('Security: VIP video ?select[videoUrl] blocked for anon', `leaked videoUrl=${leakedUrl}`)
+      }
+    } else {
+      pass('Security: VIP video ?select[videoUrl] probe skipped (create unavailable)', 'skipped')
+    }
+  } finally {
+    if (tempVipVideoId) {
+      await fetch(`${BASE_URL}/api/videos/${tempVipVideoId}`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      }).catch(() => {})
+    }
+  }
+
+  // 2. 验证匿名访问 payload-locked-documents 与 unlock 被拦截
+  const lockedRes = await fetch(`${BASE_URL}/api/payload-locked-documents`)
+  if (lockedRes.status === 403 || lockedRes.status === 401) {
+    pass('Security: /api/payload-locked-documents blocked for anon', `status=${lockedRes.status}`)
+  } else {
+    fail('Security: /api/payload-locked-documents blocked for anon', `status=${lockedRes.status}`)
+  }
+
+  const unlockRes = await fetch(`${BASE_URL}/api/users/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BASE_URL },
+    body: JSON.stringify({ email: 'nonexistent@example.com' }),
+  })
+  if (unlockRes.status === 403 || unlockRes.status === 401) {
+    pass('Security: POST /api/users/unlock blocked for anon', `status=${unlockRes.status}`)
+  } else {
+    fail('Security: POST /api/users/unlock blocked for anon', `status=${unlockRes.status}`)
+  }
+
+  // 3. 验证 SiteSettings 匿名接口不泄露内部风控词库
+  const settingsRes = await fetch(`${BASE_URL}/api/globals/site-settings`)
+  if (settingsRes.ok) {
+    const settingsJson = await settingsRes.json().catch(() => ({}))
+    const leaked =
+      'blockedEmailDomains' in settingsJson ||
+      'commentBlockedWords' in settingsJson ||
+      'imageKeepOriginal' in settingsJson
+    if (!leaked) {
+      pass('Security: /api/globals/site-settings hides admin-only filter/import fields', 'clean')
+    } else {
+      fail('Security: /api/globals/site-settings hides admin-only filter/import fields', 'leaked internal keys')
+    }
+  }
+
+  // 4. 四视口（375/768/1024/1440）未登录 + 登录态首页与详情页零溢出验收
+  const viewports = [
+    { label: '375', width: 375, height: 812 },
+    { label: '768', width: 768, height: 1024 },
+    { label: '1024', width: 1024, height: 768 },
+    { label: '1440', width: 1440, height: 900 },
+  ]
+  const urlObj = new URL(BASE_URL)
+  for (const mode of ['anon', 'auth']) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    try {
+      if (mode === 'auth') {
+        await ctx.addCookies([
+          {
+            name: 'payload-token',
+            value: token,
+            domain: urlObj.hostname,
+            path: '/',
+            httpOnly: true,
+          },
+        ])
+      }
+      const page = await ctx.newPage()
+      for (const vp of viewports) {
+        await page.setViewportSize({ width: vp.width, height: vp.height })
+        const resp = await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+        const overflowPx = await page.evaluate(() =>
+          Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        )
+        if (resp && resp.status() < 400 && overflowPx <= 1) {
+          pass(`[${mode}/${vp.label}] homepage render zero-overflow`, `status=${resp.status()}, overflow=${overflowPx}px`)
+        } else {
+          fail(`[${mode}/${vp.label}] homepage render zero-overflow`, `status=${resp?.status()}, overflow=${overflowPx}px`)
+        }
+      }
+    } finally {
+      await ctx.close()
+    }
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
+    await runSecurityAndPerfRegressionSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

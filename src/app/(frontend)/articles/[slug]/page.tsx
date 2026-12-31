@@ -307,7 +307,18 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
       <ArticleReadingProgressBar />
-      {access.allowed && <ViewTracker targetType="articles" targetId={article.id} />}
+      {access.allowed && (
+        <ViewTracker
+          targetType="articles"
+          targetId={article.id}
+          title={article.title}
+          href={currentPath}
+          categoryName={categories[0]?.name}
+          badge={categories[0]?.name || '文章'}
+          coverUrl={getMediaUrl(article.coverImage, 'thumbnail')}
+          isLoggedIn={Boolean(user)}
+        />
+      )}
 
       {/* 全宽 1440px 左主右辅双栏（>= 1280px 左右边线严格对齐全站容器，< 1280px 自然单列） */}
       <div

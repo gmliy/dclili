@@ -159,7 +159,8 @@ export const Media: CollectionConfig = {
     displayPreview: false,
     modifyResponseHeaders: ({ headers }) => {
       const next = new Headers(headers)
-      next.set('Cache-Control', 'private, max-age=86400, stale-while-revalidate=604800')
+      // 默认保守设为 private；公开媒体会在 /api/[...slug]/route.ts 按 accessLevel === 'public' 升级为 public 强缓存
+      next.set('Cache-Control', 'private, no-store')
       const existingVary = next.get('Vary')
       if (!existingVary) {
         next.set('Vary', 'Cookie')

@@ -121,6 +121,29 @@ export function verifyPayloadJwtFromHeaders(
 }
 
 /**
+ * 使用与 Payload 一致的 HS256 派生密钥签发会话 JWT（用于注册免验证分支直接签发登录态，避免重复 PBKDF2 校验）。
+ */
+export function signPayloadJwtToken(
+  claims: Omit<VerifiedPayloadJwt, 'iat' | 'exp'>,
+  ttlSeconds = 60 * 60 * 24 * 7,
+): string {
+  const nowSec = Math.floor(Date.now() / 1000)
+  const headerB64 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+  const payloadB64 = Buffer.from(
+    JSON.stringify({
+      ...claims,
+      iat: nowSec,
+      exp: nowSec + ttlSeconds,
+    }),
+  ).toString('base64url')
+  const sig = crypto
+    .createHmac('sha256', getDerivedPayloadSecret())
+    .update(`${headerB64}.${payloadB64}`)
+    .digest('base64url')
+  return `${headerB64}.${payloadB64}.${sig}`
+}
+
+/**
  * 从请求的 Authorization (JWT/Bearer) 或 Cookie (payload-token) 中验签并提取 JWT 会话版本号。
  */
 export function extractJwtSessionVersionFromHeaders(

@@ -340,6 +340,12 @@ export function GalleryCard({
           {coverUrl ? (
             <img
               src={coverUrl}
+              srcSet={
+                !isPortrait && !isMasonry && thumbUrl && cardUrl && thumbUrl !== cardUrl
+                  ? `${thumbUrl} 480w, ${cardUrl} 720w`
+                  : undefined
+              }
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 260px"
               alt={getMediaAlt(gallery.coverImage || firstImage, gallery.title)}
               width={intrinsicWidth}
               height={intrinsicHeight}

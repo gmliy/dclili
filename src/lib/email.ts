@@ -35,6 +35,9 @@ function getSmtpTransporter(cfg: EffectiveEmailConfig) {
   }
 
   cachedTransporter = nodemailer.createTransport({
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 100,
     host: cfg.smtpHost,
     port: cfg.smtpPort,
     secure: cfg.smtpSecure,

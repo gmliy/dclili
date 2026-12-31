@@ -21,6 +21,7 @@ export type HeroCompanionItem = {
   title: string
   categoryName?: string
   imageUrl: string | null
+  imageLargeUrl?: string | null
   imageAlt: string
   badge: string
 }
@@ -322,6 +323,12 @@ export function HomeHeroSection({
               {item.imageUrl ? (
                 <img
                   src={item.imageUrl}
+                  srcSet={
+                    item.imageLargeUrl && item.imageLargeUrl !== item.imageUrl
+                      ? `${item.imageUrl} 720w, ${item.imageLargeUrl} 1440w`
+                      : undefined
+                  }
+                  sizes="(max-width: 1024px) 50vw, 280px"
                   alt={item.imageAlt}
                   loading="eager"
                   decoding="async"
@@ -510,7 +517,11 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
   }
 
   const leadInfo = resolveGalleryCover(lead)
-  const leadSrc = leadInfo.largeUrl || leadInfo.cardUrl || leadInfo.thumbUrl
+  const leadSrc = leadInfo.cardUrl || leadInfo.largeUrl || leadInfo.thumbUrl
+  const leadSrcSet =
+    leadInfo.cardUrl && leadInfo.largeUrl && leadInfo.cardUrl !== leadInfo.largeUrl
+      ? `${leadInfo.cardUrl} 720w, ${leadInfo.largeUrl} 1440w`
+      : undefined
   const leadCategories = extractCategories(lead.categories)
 
   return (
@@ -529,6 +540,8 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
           {leadSrc ? (
             <img
               src={leadSrc}
+              srcSet={leadSrcSet}
+              sizes="(max-width: 768px) 100vw, 560px"
               alt={getMediaAlt(leadInfo.coverMedia, lead.title)}
               loading="lazy"
               decoding="async"

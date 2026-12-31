@@ -481,7 +481,18 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      {access.allowed && <ViewTracker targetType="galleries" targetId={gallery.id} />}
+      {access.allowed && (
+        <ViewTracker
+          targetType="galleries"
+          targetId={gallery.id}
+          title={gallery.title}
+          href={currentPath}
+          categoryName={categories[0]?.name}
+          badge={categories[0]?.name || (gallery.galleryType === 'portrait' ? '写真' : '图集')}
+          coverUrl={getMediaUrl(gallery.coverImage, 'thumbnail')}
+          isLoggedIn={Boolean(user)}
+        />
+      )}
 
       {visibleItems.length === 0 && (
         <Breadcrumb

@@ -35,6 +35,10 @@ export function WatchLaterButton({
     e.preventDefault()
     e.stopPropagation()
     if (busy) return
+    const prevSaved = saved
+    const optimisticSaved = !prevSaved
+    setSaved(optimisticSaved)
+    flashFeedback(optimisticSaved ? '已加入' : '已移出')
     setBusy(true)
     try {
       const res = await fetch('/site-api/engage/bookmark', {
@@ -48,6 +52,7 @@ export function WatchLaterButton({
         }),
       })
       if (res.status === 401) {
+        setSaved(prevSaved)
         const current = `${window.location.pathname}${window.location.search}`
         window.location.href = `/login?redirect=${encodeURIComponent(current || '/')}`
         return
@@ -57,13 +62,13 @@ export function WatchLaterButton({
         bookmarked?: boolean
       }
       if (res.ok && data.ok) {
-        const nextSaved = Boolean(data.bookmarked)
-        setSaved(nextSaved)
-        flashFeedback(nextSaved ? '已加入' : '已移出')
+        setSaved(Boolean(data.bookmarked))
       } else {
+        setSaved(prevSaved)
         flashFeedback('失败')
       }
     } catch {
+      setSaved(prevSaved)
       flashFeedback('失败')
     } finally {
       setBusy(false)

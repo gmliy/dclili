@@ -84,27 +84,76 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '无效的内容参数' }, { status: 400 })
     }
 
-    return await withLock(`like:${targetType}:${targetId}`, async () => {
-      const payload = await getPayloadClient()
-      const targetDoc = (await payload
-        .findByID({
-          collection: targetType,
-          id: targetId,
-          depth: 0,
-          select: { slug: true, status: true, publishedAt: true, likeCount: true } as never,
-          overrideAccess: true,
-        })
-        .catch(() => null)) as { slug?: string | null; status?: string; publishedAt?: string | null; likeCount?: number } | null
+    const payload = await getPayloadClient()
+    const targetDoc = (await payload
+      .findByID({
+        collection: targetType,
+        id: targetId,
+        depth: 0,
+        select: { slug: true, status: true, publishedAt: true, likeCount: true } as never,
+        overrideAccess: true,
+      })
+      .catch(() => null)) as { slug?: string | null; status?: string; publishedAt?: string | null; likeCount?: number } | null
 
-      if (
-        !targetDoc ||
-        ((targetDoc.status !== 'published' || isDocScheduledForFuture(targetDoc)) &&
-          user.role !== 'admin')
-      ) {
-        return NextResponse.json({ error: '内容不存在' }, { status: 404 })
+    if (
+      !targetDoc ||
+      ((targetDoc.status !== 'published' || isDocScheduledForFuture(targetDoc)) &&
+        user.role !== 'admin')
+    ) {
+      return NextResponse.json({ error: '内容不存在' }, { status: 404 })
+    }
+
+    const uniqueKey = `${user.id}:${targetType}:${targetId}`
+    const dbWithPool = payload.db as {
+      pool?: {
+        query: (
+          sql: string,
+          params?: unknown[],
+        ) => Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>
+      }
+    }
+    const tableName = TABLE_BY_COLLECTION[targetType]
+
+    if (dbWithPool?.pool?.query && tableName) {
+      const deleted = await dbWithPool.pool.query(
+        `DELETE FROM "likes" WHERE "unique_key" = $1 RETURNING "id"`,
+        [uniqueKey],
+      )
+      let liked = false
+      let delta = 0
+      if (deleted.rowCount && deleted.rowCount > 0) {
+        liked = false
+        delta = -1
+      } else {
+        const inserted = await dbWithPool.pool.query(
+          `INSERT INTO "likes" ("user_id", "target_type", "target_id", "unique_key", "created_at", "updated_at")
+           VALUES ($1, $2, $3, $4, NOW(), NOW())
+           ON CONFLICT ("unique_key") DO NOTHING
+           RETURNING "id"`,
+          [user.id, targetType, targetId, uniqueKey],
+        )
+        liked = true
+        delta = inserted.rowCount && inserted.rowCount > 0 ? 1 : 0
       }
 
-      const uniqueKey = `${user.id}:${targetType}:${targetId}`
+      let nextCount = Math.max(0, (Number(targetDoc.likeCount) || 0) + delta)
+      if (delta !== 0) {
+        const updated = await dbWithPool.pool.query(
+          `UPDATE "${tableName}"
+           SET "like_count" = GREATEST(0, COALESCE("like_count", 0) + $1)
+           WHERE "id" = $2
+           RETURNING "like_count"`,
+          [delta, targetId],
+        )
+        const parsed = Number(updated.rows[0]?.like_count)
+        if (Number.isFinite(parsed)) nextCount = parsed
+      }
+
+      invalidateContentDetailCache(targetType, targetDoc.slug)
+      return NextResponse.json({ ok: true, liked, likeCount: nextCount })
+    }
+
+    return await withLock(`like:${targetType}:${targetId}`, async () => {
       const existing = await payload.find({
         collection: 'likes',
         where: { uniqueKey: { equals: uniqueKey } },
@@ -116,6 +165,7 @@ export async function POST(request: Request) {
       })
 
       let liked = false
+      let delta = 0
       if (existing.docs.length > 0) {
         await payload.delete({
           collection: 'likes',
@@ -123,6 +173,7 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })
         liked = false
+        delta = -1
       } else {
         await payload.create({
           collection: 'likes',
@@ -135,17 +186,10 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })
         liked = true
+        delta = 1
       }
 
-      const countRes = await payload.count({
-        collection: 'likes',
-        where: {
-          and: [{ targetType: { equals: targetType } }, { targetId: { equals: targetId } }],
-        },
-        overrideAccess: true,
-      })
-      const nextCount = countRes.totalDocs
-
+      const nextCount = Math.max(0, (Number(targetDoc.likeCount) || 0) + delta)
       await syncLikeCountWithoutTouchingUpdatedAt(payload, targetType, targetId, nextCount)
       invalidateContentDetailCache(targetType, targetDoc.slug)
 

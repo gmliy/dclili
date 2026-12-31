@@ -13,6 +13,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getVerifiedReqUser } from '@/access/roles'
 import { getPayloadClient } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { getCachedOrCompute } from '@/lib/runtimeCache'
 
 const restGet = REST_GET(config)
 const restPost = REST_POST(config)
@@ -49,13 +50,82 @@ async function requireVerifiedAdminForRest(req: NextRequest): Promise<NextRespon
   )
 }
 
+async function resolveMediaAccessLevelByFilename(filename: string): Promise<string> {
+  return getCachedOrCompute<string>(
+    `media:meta:access:${filename}`,
+    60_000,
+    async () => {
+      try {
+        const payload = await getPayloadClient()
+        const res = await payload.find({
+          collection: 'media',
+          where: {
+            or: [
+              { filename: { equals: filename } },
+              { 'sizes.thumbnail.filename': { equals: filename } },
+              { 'sizes.card.filename': { equals: filename } },
+              { 'sizes.large.filename': { equals: filename } },
+            ],
+          },
+          limit: 1,
+          pagination: false,
+          depth: 0,
+          select: { accessLevel: true } as never,
+          overrideAccess: true,
+        })
+        const doc = res.docs[0] as { accessLevel?: string | null } | undefined
+        return doc?.accessLevel || 'public'
+      } catch {
+        return 'private'
+      }
+    },
+    { staleWhileRevalidateMs: 120_000 },
+  )
+}
+
 export const GET = async (req: NextRequest, context: RouteContext) => {
   const { slug = [] } = await context.params
   if (isLockedDocumentsPath(slug)) {
     const denied = await requireVerifiedAdminForRest(req)
     if (denied) return denied
   }
-  return restGet(req, context)
+  const response = await restGet(req, context)
+  if (
+    slug[0]?.toLowerCase() === 'media' &&
+    slug[1]?.toLowerCase() === 'file' &&
+    slug[2] &&
+    (response.status === 200 || response.status === 206)
+  ) {
+    let decodedFilename = slug[2]
+    try {
+      decodedFilename = decodeURIComponent(slug[2])
+    } catch {
+      // keep raw
+    }
+    const accessLevel = await resolveMediaAccessLevelByFilename(decodedFilename)
+    if (accessLevel === 'public') {
+      const nextHeaders = new Headers(response.headers)
+      nextHeaders.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
+      const vary = nextHeaders.get('Vary')
+      if (vary) {
+        const filtered = vary
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s && s.toLowerCase() !== 'cookie')
+        if (filtered.length > 0) {
+          nextHeaders.set('Vary', filtered.join(', '))
+        } else {
+          nextHeaders.delete('Vary')
+        }
+      }
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: nextHeaders,
+      })
+    }
+  }
+  return response
 }
 
 export const POST = async (req: NextRequest, context: RouteContext) => {

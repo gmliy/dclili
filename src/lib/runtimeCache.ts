@@ -15,6 +15,7 @@ type CacheEntry<T> = {
 
 const MAX_GENERIC_ENTRIES = 180
 const MAX_HEAVY_ENTRIES = 100
+const MAX_EPHEMERAL_ENTRIES = 160
 const MAX_MEDIA_META_ENTRIES = 600
 const MAX_KEY_EPOCHS = 2000
 const EXPIRED_SWEEP_INTERVAL_MS = 60_000
@@ -28,6 +29,7 @@ type RuntimeCacheStore = {
   taxonomyStatsEpoch: number
   genericEntries: Map<string, CacheEntry<unknown>>
   heavyEntries: Map<string, CacheEntry<unknown>>
+  ephemeralEntries: Map<string, CacheEntry<unknown>>
   mediaMetaEntries: Map<string, CacheEntry<unknown>>
   genericInFlight: Map<string, Promise<unknown>>
   namespaceEpochs: Map<string, number>
@@ -50,12 +52,16 @@ const store: RuntimeCacheStore =
     taxonomyStatsEpoch: 0,
     genericEntries: new Map<string, CacheEntry<unknown>>(),
     heavyEntries: new Map<string, CacheEntry<unknown>>(),
+    ephemeralEntries: new Map<string, CacheEntry<unknown>>(),
     mediaMetaEntries: new Map<string, CacheEntry<unknown>>(),
     genericInFlight: new Map<string, Promise<unknown>>(),
     namespaceEpochs: new Map<string, number>(),
     keyEpochs: new Map<string, number>(),
     lastSweepAt: Date.now(),
   })
+if (!store.ephemeralEntries) {
+  store.ephemeralEntries = new Map<string, CacheEntry<unknown>>()
+}
 
 export function getSiteSettingsEpoch(): number {
   return store.siteSettingsEpoch
@@ -133,9 +139,10 @@ export function invalidateTaxonomyStatsCache(): void {
   taxonomyStatsInFlight.clear()
 }
 
-// 隔离的三个 LRU 缓存池：避免几百张图集图片元数据挤出首页/频道列表缓存，并严控大对象堆内存上限
+// 隔离的四个 LRU 缓存池：将高频用户足迹/搜索建议与较重详情页分离，避免热点图集详情被冷门搜索挤出
 const genericEntries = store.genericEntries
 const heavyEntries = store.heavyEntries
+const ephemeralEntries = store.ephemeralEntries
 const mediaMetaEntries = store.mediaMetaEntries
 const genericInFlight = store.genericInFlight
 
@@ -175,17 +182,18 @@ function selectPool(key: string): { map: Map<string, CacheEntry<unknown>>; max: 
   if (key.startsWith('media:meta:')) {
     return { map: mediaMetaEntries, max: MAX_MEDIA_META_ENTRIES }
   }
+  if (key.startsWith('history:') || key.startsWith('content:suggest:')) {
+    return { map: ephemeralEntries, max: MAX_EPHEMERAL_ENTRIES }
+  }
   if (
     key.startsWith('content:detail:') ||
     key.startsWith('content:search:') ||
-    key.startsWith('content:suggest:') ||
     key.startsWith('content:related:') ||
     key.startsWith('content:prevnext:') ||
     key.startsWith('content:series:') ||
     key.startsWith('content:sitemap:') ||
     key.startsWith('content:feed:') ||
-    key.startsWith('comments:') ||
-    key.startsWith('history:')
+    key.startsWith('comments:')
   ) {
     return { map: heavyEntries, max: MAX_HEAVY_ENTRIES }
   }
@@ -211,6 +219,7 @@ function sweepExpiredIfDue(now: number): void {
   store.lastSweepAt = now
   prunePool(genericEntries, MAX_GENERIC_ENTRIES, now)
   prunePool(heavyEntries, MAX_HEAVY_ENTRIES, now)
+  prunePool(ephemeralEntries, MAX_EPHEMERAL_ENTRIES, now)
   prunePool(mediaMetaEntries, MAX_MEDIA_META_ENTRIES, now)
 }
 
@@ -321,7 +330,7 @@ export async function getCachedOrCompute<T>(
 function invalidateCacheByPrefix(prefix: string): void {
   const ns = getNamespace(prefix)
   bumpNamespaceEpoch(ns)
-  for (const pool of [genericEntries, heavyEntries, mediaMetaEntries]) {
+  for (const pool of [genericEntries, heavyEntries, ephemeralEntries, mediaMetaEntries]) {
     for (const key of pool.keys()) {
       if (key.startsWith(prefix)) {
         pool.delete(key)
@@ -335,9 +344,38 @@ function invalidateCacheByPrefix(prefix: string): void {
   }
 }
 
+/**
+ * 软失效：保留短时 SWR 宽限期，避免单篇内容编辑瞬间清光全站缓存导致冷回源风暴。
+ */
+function softInvalidateCacheByPrefix(prefix: string, graceMs = 15_000): void {
+  const now = Date.now()
+  const ns = getNamespace(prefix)
+  bumpNamespaceEpoch(ns)
+  for (const pool of [genericEntries, heavyEntries, ephemeralEntries]) {
+    for (const [key, entry] of pool.entries()) {
+      if (key.startsWith(prefix)) {
+        entry.expiresAt = 0
+        entry.staleUntil = Math.max(entry.staleUntil ?? 0, now + graceMs)
+      }
+    }
+  }
+  for (const key of genericInFlight.keys()) {
+    if (key.startsWith(prefix)) {
+      genericInFlight.delete(key)
+    }
+  }
+}
+
 export function invalidateContentListCache(): void {
-  invalidateCacheByPrefix('content:')
-  invalidateCacheByPrefix('creator:directory:')
+  softInvalidateCacheByPrefix('content:')
+  softInvalidateCacheByPrefix('creator:directory:')
+}
+
+export function invalidateSystemIntegrationsCache(): void {
+  const key = 'system:integrations'
+  bumpKeyEpoch(key)
+  genericEntries.delete(key)
+  genericInFlight.delete(key)
 }
 
 export function invalidatePlansCache(): void {
@@ -409,10 +447,10 @@ export function invalidateUnreadCountCache(userId?: number | null): void {
 export function invalidateUserHistoryCache(userId?: number | null): void {
   if (typeof userId === 'number' && Number.isFinite(userId)) {
     const prefix = `history:${userId}:`
-    for (const key of heavyEntries.keys()) {
+    for (const key of ephemeralEntries.keys()) {
       if (key.startsWith(prefix)) {
         bumpKeyEpoch(key)
-        heavyEntries.delete(key)
+        ephemeralEntries.delete(key)
       }
     }
     for (const key of genericInFlight.keys()) {
@@ -451,10 +489,11 @@ export function invalidateCreatorProfileCache(userId?: number | null): void {
 export function invalidateMediaMetaCache(filename?: string | null, mediaId?: number | null): void {
   if (filename || (typeof mediaId === 'number' && Number.isInteger(mediaId) && mediaId > 0)) {
     if (filename) {
-      const key = `media:meta:${filename}`
-      bumpKeyEpoch(key)
-      mediaMetaEntries.delete(key)
-      genericInFlight.delete(key)
+      for (const key of [`media:meta:${filename}`, `media:meta:access:${filename}`]) {
+        bumpKeyEpoch(key)
+        mediaMetaEntries.delete(key)
+        genericInFlight.delete(key)
+      }
     }
     if (typeof mediaId === 'number' && Number.isInteger(mediaId) && mediaId > 0) {
       const idKey = `media:meta:id:${mediaId}`
@@ -476,6 +515,7 @@ export function invalidateAllRuntimeCaches(): void {
   taxonomyStatsInFlight.clear()
   genericEntries.clear()
   heavyEntries.clear()
+  ephemeralEntries.clear()
   mediaMetaEntries.clear()
   genericInFlight.clear()
   for (const ns of namespaceEpochs.keys()) {

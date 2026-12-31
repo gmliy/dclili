@@ -54,6 +54,12 @@ export function AuthorBar({
 
   const performToggleFollow = async () => {
     if (busy || isSelf) return
+    const prevFollowing = following
+    const prevCount = followersCount
+    const optimisticFollowing = !prevFollowing
+    const optimisticCount = Math.max(0, prevCount + (optimisticFollowing ? 1 : -1))
+    setFollowing(optimisticFollowing)
+    setFollowersCount(optimisticCount)
     setBusy(true)
     try {
       const res = await fetch('/site-api/engage/follow', {
@@ -62,6 +68,8 @@ export function AuthorBar({
         body: JSON.stringify({ authorId }),
       })
       if (res.status === 401) {
+        setFollowing(prevFollowing)
+        setFollowersCount(prevCount)
         setLoggedIn(false)
         setAuthModalOpen(true)
         return
@@ -74,9 +82,13 @@ export function AuthorBar({
       if (res.ok && data.ok) {
         setFollowing(Boolean(data.following))
         if (typeof data.followersCount === 'number') setFollowersCount(data.followersCount)
+      } else {
+        setFollowing(prevFollowing)
+        setFollowersCount(prevCount)
       }
     } catch {
-      // 网络异常时恢复按钮状态供用户重试
+      setFollowing(prevFollowing)
+      setFollowersCount(prevCount)
     } finally {
       setBusy(false)
     }

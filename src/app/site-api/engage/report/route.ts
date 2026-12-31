@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 
 import { withLock } from '@/lib/lock'
 import { notifyAdmins } from '@/lib/notifications'
@@ -166,12 +166,18 @@ export async function POST(request: Request) {
         ? `/${targetType === 'galleries' ? 'photos' : targetType}/${encodeURIComponent(targetDoc.slug.trim())}`
         : '/admin/collections/reports'
 
-    await notifyAdmins({
-      actorId: user?.id ?? null,
-      type: 'system',
-      title: `收到新反馈举报：${REASON_LABEL[reason]}`,
-      message: `${user ? getDisplayName(user) : '访客'} 举报了 ${targetLabel}${details ? `：${details.slice(0, 80)}` : ''}`,
-      link: targetLink,
+    after(async () => {
+      try {
+        await notifyAdmins({
+          actorId: user?.id ?? null,
+          type: 'system',
+          title: `收到新反馈举报：${REASON_LABEL[reason]}`,
+          message: `${user ? getDisplayName(user) : '访客'} 举报了 ${targetLabel}${details ? `：${details.slice(0, 80)}` : ''}`,
+          link: targetLink,
+        })
+      } catch {
+        // 异步管理员告警失败不影响反馈主流程
+      }
     })
 
     return NextResponse.json({ ok: true })

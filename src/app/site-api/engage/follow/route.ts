@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 
 import { withLock } from '@/lib/lock'
 import { createNotification } from '@/lib/notifications'
@@ -41,23 +41,112 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '不能关注自己' }, { status: 400 })
     }
 
-    return await withLock(`follow:${authorId}`, async () => {
-      const payload = await getPayloadClient()
-      const author = await payload
-        .findByID({
-          collection: 'users',
-          id: authorId,
-          depth: 0,
-          select: {},
-          overrideAccess: true,
-        })
-        .catch(() => null)
+    const payload = await getPayloadClient()
+    const author = (await payload
+      .findByID({
+        collection: 'users',
+        id: authorId,
+        depth: 0,
+        select: { followersCount: true } as never,
+        overrideAccess: true,
+      })
+      .catch(() => null)) as { followersCount?: number | null } | null
 
-      if (!author) {
-        return NextResponse.json({ error: '作者不存在' }, { status: 404 })
+    if (!author) {
+      return NextResponse.json({ error: '作者不存在' }, { status: 404 })
+    }
+
+    const uniqueKey = `${user.id}:${authorId}`
+    const dbWithPool = payload.db as {
+      pool?: {
+        query: (
+          sql: string,
+          params?: unknown[],
+        ) => Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>
+      }
+    }
+
+    const scheduleFollowNotification = () => {
+      const followerId = user.id
+      const followerName = getDisplayName(user)
+      after(async () => {
+        try {
+          const recentFollowNotif = await payload.find({
+            collection: 'notifications',
+            where: {
+              and: [
+                { recipient: { equals: authorId } },
+                { actor: { equals: followerId } },
+                { type: { equals: 'follow' } },
+                { createdAt: { greater_than_equal: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() } },
+              ],
+            },
+            limit: 1,
+            pagination: false,
+            depth: 0,
+            select: {},
+            overrideAccess: true,
+          })
+          if (recentFollowNotif.docs.length === 0) {
+            await createNotification({
+              recipientId: authorId,
+              actorId: followerId,
+              type: 'follow',
+              title: `${followerName} 关注了你`,
+              message: '点击查看对方主页',
+              link: `/r/${followerId}`,
+            })
+          }
+        } catch {
+          // 异步通知失败不影响关注主流程
+        }
+      })
+    }
+
+    if (dbWithPool?.pool?.query) {
+      const deleted = await dbWithPool.pool.query(
+        `DELETE FROM "follows" WHERE "unique_key" = $1 RETURNING "id"`,
+        [uniqueKey],
+      )
+      let following = false
+      let delta = 0
+      if (deleted.rowCount && deleted.rowCount > 0) {
+        following = false
+        delta = -1
+      } else {
+        const inserted = await dbWithPool.pool.query(
+          `INSERT INTO "follows" ("follower_id", "following_id", "unique_key", "created_at", "updated_at")
+           VALUES ($1, $2, $3, NOW(), NOW())
+           ON CONFLICT ("unique_key") DO NOTHING
+           RETURNING "id"`,
+          [user.id, authorId, uniqueKey],
+        )
+        following = true
+        delta = inserted.rowCount && inserted.rowCount > 0 ? 1 : 0
+        if (delta > 0) {
+          scheduleFollowNotification()
+        }
       }
 
-      const uniqueKey = `${user.id}:${authorId}`
+      let nextCount = Math.max(0, (Number(author.followersCount) || 0) + delta)
+      if (delta !== 0) {
+        const updated = await dbWithPool.pool.query(
+          `UPDATE "users"
+           SET "followers_count" = GREATEST(0, COALESCE("followers_count", 0) + $1)
+           WHERE "id" = $2
+           RETURNING "followers_count"`,
+          [delta, authorId],
+        )
+        const parsed = Number(updated.rows[0]?.followers_count)
+        if (Number.isFinite(parsed)) nextCount = parsed
+      }
+
+      invalidateCreatorProfileCache(authorId)
+      invalidateFollowingPingCache(user.id)
+      return NextResponse.json({ ok: true, following, followersCount: nextCount })
+    }
+
+    return await withLock(`follow:${authorId}`, async () => {
       const existing = await payload.find({
         collection: 'follows',
         where: { uniqueKey: { equals: uniqueKey } },
@@ -69,6 +158,7 @@ export async function POST(request: Request) {
       })
 
       let following = false
+      let delta = 0
       if (existing.docs.length > 0) {
         await payload.delete({
           collection: 'follows',
@@ -76,6 +166,7 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })
         following = false
+        delta = -1
       } else {
         await payload.create({
           collection: 'follows',
@@ -87,42 +178,11 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })
         following = true
-
-        const recentFollowNotif = await payload.find({
-          collection: 'notifications',
-          where: {
-            and: [
-              { recipient: { equals: authorId } },
-              { actor: { equals: user.id } },
-              { type: { equals: 'follow' } },
-              { createdAt: { greater_than_equal: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() } },
-            ],
-          },
-          limit: 1,
-          pagination: false,
-          depth: 0,
-          select: {},
-          overrideAccess: true,
-        })
-        if (recentFollowNotif.docs.length === 0) {
-          await createNotification({
-            recipientId: authorId,
-            actorId: user.id,
-            type: 'follow',
-            title: `${getDisplayName(user)} 关注了你`,
-            message: '点击查看对方主页',
-            link: `/r/${user.id}`,
-          })
-        }
+        delta = 1
+        scheduleFollowNotification()
       }
 
-      const countRes = await payload.count({
-        collection: 'follows',
-        where: { following: { equals: authorId } },
-        overrideAccess: true,
-      })
-      const nextCount = countRes.totalDocs
-
+      const nextCount = Math.max(0, (Number(author.followersCount) || 0) + delta)
       await payload.update({
         collection: 'users',
         id: authorId,

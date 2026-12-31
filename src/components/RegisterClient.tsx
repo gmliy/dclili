@@ -87,7 +87,6 @@ function RegisterForm() {
         return
       }
       router.push(redirect)
-      router.refresh()
     } catch {
       setError('网络异常，请稍后重试')
       setResetSignal((n) => n + 1)

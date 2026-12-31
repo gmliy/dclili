@@ -70,12 +70,7 @@ function ResetPasswordForm() {
         return
       }
       setDone(true)
-      if (redirectTimerRef.current !== null) window.clearTimeout(redirectTimerRef.current)
-      redirectTimerRef.current = window.setTimeout(() => {
-        redirectTimerRef.current = null
-        router.push('/account')
-        router.refresh()
-      }, 1500)
+      router.push('/account')
     } catch {
       setError('网络异常，请稍后重试')
       setResetSignal((n) => n + 1)

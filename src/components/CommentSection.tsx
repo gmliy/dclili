@@ -126,6 +126,12 @@ export function CommentSection({
 
   const handleDeleteComment = async (id: number) => {
     if (deletingId !== null) return
+    const prevComments = comments
+    const prevTotal = totalCount
+    const removed = comments.filter((c) => c.id === id || c.parentId === id).length
+    setComments((prev) => prev.filter((c) => c.id !== id && c.parentId !== id))
+    setTotalCount((n) => Math.max(0, n - removed))
+    setConfirmDeleteId(null)
     setDeletingId(id)
     setError(null)
     try {
@@ -136,14 +142,14 @@ export function CommentSection({
       })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
       if (!res.ok || !data.ok) {
+        setComments(prevComments)
+        setTotalCount(prevTotal)
         setError(data.error || '删除评论失败')
         return
       }
-      const removed = comments.filter((c) => c.id === id || c.parentId === id).length
-      setComments((prev) => prev.filter((c) => c.id !== id && c.parentId !== id))
-      setTotalCount((n) => Math.max(0, n - removed))
-      setConfirmDeleteId(null)
     } catch {
+      setComments(prevComments)
+      setTotalCount(prevTotal)
       setError('网络异常，删除失败')
     } finally {
       setDeletingId(null)
@@ -232,6 +238,26 @@ export function CommentSection({
       setError('评论内容至少需要 2 个字')
       return
     }
+    const submittedParent = replyTarget
+    const tempId = -Date.now()
+    const optimisticItem: CommentItem = {
+      id: tempId,
+      parentId: submittedParent?.id ?? null,
+      content: trimmed,
+      createdAt: new Date().toISOString(),
+      author: {
+        id: currentUserId ?? 0,
+        name: '我',
+        role: isAdmin ? 'admin' : 'member',
+        avatarUrl: null,
+      },
+    }
+    const prevComments = comments
+    const prevTotal = totalCount
+    setComments((prev) => [optimisticItem, ...prev])
+    setTotalCount((n) => n + 1)
+    setContent('')
+    setReplyTarget(null)
     setSubmitting(true)
     setError(null)
     setNotice(null)
@@ -242,7 +268,7 @@ export function CommentSection({
         body: JSON.stringify({
           targetType,
           targetId,
-          parentId: replyTarget?.id ?? null,
+          parentId: submittedParent?.id ?? null,
           content: trimmed,
           turnstileToken,
         }),
@@ -255,28 +281,37 @@ export function CommentSection({
         comment?: CommentItem
       }
       if (!res.ok || !data.ok) {
+        setComments(prevComments)
+        setTotalCount(prevTotal)
+        setContent(trimmed)
+        setReplyTarget(submittedParent)
         setError(data.error || '发表失败，请稍后重试')
         setResetSignal((n) => n + 1)
         return
       }
       if (data.pendingApproval) {
+        setComments(prevComments)
+        setTotalCount(prevTotal)
         setNotice(data.message || '评论已提交，将在管理员审核通过后公开展示。')
-        setContent('')
-        setReplyTarget(null)
         setResetSignal((n) => n + 1)
         return
       }
       if (!data.comment) {
+        setComments(prevComments)
+        setTotalCount(prevTotal)
+        setContent(trimmed)
+        setReplyTarget(submittedParent)
         setError('发表失败，请稍后重试')
         setResetSignal((n) => n + 1)
         return
       }
-      setComments((prev) => [data.comment!, ...prev])
-      setTotalCount((n) => n + 1)
-      setContent('')
-      setReplyTarget(null)
+      setComments((prev) => prev.map((c) => (c.id === tempId ? data.comment! : c)))
       setResetSignal((n) => n + 1)
     } catch {
+      setComments(prevComments)
+      setTotalCount(prevTotal)
+      setContent(trimmed)
+      setReplyTarget(submittedParent)
       setError('网络异常，请稍后重试')
       setResetSignal((n) => n + 1)
     } finally {

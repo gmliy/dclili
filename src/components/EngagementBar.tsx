@@ -93,6 +93,13 @@ export function EngagementBar({
 
   const performToggleLike = async () => {
     if (busy) return
+    const prevLiked = liked
+    const prevCount = likeCount
+    const optimisticLiked = !prevLiked
+    const optimisticCount = Math.max(0, prevCount + (optimisticLiked ? 1 : -1))
+    setLiked(optimisticLiked)
+    setLikeCount(optimisticCount)
+    if (optimisticLiked) triggerPop('like')
     setBusy('like')
     try {
       const res = await fetch('/site-api/engage/like', {
@@ -101,6 +108,8 @@ export function EngagementBar({
         body: JSON.stringify({ targetType, targetId }),
       })
       if (res.status === 401) {
+        setLiked(prevLiked)
+        setLikeCount(prevCount)
         setLoggedIn(false)
         setAuthPrompt('like')
         return
@@ -112,16 +121,16 @@ export function EngagementBar({
         error?: string
       }
       if (res.ok && data.ok) {
-        const nextLiked = Boolean(data.liked)
-        setLiked(nextLiked)
+        setLiked(Boolean(data.liked))
         if (typeof data.likeCount === 'number') setLikeCount(data.likeCount)
-        if (nextLiked) {
-          triggerPop('like')
-        }
       } else {
+        setLiked(prevLiked)
+        setLikeCount(prevCount)
         showToast(data.error || '操作失败，请稍后重试')
       }
     } catch {
+      setLiked(prevLiked)
+      setLikeCount(prevCount)
       showToast('网络异常，请稍后重试')
     } finally {
       setBusy(null)
@@ -130,6 +139,18 @@ export function EngagementBar({
 
   const performToggleBookmark = async () => {
     if (busy) return
+    const prevBookmarked = bookmarked
+    const prevCount = bookmarkCount
+    const optimisticBookmarked = !prevBookmarked
+    const optimisticCount = Math.max(0, prevCount + (optimisticBookmarked ? 1 : -1))
+    setBookmarked(optimisticBookmarked)
+    setBookmarkCount(optimisticCount)
+    if (optimisticBookmarked) {
+      triggerPop('bookmark')
+      showToast('已加入个人收藏')
+    } else {
+      showToast('已取消收藏')
+    }
     setBusy('bookmark')
     try {
       const res = await fetch('/site-api/engage/bookmark', {
@@ -138,6 +159,8 @@ export function EngagementBar({
         body: JSON.stringify({ targetType, targetId }),
       })
       if (res.status === 401) {
+        setBookmarked(prevBookmarked)
+        setBookmarkCount(prevCount)
         setLoggedIn(false)
         setAuthPrompt('bookmark')
         return
@@ -149,19 +172,16 @@ export function EngagementBar({
         error?: string
       }
       if (res.ok && data.ok) {
-        const nextBookmarked = Boolean(data.bookmarked)
-        setBookmarked(nextBookmarked)
+        setBookmarked(Boolean(data.bookmarked))
         if (typeof data.bookmarkCount === 'number') setBookmarkCount(data.bookmarkCount)
-        if (nextBookmarked) {
-          triggerPop('bookmark')
-          showToast('已加入个人收藏')
-        } else {
-          showToast('已取消收藏')
-        }
       } else {
+        setBookmarked(prevBookmarked)
+        setBookmarkCount(prevCount)
         showToast(data.error || '操作失败，请稍后重试')
       }
     } catch {
+      setBookmarked(prevBookmarked)
+      setBookmarkCount(prevCount)
       showToast('网络异常，请稍后重试')
     } finally {
       setBusy(null)

@@ -21,17 +21,17 @@ export function createEmailVerificationToken(): {
   return { rawToken, tokenHash, expiresAt }
 }
 
-export async function issueAndSendVerificationEmail({
+export function buildEmailVerificationUrl(rawToken: string): string {
+  return `${getServerUrl()}/verify-email?token=${encodeURIComponent(rawToken)}`
+}
+
+export async function prepareVerificationEmail({
   payload,
   userId,
-  email,
-  siteName,
 }: {
   payload: Payload
   userId: number | string
-  email: string
-  siteName: string
-}): Promise<void> {
+}): Promise<{ verifyUrl: string; expiresAt: string }> {
   const { rawToken, tokenHash, expiresAt } = createEmailVerificationToken()
   await payload.update({
     collection: 'users',
@@ -43,8 +43,21 @@ export async function issueAndSendVerificationEmail({
     } as Record<string, unknown>,
     overrideAccess: true,
   })
+  return { verifyUrl: buildEmailVerificationUrl(rawToken), expiresAt }
+}
 
-  const verifyUrl = `${getServerUrl()}/verify-email?token=${encodeURIComponent(rawToken)}`
+export async function issueAndSendVerificationEmail({
+  payload,
+  userId,
+  email,
+  siteName,
+}: {
+  payload: Payload
+  userId: number | string
+  email: string
+  siteName: string
+}): Promise<void> {
+  const { verifyUrl } = await prepareVerificationEmail({ payload, userId })
   await sendEmailVerificationMail({
     to: email,
     siteName,

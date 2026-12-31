@@ -68,33 +68,8 @@ export async function POST(request: Request) {
       overrideAccess: true,
     })
 
-    let nextToken = result.token || null
-    const resetUser = result.user as { id?: number; email?: string; sessionVersion?: number } | undefined
-    if (resetUser?.id) {
-      // 确保 sessionVersion 递增，使旧设备上的登录态立即失效
-      const currentVersion = Number(resetUser.sessionVersion ?? 0)
-      const nextVersion = (Number.isFinite(currentVersion) ? currentVersion : 0) + 1
-      await payload
-        .update({
-          collection: 'users',
-          id: resetUser.id,
-          data: { sessionVersion: nextVersion },
-          overrideAccess: true,
-        })
-        .catch(() => null)
-
-      if (resetUser.email) {
-        const relogin = await payload
-          .login({
-            collection: 'users',
-            data: { email: resetUser.email, password },
-          })
-          .catch(() => null)
-        nextToken = relogin?.token || null
-      } else {
-        nextToken = null
-      }
-    }
+    // Payload resetPassword 内部已清空旧 sessions、经 Users.beforeChange 递增 sessionVersion 并签发全新 token，无需二次 payload.login()
+    const nextToken = result.token || null
 
     const response = NextResponse.json(
       {

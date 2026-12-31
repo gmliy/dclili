@@ -89,27 +89,111 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '无效的内容参数' }, { status: 400 })
     }
 
-    return await withLock(`bookmark:${targetType}:${targetId}`, async () => {
-      const payload = await getPayloadClient()
-      const targetDoc = (await payload
-        .findByID({
-          collection: targetType,
-          id: targetId,
-          depth: 0,
-          select: { slug: true, status: true, publishedAt: true, bookmarkCount: true } as never,
-          overrideAccess: true,
-        })
-        .catch(() => null)) as { slug?: string | null; status?: string; publishedAt?: string | null; bookmarkCount?: number } | null
+    const payload = await getPayloadClient()
+    const targetDoc = (await payload
+      .findByID({
+        collection: targetType,
+        id: targetId,
+        depth: 0,
+        select: { slug: true, status: true, publishedAt: true, bookmarkCount: true } as never,
+        overrideAccess: true,
+      })
+      .catch(() => null)) as { slug?: string | null; status?: string; publishedAt?: string | null; bookmarkCount?: number } | null
 
-      if (
-        !targetDoc ||
-        ((targetDoc.status !== 'published' || isDocScheduledForFuture(targetDoc)) &&
-          user.role !== 'admin')
-      ) {
-        return NextResponse.json({ error: '内容不存在' }, { status: 404 })
+    if (
+      !targetDoc ||
+      ((targetDoc.status !== 'published' || isDocScheduledForFuture(targetDoc)) &&
+        user.role !== 'admin')
+    ) {
+      return NextResponse.json({ error: '内容不存在' }, { status: 404 })
+    }
+
+    const uniqueKey = `${user.id}:${targetType}:${targetId}`
+    const dbWithPool = payload.db as {
+      pool?: {
+        query: (
+          sql: string,
+          params?: unknown[],
+        ) => Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>
+      }
+    }
+    const tableName = TABLE_BY_COLLECTION[targetType]
+
+    if (dbWithPool?.pool?.query && tableName) {
+      let bookmarked = false
+      let delta = 0
+
+      if (isWatchLater) {
+        // 稍后再看模式：若已收藏在其他夹则切入「稍后再看」；若已在「稍后再看」则移除
+        const switched = await dbWithPool.pool.query(
+          `UPDATE "bookmarks"
+           SET "folder" = $1, "updated_at" = NOW()
+           WHERE "unique_key" = $2 AND COALESCE("folder", '') <> $1
+           RETURNING "id"`,
+          [targetFolder, uniqueKey],
+        )
+        if (switched.rowCount && switched.rowCount > 0) {
+          bookmarked = true
+          delta = 0
+        } else {
+          const deleted = await dbWithPool.pool.query(
+            `DELETE FROM "bookmarks" WHERE "unique_key" = $1 RETURNING "id"`,
+            [uniqueKey],
+          )
+          if (deleted.rowCount && deleted.rowCount > 0) {
+            bookmarked = false
+            delta = -1
+          } else {
+            const inserted = await dbWithPool.pool.query(
+              `INSERT INTO "bookmarks" ("user_id", "target_type", "target_id", "unique_key", "folder", "created_at", "updated_at")
+               VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+               ON CONFLICT ("unique_key") DO NOTHING
+               RETURNING "id"`,
+              [user.id, targetType, targetId, uniqueKey, targetFolder],
+            )
+            bookmarked = true
+            delta = inserted.rowCount && inserted.rowCount > 0 ? 1 : 0
+          }
+        }
+      } else {
+        const deleted = await dbWithPool.pool.query(
+          `DELETE FROM "bookmarks" WHERE "unique_key" = $1 RETURNING "id"`,
+          [uniqueKey],
+        )
+        if (deleted.rowCount && deleted.rowCount > 0) {
+          bookmarked = false
+          delta = -1
+        } else {
+          const inserted = await dbWithPool.pool.query(
+            `INSERT INTO "bookmarks" ("user_id", "target_type", "target_id", "unique_key", "folder", "created_at", "updated_at")
+             VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+             ON CONFLICT ("unique_key") DO NOTHING
+             RETURNING "id"`,
+            [user.id, targetType, targetId, uniqueKey, targetFolder],
+          )
+          bookmarked = true
+          delta = inserted.rowCount && inserted.rowCount > 0 ? 1 : 0
+        }
       }
 
-      const uniqueKey = `${user.id}:${targetType}:${targetId}`
+      let nextCount = Math.max(0, (Number(targetDoc.bookmarkCount) || 0) + delta)
+      if (delta !== 0) {
+        const updated = await dbWithPool.pool.query(
+          `UPDATE "${tableName}"
+           SET "bookmark_count" = GREATEST(0, COALESCE("bookmark_count", 0) + $1)
+           WHERE "id" = $2
+           RETURNING "bookmark_count"`,
+          [delta, targetId],
+        )
+        const parsed = Number(updated.rows[0]?.bookmark_count)
+        if (Number.isFinite(parsed)) nextCount = parsed
+      }
+
+      invalidateContentDetailCache(targetType, targetDoc.slug)
+      return NextResponse.json({ ok: true, bookmarked, bookmarkCount: nextCount })
+    }
+
+    return await withLock(`bookmark:${targetType}:${targetId}`, async () => {
       const existing = await payload.find({
         collection: 'bookmarks',
         where: { uniqueKey: { equals: uniqueKey } },
@@ -121,6 +205,7 @@ export async function POST(request: Request) {
       })
 
       let bookmarked = false
+      let delta = 0
       if (existing.docs.length > 0) {
         const currentDoc = existing.docs[0] as { id: number; folder?: string | null }
         if (isWatchLater && currentDoc.folder !== targetFolder) {
@@ -131,6 +216,7 @@ export async function POST(request: Request) {
             overrideAccess: true,
           })
           bookmarked = true
+          delta = 0
         } else {
           await payload.delete({
             collection: 'bookmarks',
@@ -138,6 +224,7 @@ export async function POST(request: Request) {
             overrideAccess: true,
           })
           bookmarked = false
+          delta = -1
         }
       } else {
         await payload.create({
@@ -152,17 +239,10 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })
         bookmarked = true
+        delta = 1
       }
 
-      const countRes = await payload.count({
-        collection: 'bookmarks',
-        where: {
-          and: [{ targetType: { equals: targetType } }, { targetId: { equals: targetId } }],
-        },
-        overrideAccess: true,
-      })
-      const nextCount = countRes.totalDocs
-
+      const nextCount = Math.max(0, (Number(targetDoc.bookmarkCount) || 0) + delta)
       await syncBookmarkCountWithoutTouchingUpdatedAt(payload, targetType, targetId, nextCount)
       invalidateContentDetailCache(targetType, targetDoc.slug)
 

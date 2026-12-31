@@ -1,8 +1,14 @@
-import { NextResponse } from 'next/server'
+import crypto from 'node:crypto'
+import { after, NextResponse } from 'next/server'
 
+import { signPayloadJwtToken } from '@/access/roles'
 import { shouldUseSecureCookie } from '@/lib/cookies'
-import { isEmailConfigured } from '@/lib/email'
-import { issueAndSendVerificationEmail } from '@/lib/emailVerification'
+import { isEmailConfigured, sendEmailVerificationMail } from '@/lib/email'
+import {
+  buildEmailVerificationUrl,
+  createEmailVerificationToken,
+  EMAIL_VERIFY_TTL_HOURS,
+} from '@/lib/emailVerification'
 import { withLock } from '@/lib/lock'
 import { getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
@@ -11,6 +17,7 @@ import { verifyTurnstileToken } from '@/lib/turnstile'
 import type { User } from '@/payload-types'
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' }
+let cachedHasAdminUser = false
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
@@ -94,17 +101,22 @@ export async function POST(request: Request) {
     const payload = await getPayloadClient()
 
     // 防止在站长尚未通过 /admin 完成首个管理员初始化前，前台注册抢先写入普通账号导致后台初始化向导被锁死
-    const adminCount = await payload.count({
-      collection: 'users',
-      where: { role: { equals: 'admin' } },
-      overrideAccess: true,
-    })
-    if (adminCount.totalDocs === 0) {
-      return NextResponse.json(
-        { error: '站点尚未完成初始化，请管理员先访问 /admin 创建首个管理员账号' },
-        { status: 503, headers: NO_STORE_HEADERS },
-      )
+    if (!cachedHasAdminUser) {
+      const adminCount = await payload.count({
+        collection: 'users',
+        where: { role: { equals: 'admin' } },
+        overrideAccess: true,
+      })
+      if (adminCount.totalDocs === 0) {
+        return NextResponse.json(
+          { error: '站点尚未完成初始化，请管理员先访问 /admin 创建首个管理员账号' },
+          { status: 503, headers: NO_STORE_HEADERS },
+        )
+      }
+      cachedHasAdminUser = true
     }
+
+    const verifyTokenBundle = requireEmailVerification ? createEmailVerificationToken() : null
 
     const created = await withLock(`auth:register:${email}`, async () => {
       const existing = await payload.find({
@@ -118,10 +130,10 @@ export async function POST(request: Request) {
       })
 
       if (existing.docs.length > 0) {
-        return { duplicate: true as const, userId: null }
+        return { duplicate: true as const, user: null }
       }
 
-      const newUser = await payload.create({
+      const newUser = (await payload.create({
         collection: 'users',
         data: {
           email,
@@ -129,75 +141,97 @@ export async function POST(request: Request) {
           nickname: (nickname || email.split('@')[0]).slice(0, 32),
           role: 'member',
           emailVerified: !requireEmailVerification,
-          ...(requireEmailVerification ? {} : { emailVerifiedAt: new Date().toISOString() }),
+          ...(requireEmailVerification && verifyTokenBundle
+            ? {
+                emailVerifyTokenHash: verifyTokenBundle.tokenHash,
+                emailVerifyExpiresAt: verifyTokenBundle.expiresAt,
+              }
+            : { emailVerifiedAt: new Date().toISOString() }),
         } as unknown as Omit<User, 'id' | 'createdAt' | 'updatedAt'>,
         context: { fromPublicRegister: true },
         overrideAccess: true,
-      })
-      return { duplicate: false as const, userId: newUser.id }
+      })) as User
+      return { duplicate: false as const, user: newUser }
     })
 
-    if (created.duplicate || created.userId === null) {
+    if (created.duplicate || !created.user) {
       return NextResponse.json({ error: '该邮箱已被注册，请直接登录' }, { status: 409, headers: NO_STORE_HEADERS })
     }
 
-    if (requireEmailVerification) {
-      try {
-        await issueAndSendVerificationEmail({
-          payload,
-          userId: created.userId,
-          email,
-          siteName: settings.siteName || 'DCLILI',
-        })
-      } catch (mailErr) {
-        console.error('[register] send verification email failed:', mailErr)
-        // 验证邮件发送失败时回滚刚创建的未激活账号，避免邮箱被占坑
-        await payload
-          .delete({
-            collection: 'users',
-            id: created.userId,
-            overrideAccess: true,
+    if (requireEmailVerification && verifyTokenBundle) {
+      const verifyUrl = buildEmailVerificationUrl(verifyTokenBundle.rawToken)
+      const siteName = settings.siteName || 'DCLILI'
+      after(async () => {
+        try {
+          await sendEmailVerificationMail({
+            to: email,
+            siteName,
+            verifyUrl,
+            ttlHours: EMAIL_VERIFY_TTL_HOURS,
           })
-          .catch(() => null)
-        return NextResponse.json(
-          { error: '验证邮件发送失败，请检查邮箱地址或稍后重试' },
-          { status: 502, headers: NO_STORE_HEADERS },
-        )
-      }
+        } catch (mailErr) {
+          console.error('[register] async verification email failed:', mailErr)
+        }
+      })
 
       return NextResponse.json(
         {
           ok: true,
           requiresEmailVerification: true,
           email,
-          message: '注册成功！验证邮件已发送至你的邮箱，请在 24 小时内点击链接完成验证后再登录。',
+          message: '注册成功！验证邮件正在发送至你的邮箱，请在 24 小时内点击链接完成验证后再登录。',
         },
         { headers: NO_STORE_HEADERS },
       )
     }
 
-    const loginResult = await payload.login({
-      collection: 'users',
-      data: { email, password },
-    })
+    // 免邮箱验证分支直接写入会话并签发 JWT，避免再次触发 payload.login() 重复执行 60 万次 PBKDF2 哈希
+    const newUser = created.user
+    let sessionToken: string | null = null
+    const pool = (
+      payload.db as unknown as {
+        pool?: { query: (sql: string, params: unknown[]) => Promise<unknown> }
+      }
+    ).pool
+    if (pool?.query) {
+      const sid = crypto.randomUUID()
+      const expiresAt = new Date(Date.now() + 60 * 60 * 24 * 7 * 1000).toISOString()
+      await pool.query(
+        `INSERT INTO "users_sessions" ("_order", "_parent_id", "id", "created_at", "expires_at")
+         VALUES (1, $1, $2, NOW(), $3)`,
+        [newUser.id, sid, expiresAt],
+      )
+      sessionToken = signPayloadJwtToken({
+        id: newUser.id,
+        collection: 'users',
+        email: newUser.email,
+        sid,
+        sessionVersion: Number(newUser.sessionVersion ?? 0),
+      })
+    } else {
+      const loginResult = await payload.login({
+        collection: 'users',
+        data: { email, password },
+      })
+      sessionToken = loginResult.token || null
+    }
 
-    const loggedInUser = loginResult.user as User | undefined
     const response = NextResponse.json(
       {
         ok: true,
         requiresEmailVerification: false,
         user: {
-          id: loggedInUser?.id,
-          email: loggedInUser?.email,
-          nickname: loggedInUser?.nickname ?? null,
-          role: loggedInUser?.role ?? 'member',
+          id: newUser.id,
+          email: newUser.email,
+          nickname: newUser.nickname ?? null,
+          role: newUser.role ?? 'member',
         },
       },
       { headers: NO_STORE_HEADERS },
     )
 
-    if (loginResult.token) {
-      response.cookies.set('payload-token', loginResult.token, {
+    if (sessionToken) {
+      response.cookies.set('payload-token', sessionToken, {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',

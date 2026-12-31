@@ -1,10 +1,10 @@
-import { History } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import type { Where } from 'payload'
 
 import { ArticleCard } from '@/components/ContentCards'
+import { ContinueViewingStripClient } from '@/components/ContinueViewingStripClient'
 import { EmptyState } from '@/components/EmptyState'
 import {
   HomeCreatorRow,
@@ -344,7 +344,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     if (heroCompanions.length >= 2) break
     if (usedGalleryIds.has(g.id)) continue
     const media = resolveGalleryLeadMedia(g)
-    const imgUrl = getMediaUrl(media, 'large') || getMediaUrl(media, 'card')
+    const cardUrl = getMediaUrl(media, 'card')
+    const largeUrl = getMediaUrl(media, 'large')
     usedGalleryIds.add(g.id)
     heroCompanions.push({
       key: `hc-g-${g.id}`,
@@ -352,7 +353,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       href: `/photos/${encodeURIComponent(g.slug)}`,
       title: g.title,
       categoryName: extractCategories(g.categories)[0]?.name || '写真',
-      imageUrl: imgUrl,
+      imageUrl: cardUrl || largeUrl,
+      imageLargeUrl: largeUrl,
       imageAlt: getMediaAlt(media, g.title),
       badge: `${g.imageCount ?? g.images?.length ?? 0}P`,
     })
@@ -361,7 +363,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     for (const v of [...popularVideos, ...latestVideos]) {
       if (heroCompanions.length >= 2) break
       if (usedVideoIds.has(v.id)) continue
-      const imgUrl = getMediaUrl(v.coverImage, 'large') || getMediaUrl(v.coverImage, 'card')
+      const cardUrl = getMediaUrl(v.coverImage, 'card')
+      const largeUrl = getMediaUrl(v.coverImage, 'large')
       usedVideoIds.add(v.id)
       heroCompanions.push({
         key: `hc-v-${v.id}`,
@@ -369,7 +372,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         href: `/videos/${encodeURIComponent(v.slug)}`,
         title: v.title,
         categoryName: extractCategories(v.categories)[0]?.name || '视频',
-        imageUrl: imgUrl,
+        imageUrl: cardUrl || largeUrl,
+        imageLargeUrl: largeUrl,
         imageAlt: getMediaAlt(v.coverImage, v.title),
         badge: v.duration || '视频',
       })
@@ -759,160 +763,5 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
 async function ContinueViewingStrip({ userId }: { userId: number }) {
   const recentHistory = await getRecentViewHistoryItems(userId, 4)
-  if (recentHistory.length === 0) return null
-
-  // 仅 1–2 条时收敛为紧凑单行横条，避免 4 列网格右侧大面积留白
-  if (recentHistory.length <= 2) {
-    return (
-      <section
-        aria-label="继续浏览"
-        data-testid="continue-viewing-strip"
-        className="flex flex-col gap-2.5 rounded-[10px] border px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
-      >
-        <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-start">
-          <div
-            className="flex items-center gap-1.5 text-[12.5px] font-medium"
-            style={{ color: 'var(--text)' }}
-          >
-            <History className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-            <span>继续浏览</span>
-          </div>
-          <Link
-            prefetch={false}
-            href="/account?tab=history"
-            className="inline-flex min-h-[32px] items-center text-[12px] transition-colors hover:text-[var(--text)] sm:hidden"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            全部足迹 →
-          </Link>
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-          {recentHistory.map((item) => (
-            <Link
-              prefetch={false}
-              key={item.key}
-              href={item.href}
-              data-testid="continue-viewing-card"
-              className="group flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[7px] border px-2 py-1.5 transition-colors hover:border-[var(--border-strong)] sm:max-w-[340px]"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}
-            >
-              <div
-                className="h-8 w-12 shrink-0 overflow-hidden rounded-[4px]"
-                style={{ backgroundColor: 'var(--surface-muted)' }}
-              >
-                {item.coverUrl ? (
-                  <img
-                    src={item.coverUrl}
-                    alt={item.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="media-zoom h-full w-full object-cover object-top"
-                  />
-                ) : null}
-              </div>
-              <div className="min-w-0 flex-1">
-                <span
-                  data-testid="continue-viewing-label"
-                  className="block truncate text-[10.5px] leading-tight"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {item.categoryName || item.badge}
-                </span>
-                <p
-                  className="truncate text-[12.5px] font-medium leading-snug group-hover:opacity-75"
-                  style={{ color: 'var(--text)' }}
-                >
-                  {item.title}
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
-
-        <Link
-          prefetch={false}
-          href="/account?tab=history"
-          className="hidden min-h-[32px] shrink-0 items-center text-[12px] transition-colors hover:text-[var(--text)] sm:inline-flex"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          全部足迹 →
-        </Link>
-      </section>
-    )
-  }
-
-  return (
-    <section
-      aria-label="继续浏览"
-      data-testid="continue-viewing-strip"
-      className="space-y-3 border-t pt-6"
-      style={{ borderColor: 'var(--border)' }}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div
-          className="flex items-center gap-1.5 text-[13px] font-medium"
-          style={{ color: 'var(--text)' }}
-        >
-          <History className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-          <span>继续浏览</span>
-        </div>
-        <Link
-          prefetch={false}
-          href="/account?tab=history"
-          className="inline-flex min-h-[32px] items-center text-[12px] transition-colors hover:text-[var(--text)]"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          全部足迹 →
-        </Link>
-      </div>
-      <div
-        className={`grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 ${
-          recentHistory.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
-        }`}
-      >
-        {recentHistory.map((item) => (
-          <Link
-            prefetch={false}
-            key={item.key}
-            href={item.href}
-            data-testid="continue-viewing-card"
-            className="group flex min-h-[60px] min-w-0 items-center gap-3 rounded-[8px] border p-2 transition-colors hover:border-[var(--border-strong)]"
-            style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
-          >
-            <div
-              className="h-11 w-16 shrink-0 overflow-hidden rounded-[6px]"
-              style={{ backgroundColor: 'var(--surface-muted)' }}
-            >
-              {item.coverUrl ? (
-                <img
-                  src={item.coverUrl}
-                  alt={item.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="media-zoom h-full w-full object-cover object-top"
-                />
-              ) : null}
-            </div>
-            <div className="min-w-0 flex-1">
-              <span
-                data-testid="continue-viewing-label"
-                className="block truncate text-[10.5px] leading-tight"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {item.categoryName || item.badge}
-              </span>
-              <p
-                className="truncate text-[12.5px] font-medium leading-snug group-hover:opacity-75"
-                style={{ color: 'var(--text)' }}
-              >
-                {item.title}
-              </p>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </section>
-  )
+  return <ContinueViewingStripClient initialItems={recentHistory} />
 }
