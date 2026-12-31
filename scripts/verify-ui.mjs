@@ -1509,7 +1509,7 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] header/main/footer 1440px baseline aligned', JSON.stringify(alignCheck))
     }
 
-    // Assert /articles PC is a clean 3-column full-row grid with no top lead banner + flush-left breadcrumb
+    // Assert /articles PC is a clean 3-column full-row grid with no top lead banner & no default-state breadcrumb
     await page.goto(`${BASE_URL}/articles`, { waitUntil: 'networkidle' })
     const articlesListCheck = await page.evaluate(() => {
       const mainEl = document.querySelector('main')
@@ -1528,8 +1528,6 @@ async function runFrontendPolishSuite(browser, token) {
       const gridCols = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).filter(Boolean).length
       const cardCount = grid.children.length
       const mobileHidden = !mobileList || getComputedStyle(mobileList).display === 'none'
-      const bcRect = breadcrumb ? breadcrumb.getBoundingClientRect() : null
-      const bcAligned = Boolean(bcRect && bcRect.width > 0 && Math.abs(bcRect.left - contentLeft) <= 4)
       const gridAligned =
         Math.abs(gridRect.left - contentLeft) <= 4 && Math.abs(gridRect.right - contentRight) <= 4
       return {
@@ -1540,19 +1538,19 @@ async function runFrontendPolishSuite(browser, token) {
           cardCount % 3 === 0 &&
           gridAligned &&
           mobileHidden &&
-          bcAligned,
+          !breadcrumb,
         hasBanner: Boolean(banner),
         gridCols,
         cardCount,
         gridAligned,
         mobileHidden,
-        bcAligned,
+        hasDefaultBreadcrumb: Boolean(breadcrumb),
       }
     })
     if (articlesListCheck.ok) {
-      pass('[Desktop-1440] /articles 3-col full-row grid (no banner) & aligned breadcrumb', JSON.stringify(articlesListCheck))
+      pass('[Desktop-1440] /articles 3-col full-row grid (no banner, no default breadcrumb)', JSON.stringify(articlesListCheck))
     } else {
-      fail('[Desktop-1440] /articles 3-col full-row grid (no banner) & aligned breadcrumb', JSON.stringify(articlesListCheck))
+      fail('[Desktop-1440] /articles 3-col full-row grid (no banner, no default breadcrumb)', JSON.stringify(articlesListCheck))
     }
 
     // Assert /articles/[slug] PC full-width 1440px left-main right-sidebar alignment, breadcrumb & no isolated back button
@@ -2010,7 +2008,7 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /categories no breadcrumb/title overlap & 4-col gallery cards', JSON.stringify(categoriesPageCheck))
     }
 
-    // Assert /categories/[slug] PC simplified breadcrumb, light banner (56x56 thumb), no duplicate top-right stats & full-width 3-col articles
+    // Assert /categories/[slug] PC open editorial header (no gray box), 3:4 portrait thumb (64x84), switcher dropdown & full-width 3-col articles
     if (categorySlug) {
       await page.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, {
         waitUntil: 'networkidle',
@@ -2021,10 +2019,11 @@ async function runFrontendPolishSuite(browser, token) {
         const articlesGrid = document.querySelector('[data-testid="category-articles-grid"]')
         const mobileList = document.querySelector('[data-testid="category-articles-mobile-list"]')
         const oldStats = document.querySelector('[data-testid="category-stats"]')
-        const banner = document.querySelector('[data-testid="category-hero-banner"]')
+        const oldBanner = document.querySelector('[data-testid="category-hero-banner"]')
+        const heroHeader = document.querySelector('[data-testid="category-hero-header"]')
         const thumb = document.querySelector('[data-testid="category-hero-thumb"]')
-        if (!mainEl || !breadcrumb || !articlesGrid || !banner || !thumb) {
-          return { ok: false, reason: 'missing main/breadcrumb/category-articles-grid/banner/thumb' }
+        if (!mainEl || !breadcrumb || !articlesGrid || !heroHeader || !thumb) {
+          return { ok: false, reason: 'missing main/breadcrumb/category-articles-grid/heroHeader/thumb' }
         }
         const mainCs = getComputedStyle(mainEl)
         const mainRect = mainEl.getBoundingClientRect()
@@ -2047,23 +2046,37 @@ async function runFrontendPolishSuite(browser, token) {
         const viewAllLinks = Array.from(mainEl.querySelectorAll('a')).filter((a) =>
           (a.textContent || '').includes('查看全部'),
         ).length
-        const thumbOk = Math.abs(thumbRect.width - 56) <= 2 && Math.abs(thumbRect.height - 56) <= 2
+        const thumbOk = Math.abs(thumbRect.width - 64) <= 2 && Math.abs(thumbRect.height - 84) <= 2
+        const heroBg = getComputedStyle(heroHeader).backgroundColor
+        const noGrayBox = !oldBanner && (heroBg === 'rgba(0, 0, 0, 0)' || heroBg === 'transparent')
         return {
-          ok: bcOk && agCols === 3 && fullWidthAligned && mobileHidden && viewAllLinks >= 3 && !oldStats && thumbOk,
+          ok: bcOk && agCols === 3 && fullWidthAligned && mobileHidden && viewAllLinks >= 3 && !oldStats && thumbOk && noGrayBox,
           bcItems,
           agCols,
           thumbW: Math.round(thumbRect.width),
           thumbH: Math.round(thumbRect.height),
           hasOldStats: Boolean(oldStats),
+          noGrayBox,
           fullWidthAligned,
           mobileHidden,
           viewAllLinks,
         }
       }, categoryName)
-      if (catCheck.ok) {
-        pass('[Desktop-1440] /categories/[slug] light banner (56x56), no duplicate stats & full-width 3-col articles', JSON.stringify(catCheck))
+      const switcherBtn = page.locator('[data-testid="category-switcher-trigger"]:visible').first()
+      let switcherOk = false
+      if (await switcherBtn.isVisible().catch(() => false)) {
+        await switcherBtn.click()
+        const menu = page.locator('[data-testid="category-switcher-menu"]').first()
+        await menu.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
+        const hasAllLink = await page.locator('[data-testid="category-switcher-all"]').first().isVisible().catch(() => false)
+        const menuItemsCount = await menu.locator('a[role="menuitem"]').count().catch(() => 0)
+        switcherOk = hasAllLink && menuItemsCount >= 1
+        await page.keyboard.press('Escape')
+      }
+      if (catCheck.ok && switcherOk) {
+        pass('[Desktop-1440] /categories/[slug] open header (no gray box), 3:4 thumb (64x84), switcher & 3-col articles', JSON.stringify({ ...catCheck, switcherOk }))
       } else {
-        fail('[Desktop-1440] /categories/[slug] light banner (56x56), no duplicate stats & full-width 3-col articles', JSON.stringify(catCheck))
+        fail('[Desktop-1440] /categories/[slug] open header (no gray box), 3:4 thumb (64x84), switcher & 3-col articles', JSON.stringify({ ...catCheck, switcherOk }))
       }
     }
 
@@ -2115,7 +2128,7 @@ async function runFrontendPolishSuite(browser, token) {
       fail('[Desktop-1440] /notifications 1440px 2-col layout (240px sidebar + min-h-420px card)', JSON.stringify(notifPcCheck))
     }
 
-    // Assert unified 3-channel headers (/photosets, /videos, /articles), unit counts, subtitle & dynamic category/tag linkage
+    // Assert unified 3-channel pure-text editorial headers (/photosets, /videos, /articles): no icons, conditional breadcrumb, unit counts & dynamic category/tag linkage
     for (const ch of [
       { path: '/photosets', title: '写真', unit: '套', expectAction: '模特专栏' },
       { path: '/videos', title: '视频', unit: '部', expectAction: '模特专栏' },
@@ -2124,16 +2137,18 @@ async function runFrontendPolishSuite(browser, token) {
       await page.goto(`${BASE_URL}${ch.path}`, { waitUntil: 'networkidle' })
       const chCheck = await page.evaluate((cfg) => {
         const header = document.querySelector('[data-testid="channel-header"]')
-        const h1Text = (header?.querySelector('h1')?.textContent || '').trim()
+        const h1 = header?.querySelector('h1')
+        const h1Text = (h1?.textContent || '').trim()
         const countText = (document.querySelector('[data-testid="channel-total-count"]')?.textContent || '').trim()
         const subtitle = document.querySelector('[data-testid="channel-subtitle"]')
         const subtitleVisible = Boolean(subtitle && subtitle.getBoundingClientRect().height > 0)
         const actionEl = document.querySelector('[data-testid="channel-header-action"]')
         const actionText = (actionEl?.textContent || '').trim()
-        const headerText = (header?.textContent || '').trim()
-        const hasRedundantCapsules = ['人像写真', '全部图集', '全部视频', '栏目列表', '标签统计'].some((w) =>
-          headerText.includes(w),
-        )
+        const actionBorderless = !actionEl || parseFloat(getComputedStyle(actionEl).borderTopWidth || '0') === 0
+        // No SVG icons in header title block (excluding actionLink)
+        const titleContainer = h1?.parentElement?.parentElement
+        const titleSvgs = titleContainer ? titleContainer.querySelectorAll('svg').length : 0
+        const hasBreadcrumb = Boolean(document.querySelector('[data-testid="breadcrumb"]'))
         const tagsPanelVisible = Boolean(document.querySelector('[data-testid="channel-tags-panel"]'))
         return {
           ok:
@@ -2141,74 +2156,114 @@ async function runFrontendPolishSuite(browser, token) {
             h1Text === cfg.title &&
             countText.endsWith(cfg.unit) &&
             subtitleVisible &&
+            titleSvgs === 0 &&
+            !hasBreadcrumb &&
+            actionBorderless &&
             (cfg.expectAction ? actionText === cfg.expectAction : !actionEl) &&
-            !hasRedundantCapsules &&
             !tagsPanelVisible,
           h1Text,
           countText,
           subtitleVisible,
+          titleSvgs,
+          hasBreadcrumb,
           actionText,
-          hasRedundantCapsules,
+          actionBorderless,
           tagsPanelVisible,
         }
       }, ch)
       if (chCheck.ok) {
-        pass(`[Desktop-1440] ${ch.path} channel header (icon, unit, subtitle) & collapsed tags`, JSON.stringify(chCheck))
+        pass(`[Desktop-1440] ${ch.path} pure-text editorial header (no icon, no default breadcrumb) & collapsed tags`, JSON.stringify(chCheck))
       } else {
-        fail(`[Desktop-1440] ${ch.path} channel header (icon, unit, subtitle) & collapsed tags`, JSON.stringify(chCheck))
+        fail(`[Desktop-1440] ${ch.path} pure-text editorial header (no icon, no default breadcrumb) & collapsed tags`, JSON.stringify(chCheck))
       }
 
-      // Dynamic category header linkage
+      // Dynamic category header linkage (no "· 写真" suffix, breadcrumb shown)
       if (categorySlug && categoryName) {
         await page.goto(`${BASE_URL}${ch.path}?category=${encodeURIComponent(categorySlug)}`, {
           waitUntil: 'networkidle',
         })
         const catDyn = await page.evaluate(
           ({ expectedH1, expectedUnit }) => {
-            const h1Text = (document.querySelector('[data-testid="channel-header"] h1')?.textContent || '').trim()
+            const h1 = document.querySelector('[data-testid="channel-header"] h1')
+            const h1Text = (h1?.textContent || '').trim()
             const countText = (document.querySelector('[data-testid="channel-total-count"]')?.textContent || '').trim()
-            const subText = (document.querySelector('[data-testid="channel-subtitle"]')?.textContent || '').trim()
+            const hasBreadcrumb = Boolean(document.querySelector('[data-testid="breadcrumb-desktop"]'))
+            const titleSvgs = h1?.parentElement ? h1.parentElement.querySelectorAll('svg').length : 0
             return {
-              ok: h1Text === expectedH1 && countText.endsWith(expectedUnit) && subText.length > 0,
+              ok: h1Text === expectedH1 && countText.endsWith(expectedUnit) && hasBreadcrumb && titleSvgs === 0,
               h1Text,
               countText,
-              subText,
+              hasBreadcrumb,
+              titleSvgs,
             }
           },
-          { expectedH1: `${categoryName} · ${ch.title}`, expectedUnit: ch.unit },
+          { expectedH1: categoryName, expectedUnit: ch.unit },
         )
         if (catDyn.ok) {
-          pass(`[Desktop-1440] ${ch.path}?category dynamic header title`, JSON.stringify(catDyn))
+          pass(`[Desktop-1440] ${ch.path}?category clean title (no channel suffix) & breadcrumb`, JSON.stringify(catDyn))
         } else {
-          fail(`[Desktop-1440] ${ch.path}?category dynamic header title`, JSON.stringify(catDyn))
+          fail(`[Desktop-1440] ${ch.path}?category clean title (no channel suffix) & breadcrumb`, JSON.stringify(catDyn))
         }
       }
 
-      // Dynamic tag + category header linkage
+      // Dynamic tag-only header linkage (# tagName, no icon box, breadcrumb shown)
       if (seededTagSlug && seededTagName) {
-        const query = categorySlug
-          ? `category=${encodeURIComponent(categorySlug)}&tag=${encodeURIComponent(seededTagSlug)}`
-          : `tag=${encodeURIComponent(seededTagSlug)}`
-        await page.goto(`${BASE_URL}${ch.path}?${query}`, { waitUntil: 'networkidle' })
-        const tagDyn = await page.evaluate(
-          ({ expectedH1, expectedUnit, expectedCat }) => {
-            const h1Text = (document.querySelector('[data-testid="channel-header"] h1')?.textContent || '').trim()
+        await page.goto(`${BASE_URL}${ch.path}?tag=${encodeURIComponent(seededTagSlug)}`, {
+          waitUntil: 'networkidle',
+        })
+        const tagOnlyDyn = await page.evaluate(
+          ({ expectedTag, expectedUnit }) => {
+            const h1 = document.querySelector('[data-testid="channel-header"] h1')
+            const h1Text = (h1?.textContent || '').replace(/\s+/g, ' ').trim()
             const countText = (document.querySelector('[data-testid="channel-total-count"]')?.textContent || '').trim()
-            const subText = (document.querySelector('[data-testid="channel-subtitle"]')?.textContent || '').trim()
-            const catMentioned = !expectedCat || subText.includes(expectedCat)
+            const hasBreadcrumb = Boolean(document.querySelector('[data-testid="breadcrumb-desktop"]'))
+            const titleSvgs = h1?.parentElement ? h1.parentElement.querySelectorAll('svg').length : 0
+            const hasClearBtn = Boolean(document.querySelector('[data-testid="channel-tags-clear"]'))
             return {
-              ok: h1Text === expectedH1 && countText.endsWith(expectedUnit) && catMentioned,
+              ok:
+                h1Text === `#${expectedTag}` || h1Text === `# ${expectedTag}`
+                  ? countText.endsWith(expectedUnit) && hasBreadcrumb && titleSvgs === 0 && hasClearBtn
+                  : false,
               h1Text,
               countText,
-              subText,
+              hasBreadcrumb,
+              titleSvgs,
+              hasClearBtn,
             }
           },
-          { expectedH1: `# ${seededTagName}`, expectedUnit: ch.unit, expectedCat: categoryName },
+          { expectedTag: seededTagName, expectedUnit: ch.unit },
         )
-        if (tagDyn.ok) {
-          pass(`[Desktop-1440] ${ch.path}?tag dynamic header title & subtitle`, JSON.stringify(tagDyn))
+        if (tagOnlyDyn.ok) {
+          pass(`[Desktop-1440] ${ch.path}?tag pure-text #tag header & clear button`, JSON.stringify(tagOnlyDyn))
         } else {
-          fail(`[Desktop-1440] ${ch.path}?tag dynamic header title & subtitle`, JSON.stringify(tagDyn))
+          fail(`[Desktop-1440] ${ch.path}?tag pure-text #tag header & clear button`, JSON.stringify(tagOnlyDyn))
+        }
+      }
+
+      // Dynamic category + tag combined linkage (title = categoryName + removable tag chip)
+      if (categorySlug && categoryName && seededTagSlug && seededTagName) {
+        await page.goto(
+          `${BASE_URL}${ch.path}?category=${encodeURIComponent(categorySlug)}&tag=${encodeURIComponent(seededTagSlug)}`,
+          { waitUntil: 'networkidle' },
+        )
+        const bothDyn = await page.evaluate(
+          ({ expectedCat, expectedTag, expectedUnit }) => {
+            const h1Text = (document.querySelector('[data-testid="channel-header"] h1')?.textContent || '').trim()
+            const chipText = (document.querySelector('[data-testid="channel-header-tag-chip"]')?.textContent || '').trim()
+            const countText = (document.querySelector('[data-testid="channel-total-count"]')?.textContent || '').trim()
+            return {
+              ok: h1Text === expectedCat && chipText.includes(expectedTag) && countText.endsWith(expectedUnit),
+              h1Text,
+              chipText,
+              countText,
+            }
+          },
+          { expectedCat: categoryName, expectedTag: seededTagName, expectedUnit: ch.unit },
+        )
+        if (bothDyn.ok) {
+          pass(`[Desktop-1440] ${ch.path}?category&tag title + removable tag chip`, JSON.stringify(bothDyn))
+        } else {
+          fail(`[Desktop-1440] ${ch.path}?category&tag title + removable tag chip`, JSON.stringify(bothDyn))
         }
       }
     }
@@ -2549,6 +2604,92 @@ async function runFrontendPolishSuite(browser, token) {
           `[Frontend ${vp.name}px] light & dark zero horizontal overflow`,
           overflowIssues.join(', '),
         )
+      }
+
+      // 4-viewport verification: Home ContinueViewingStrip category label & object-top
+      await vpPage.goto(`${BASE_URL}/`, { waitUntil: 'networkidle' })
+      const homeHistoryCheck = await vpPage.evaluate((expectedCat) => {
+        const strip = document.querySelector('[data-testid="continue-viewing-strip"]')
+        const overflow = document.documentElement.scrollWidth - window.innerWidth
+        if (!strip) return { ok: false, reason: 'missing continue-viewing-strip', overflow }
+        const labels = Array.from(strip.querySelectorAll('[data-testid="continue-viewing-label"]')).map((el) =>
+          (el.textContent || '').trim(),
+        )
+        const imgs = Array.from(strip.querySelectorAll('img'))
+        const allObjectTop = imgs.every((img) => {
+          const pos = getComputedStyle(img).objectPosition || ''
+          return pos.includes('0%') || pos.includes('top') || pos.includes('50% 0%')
+        })
+        const hasCatLabel = expectedCat ? labels.some((l) => l === expectedCat) : labels.length > 0
+        return {
+          ok: overflow <= 2 && labels.length > 0 && hasCatLabel && allObjectTop,
+          labels,
+          allObjectTop,
+          overflow,
+        }
+      }, categoryName)
+      if (homeHistoryCheck.ok) {
+        pass(`[Frontend ${vp.name}px] / ContinueViewing shows category name & object-top`, JSON.stringify(homeHistoryCheck))
+      } else {
+        fail(`[Frontend ${vp.name}px] / ContinueViewing shows category name & object-top`, JSON.stringify(homeHistoryCheck))
+      }
+
+      // 4-viewport verification: /categories/[slug] open header (no gray box), 3:4 cover & switcher
+      if (categorySlug) {
+        await vpPage.goto(`${BASE_URL}/categories/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
+        const vpCatCheck = await vpPage.evaluate((isMobileVp) => {
+          const oldBanner = document.querySelector('[data-testid="category-hero-banner"]')
+          const heroHeader = document.querySelector('[data-testid="category-hero-header"]')
+          const thumb = document.querySelector('[data-testid="category-hero-thumb"]')
+          const overflow = document.documentElement.scrollWidth - window.innerWidth
+          if (!heroHeader || !thumb) return { ok: false, reason: 'missing heroHeader/thumb', overflow }
+          const rect = thumb.getBoundingClientRect()
+          const expectedW = isMobileVp ? 48 : 64
+          const expectedH = isMobileVp ? 64 : 84
+          const thumbOk = Math.abs(rect.width - expectedW) <= 2 && Math.abs(rect.height - expectedH) <= 2
+          return {
+            ok: !oldBanner && thumbOk && overflow <= 2,
+            thumbW: Math.round(rect.width),
+            thumbH: Math.round(rect.height),
+            overflow,
+          }
+        }, vp.width < 640)
+        const vpSwitcher = vpPage.locator('[data-testid="category-switcher-trigger"]:visible').first()
+        let vpSwitcherOk = false
+        if (await vpSwitcher.isVisible().catch(() => false)) {
+          await vpSwitcher.click()
+          const menu = vpPage.locator('[data-testid="category-switcher-menu"]').first()
+          await menu.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
+          vpSwitcherOk = await vpPage.locator('[data-testid="category-switcher-all"]').first().isVisible().catch(() => false)
+          await vpPage.keyboard.press('Escape')
+        }
+        if (vpCatCheck.ok && vpSwitcherOk) {
+          pass(`[Frontend ${vp.name}px] /categories/[slug] open header, 3:4 cover & switcher`, JSON.stringify({ ...vpCatCheck, vpSwitcherOk }))
+        } else {
+          fail(`[Frontend ${vp.name}px] /categories/[slug] open header, 3:4 cover & switcher`, JSON.stringify({ ...vpCatCheck, vpSwitcherOk }))
+        }
+      }
+
+      // 4-viewport verification: /photosets, /videos, /articles pure-text header & compact filter controls
+      for (const chPath of ['/photosets', '/videos', '/articles']) {
+        await vpPage.goto(`${BASE_URL}${chPath}`, { waitUntil: 'networkidle' })
+        const vpChCheck = await vpPage.evaluate(() => {
+          const header = document.querySelector('[data-testid="channel-header"]')
+          const h1 = header?.querySelector('h1')
+          const titleSvgs = h1?.parentElement?.parentElement?.querySelectorAll('svg').length ?? 0
+          const filterBar = document.querySelector('[data-testid="channel-filter-bar"]')
+          const overflow = document.documentElement.scrollWidth - window.innerWidth
+          return {
+            ok: Boolean(header && filterBar) && titleSvgs === 0 && overflow <= 2,
+            titleSvgs,
+            overflow,
+          }
+        })
+        if (vpChCheck.ok) {
+          pass(`[Frontend ${vp.name}px] ${chPath} pure-text header & filter bar no overflow`, JSON.stringify(vpChCheck))
+        } else {
+          fail(`[Frontend ${vp.name}px] ${chPath} pure-text header & filter bar no overflow`, JSON.stringify(vpChCheck))
+        }
       }
 
       // Mobile (375px): /articles compact left-text right-image rows + detail compact breadcrumb
