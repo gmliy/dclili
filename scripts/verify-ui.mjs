@@ -5654,8 +5654,20 @@ async function runAuthNavAndIntegrationsRegressionSuite(browser, token) {
       }
 
       // 7) 退出后再次进入登录页：自动回填上次登录邮箱（退出登录不清除该键）
+      // 登录页表单位于 Suspense 边界内（useSearchParams），受控输入的回填值在挂载 effect 提交
+      // setState 之后才写入 DOM，这里显式等待回填生效，避免 hydration 竞态误报
       await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 })
       await page.waitForSelector('#login-email', { timeout: 15000 })
+      await page
+        .waitForFunction(
+          (expected) => {
+            const el = document.querySelector('#login-email')
+            return Boolean(el && el.value === expected)
+          },
+          testEmail,
+          { timeout: 15000 },
+        )
+        .catch(() => {})
       const prefilled = await page.inputValue('#login-email')
       if (prefilled === testEmail) pass(`${label} login page prefills last account after logout`)
       else fail(`${label} login page prefills last account after logout`, `inputValue="${prefilled}"`)
