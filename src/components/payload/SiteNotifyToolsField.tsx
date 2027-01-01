@@ -96,8 +96,12 @@ export function SiteNotifyToolsField() {
     return () => window.clearTimeout(timer)
   }, [audience, userQuery])
 
-  const handleBroadcast = async (e: React.FormEvent) => {
-    e.preventDefault()
+  // 注意：本组件渲染在 Payload 后台的全局编辑 <form> 内部。
+  // 严禁再嵌套 <form> 或使用 type="submit" 按钮——浏览器解析 SSR HTML 时会丢弃嵌套 form 标签
+  // （内层 </form> 会提前闭合外层 Payload 表单），导致点击事件被外层表单接管、按钮「点了没反应」。
+  // 统一使用 type="button" + onClick（与 SiteSeoToolsField 一致）。
+  const handleBroadcast = async () => {
+    if (busy) return
     if (audience === 'single' && !selectedUser) {
       setNotice({ type: 'err', text: '请先搜索并选中目标用户' })
       return
@@ -135,8 +139,8 @@ export function SiteNotifyToolsField() {
     }
   }
 
-  const handleTestEmail = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleTestEmail = async () => {
+    if (busy) return
     if (!testEmailTo.trim()) {
       setNotice({ type: 'err', text: '请输入收件邮箱地址' })
       return
@@ -163,7 +167,9 @@ export function SiteNotifyToolsField() {
   }
 
   return (
-    <div className="dc-admin-embed space-y-5">
+    // pb-28：移动端（<768px）后台底部固定「保存」栏会悬浮遮挡内容，
+    // 为本 Tab 预留足够底部留白，确保「发信通道测试」输入框与按钮完整可见可点
+    <div className="dc-admin-embed space-y-5 pb-28 md:pb-6" data-testid="site-notify-tools">
       {notice ? (
         <div className={`dc-list-toolbar__notice ${notice.type === 'ok' ? 'is-ok' : 'is-err'}`}>
           <span>{notice.text}</span>
@@ -189,7 +195,7 @@ export function SiteNotifyToolsField() {
           向全站用户、VIP 会员、普通会员或指定单个用户推送站内消息，发送后即时到达用户消息中心。
         </p>
 
-        <form onSubmit={(e) => void handleBroadcast(e)} className="space-y-3">
+        <div className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -223,6 +229,7 @@ export function SiteNotifyToolsField() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="例如：系统升级完成公告"
+                data-testid="notify-title-input"
                 className="h-9 w-full rounded-[6px] border px-2.5 text-xs"
                 style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
               />
@@ -336,20 +343,23 @@ export function SiteNotifyToolsField() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="输入站内通知正文内容..."
+              data-testid="notify-message-input"
               className="w-full rounded-[6px] border p-2.5 text-xs"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
             />
           </div>
 
           <button
-            type="submit"
+            type="button"
             disabled={busy === 'broadcast'}
+            onClick={() => void handleBroadcast()}
+            data-testid="notify-send-btn"
             className="dc-list-toolbar__btn dc-list-toolbar__btn--primary"
           >
             {busy === 'broadcast' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
             <span>{busy === 'broadcast' ? '发送中...' : '发送站内通知'}</span>
           </button>
-        </form>
+        </div>
       </div>
 
       <div className="dc-list-toolbar__panel space-y-2.5" data-testid="recent-broadcast-history">
@@ -405,24 +415,27 @@ export function SiteNotifyToolsField() {
             发信通道测试
           </h3>
         </div>
-        <form onSubmit={(e) => void handleTestEmail(e)} className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <input
             type="email"
             value={testEmailTo}
             onChange={(e) => setTestEmailTo(e.target.value)}
             placeholder="输入测试收件邮箱，如 admin@example.com"
+            data-testid="email-test-input"
             className="h-9 flex-1 rounded-[6px] border px-2.5 text-xs"
             style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
           />
           <button
-            type="submit"
+            type="button"
             disabled={busy === 'email'}
+            onClick={() => void handleTestEmail()}
+            data-testid="email-test-btn"
             className="dc-list-toolbar__btn"
           >
             {busy === 'email' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
             <span>{busy === 'email' ? '发送中...' : '发送测试邮件'}</span>
           </button>
-        </form>
+        </div>
       </div>
     </div>
   )
