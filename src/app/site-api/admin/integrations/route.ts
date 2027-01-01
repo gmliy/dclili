@@ -188,17 +188,19 @@ async function buildAdminIntegrationsPayload() {
       s3: envHasS3,
     },
     values: {
-      emailEnabled: emailHasCredentials ? doc?.emailEnabled !== false : Boolean(doc?.emailEnabled && adminHasResend || adminHasSmtp),
+      // 启用开关一律回传数据库中的真实保存值：旧实现按「凭据是否齐全」折算 false，
+      // 一旦凭据短暂不可读（缓存/解密失败），前端拿到的 false 会在下次保存时把已启用的开关写回关闭
+      emailEnabled: doc?.emailEnabled !== false,
       smtpFrom: doc?.smtpFrom || '',
       smtpHost: doc?.smtpHost || '',
       smtpPort: typeof doc?.smtpPort === 'number' && Number.isFinite(doc.smtpPort) ? doc.smtpPort : 465,
       smtpSecure: doc?.smtpSecure || 'auto',
       smtpUser: doc?.smtpUser || '',
-      stripeEnabled: stripeHasCredentials ? doc?.stripeEnabled !== false : false,
-      epayEnabled: epayHasCredentials ? doc?.epayEnabled !== false : false,
+      stripeEnabled: doc?.stripeEnabled !== false,
+      epayEnabled: doc?.epayEnabled !== false,
       epayApiUrl: doc?.epayApiUrl || '',
       epayPid: doc?.epayPid || '',
-      turnstileEnabled: turnstileHasCredentials ? doc?.turnstileEnabled !== false : false,
+      turnstileEnabled: doc?.turnstileEnabled !== false,
       turnstileSiteKey: doc?.turnstileSiteKey || '',
       s3Enabled: Boolean(doc?.s3Enabled),
       s3Bucket: doc?.s3Bucket || '',
@@ -328,13 +330,46 @@ export async function POST(request: Request) {
       )
     }
 
-    const v = body.values || {}
+    const v = (
+      body.values && typeof body.values === 'object' && !Array.isArray(body.values) ? body.values : {}
+    ) as Record<string, unknown>
     const s = body.secrets || {}
     const clearSet = new Set<string>(Array.isArray(body.clearSecrets) ? body.clearSecrets : [])
 
-    const epayApiUrl = typeof v.epayApiUrl === 'string' ? v.epayApiUrl.trim().replace(/\/+$/, '') : ''
-    const s3Endpoint = typeof v.s3Endpoint === 'string' ? v.s3Endpoint.trim().replace(/\/+$/, '') : ''
-    const s3PublicUrl = typeof v.s3PublicUrl === 'string' ? v.s3PublicUrl.trim().replace(/\/+$/, '') : ''
+    // 先读取现有文档：客户端未携带（或携带了非法类型）的字段一律沿用数据库原值。
+    // 旧实现对缺失键默认写 ''/false，部分或陈旧的 values 对象会整文档覆盖，
+    // 导致其他 Tab 的明文字段被清空、启用开关被重置（审计日志可见 smtpHost/smtpUser/turnstileSiteKey 被写空）。
+    const existing = await getSystemIntegrationsDoc(true)
+    const prev = (existing || {}) as Record<string, unknown>
+
+    const prevText = (key: string): string => (typeof prev[key] === 'string' ? (prev[key] as string) : '')
+    const pickText = (key: string, transform?: (raw: string) => string): string => {
+      const raw = v[key]
+      if (typeof raw === 'string') {
+        const trimmed = raw.trim()
+        return transform ? transform(trimmed) : trimmed
+      }
+      return prevText(key)
+    }
+    const pickBool = (key: string): boolean | undefined => {
+      const raw = v[key]
+      if (typeof raw === 'boolean') return raw
+      if (typeof prev[key] === 'boolean') return prev[key] as boolean
+      return undefined
+    }
+    const pickNumber = (key: string, min: number, max: number, defaultValue: number): number => {
+      const clamp = (n: number) => Math.min(Math.max(Math.floor(n), min), max)
+      const raw = v[key]
+      if (typeof raw === 'number' && Number.isFinite(raw)) return clamp(raw)
+      const prevVal = prev[key]
+      if (typeof prevVal === 'number' && Number.isFinite(prevVal)) return clamp(prevVal)
+      return defaultValue
+    }
+    const trimTrailingSlash = (raw: string) => raw.replace(/\/+$/, '')
+
+    const epayApiUrl = pickText('epayApiUrl', trimTrailingSlash)
+    const s3Endpoint = pickText('s3Endpoint', trimTrailingSlash)
+    const s3PublicUrl = pickText('s3PublicUrl', trimTrailingSlash)
 
     if (!isValidHttpUrl(epayApiUrl)) {
       return NextResponse.json({ error: '易支付网关地址格式无效，需以 http:// 或 https:// 开头' }, { status: 400 })
@@ -359,28 +394,42 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '公开 CDN 域名格式无效，需以 http:// 或 https:// 开头' }, { status: 400 })
     }
 
-    const existing = await getSystemIntegrationsDoc(true)
+    const smtpSecureRaw = v.smtpSecure
+    const smtpSecure =
+      smtpSecureRaw === 'true' || smtpSecureRaw === 'false' || smtpSecureRaw === 'auto'
+        ? smtpSecureRaw
+        : prev.smtpSecure === 'true' || prev.smtpSecure === 'false' || prev.smtpSecure === 'auto'
+          ? prev.smtpSecure
+          : 'auto'
+
+    // 合并语义：显式提供的值优先，其次沿用数据库原值；开关类字段双方都缺失时不写入（保持列默认值）
     const nextData: Record<string, unknown> = {
-      emailEnabled: v.emailEnabled === true,
-      smtpFrom: typeof v.smtpFrom === 'string' ? v.smtpFrom.trim() : '',
-      smtpHost: typeof v.smtpHost === 'string' ? v.smtpHost.trim() : '',
-      smtpPort: Math.min(Math.max(Number(v.smtpPort) || 465, 1), 65535),
-      smtpSecure: v.smtpSecure === 'true' || v.smtpSecure === 'false' ? v.smtpSecure : 'auto',
-      smtpUser: typeof v.smtpUser === 'string' ? v.smtpUser.trim() : '',
-      stripeEnabled: v.stripeEnabled === true,
-      epayEnabled: v.epayEnabled === true,
+      smtpFrom: pickText('smtpFrom'),
+      smtpHost: pickText('smtpHost'),
+      smtpPort: pickNumber('smtpPort', 1, 65535, 465),
+      smtpSecure,
+      smtpUser: pickText('smtpUser'),
       epayApiUrl,
-      epayPid: typeof v.epayPid === 'string' ? v.epayPid.trim() : '',
-      turnstileEnabled: v.turnstileEnabled === true,
-      turnstileSiteKey: typeof v.turnstileSiteKey === 'string' ? v.turnstileSiteKey.trim() : '',
-      s3Enabled: Boolean(v.s3Enabled),
-      s3Bucket: typeof v.s3Bucket === 'string' ? v.s3Bucket.trim() : '',
-      s3Region: typeof v.s3Region === 'string' && v.s3Region.trim() ? v.s3Region.trim() : 'auto',
+      epayPid: pickText('epayPid'),
+      turnstileSiteKey: pickText('turnstileSiteKey'),
+      s3Bucket: pickText('s3Bucket'),
+      s3Region: pickText('s3Region') || 'auto',
       s3Endpoint,
-      s3AccessKeyId: typeof v.s3AccessKeyId === 'string' ? v.s3AccessKeyId.trim() : '',
+      s3AccessKeyId: pickText('s3AccessKeyId'),
       s3PublicUrl,
-      s3SignedUrls: Boolean(v.s3SignedUrls),
-      s3SignedUrlTtl: Math.min(Math.max(Number(v.s3SignedUrlTtl) || 900, 60), 86400),
+      s3SignedUrlTtl: pickNumber('s3SignedUrlTtl', 60, 86400, 900),
+    }
+    for (const [key, value] of [
+      ['emailEnabled', pickBool('emailEnabled')],
+      ['stripeEnabled', pickBool('stripeEnabled')],
+      ['epayEnabled', pickBool('epayEnabled')],
+      ['turnstileEnabled', pickBool('turnstileEnabled')],
+      ['s3Enabled', pickBool('s3Enabled')],
+      ['s3SignedUrls', pickBool('s3SignedUrls')],
+    ] as Array<[string, boolean | undefined]>) {
+      if (value !== undefined) {
+        nextData[key] = value
+      }
     }
 
     for (const key of SECRET_KEYS) {
@@ -389,44 +438,90 @@ export async function POST(request: Request) {
       } else if (typeof s[key] === 'string' && s[key]!.trim().length > 0) {
         nextData[key] = encryptSecret(s[key]!.trim())
       } else {
-        const prev = existing ? (existing as Record<string, unknown>)[key] : ''
-        nextData[key] = typeof prev === 'string' ? prev : ''
+        const prevSecretValue = prev[key]
+        nextData[key] = typeof prevSecretValue === 'string' ? prevSecretValue : ''
       }
     }
 
-    // 防呆校验：启用支付 / 人机验证 / 对象存储时禁止密钥为空
-    const finalStripeSecret = decryptSecret(String(nextData.stripeSecretKey || '')) || (process.env.STRIPE_SECRET_KEY || '').trim()
-    const finalStripeWebhook = decryptSecret(String(nextData.stripeWebhookSecret || '')) || (process.env.STRIPE_WEBHOOK_SECRET || '').trim()
-    if (nextData.stripeEnabled === true && (!finalStripeSecret || !finalStripeWebhook)) {
+    // 防呆校验：启用支付 / 人机验证 / 对象存储时禁止密钥为空。
+    // 仅拦截「新启用或缺钥恶化」的保存；若数据库本就处于「已启用但缺钥」的历史状态，
+    // 放行原样回存（运行时有效配置会自动禁用该服务），避免管理员被旧状态锁死无法保存其他字段。
+    const envStripeSecret = (process.env.STRIPE_SECRET_KEY || '').trim()
+    const envStripeWebhook = (process.env.STRIPE_WEBHOOK_SECRET || '').trim()
+    const finalStripeSecret = decryptSecret(String(nextData.stripeSecretKey || '')) || envStripeSecret
+    const finalStripeWebhook = decryptSecret(String(nextData.stripeWebhookSecret || '')) || envStripeWebhook
+    const prevStripeKeysOk = Boolean(
+      (decryptSecret(String(prev.stripeSecretKey || '')) || envStripeSecret) &&
+        (decryptSecret(String(prev.stripeWebhookSecret || '')) || envStripeWebhook),
+    )
+    if (
+      nextData.stripeEnabled === true &&
+      (!finalStripeSecret || !finalStripeWebhook) &&
+      !(prev.stripeEnabled === true && !prevStripeKeysOk)
+    ) {
       return NextResponse.json(
         { error: '启用 Stripe 在线支付前，请先填写 Stripe Secret Key 与 Webhook Secret' },
         { status: 400, headers: PRIVATE_NO_STORE },
       )
     }
 
-    const finalEpayUrl = String(nextData.epayApiUrl || '') || (process.env.EPAY_API_URL || '').trim()
-    const finalEpayPid = String(nextData.epayPid || '') || (process.env.EPAY_PID || '').trim()
-    const finalEpayKey = decryptSecret(String(nextData.epayKey || '')) || (process.env.EPAY_KEY || '').trim()
-    if (nextData.epayEnabled === true && (!finalEpayUrl || !finalEpayPid || !finalEpayKey)) {
+    const envEpayUrl = (process.env.EPAY_API_URL || '').trim()
+    const envEpayPid = (process.env.EPAY_PID || '').trim()
+    const envEpayKey = (process.env.EPAY_KEY || '').trim()
+    const finalEpayUrl = String(nextData.epayApiUrl || '') || envEpayUrl
+    const finalEpayPid = String(nextData.epayPid || '') || envEpayPid
+    const finalEpayKey = decryptSecret(String(nextData.epayKey || '')) || envEpayKey
+    const prevEpayKeysOk = Boolean(
+      (String(prev.epayApiUrl || '') || envEpayUrl) &&
+        (String(prev.epayPid || '') || envEpayPid) &&
+        (decryptSecret(String(prev.epayKey || '')) || envEpayKey),
+    )
+    if (
+      nextData.epayEnabled === true &&
+      (!finalEpayUrl || !finalEpayPid || !finalEpayKey) &&
+      !(prev.epayEnabled === true && !prevEpayKeysOk)
+    ) {
       return NextResponse.json(
         { error: '启用易支付前，请先填写网关地址、商户 ID (PID) 与商户密钥 (KEY)' },
         { status: 400, headers: PRIVATE_NO_STORE },
       )
     }
 
-    const finalTurnstileSite = String(nextData.turnstileSiteKey || '') || (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').trim()
-    const finalTurnstileSecret = decryptSecret(String(nextData.turnstileSecretKey || '')) || (process.env.TURNSTILE_SECRET_KEY || '').trim()
-    if (nextData.turnstileEnabled === true && (!finalTurnstileSite || !finalTurnstileSecret)) {
+    const envTurnstileSite = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '').trim()
+    const envTurnstileSecret = (process.env.TURNSTILE_SECRET_KEY || '').trim()
+    const finalTurnstileSite = String(nextData.turnstileSiteKey || '') || envTurnstileSite
+    const finalTurnstileSecret = decryptSecret(String(nextData.turnstileSecretKey || '')) || envTurnstileSecret
+    const prevTurnstileKeysOk = Boolean(
+      (String(prev.turnstileSiteKey || '') || envTurnstileSite) &&
+        (decryptSecret(String(prev.turnstileSecretKey || '')) || envTurnstileSecret),
+    )
+    if (
+      nextData.turnstileEnabled === true &&
+      (!finalTurnstileSite || !finalTurnstileSecret) &&
+      !(prev.turnstileEnabled === true && !prevTurnstileKeysOk)
+    ) {
       return NextResponse.json(
         { error: '启用 Turnstile 人机验证前，请先填写站点公钥（Site Key）与服务端私钥（Secret Key）' },
         { status: 400, headers: PRIVATE_NO_STORE },
       )
     }
 
-    const finalS3Bucket = String(nextData.s3Bucket || '') || (process.env.S3_BUCKET || '').trim()
-    const finalS3Access = String(nextData.s3AccessKeyId || '') || (process.env.S3_ACCESS_KEY_ID || '').trim()
-    const finalS3Secret = decryptSecret(String(nextData.s3SecretAccessKey || '')) || (process.env.S3_SECRET_ACCESS_KEY || '').trim()
-    if (nextData.s3Enabled === true && (!finalS3Bucket || !finalS3Access || !finalS3Secret)) {
+    const envS3Bucket = (process.env.S3_BUCKET || '').trim()
+    const envS3Access = (process.env.S3_ACCESS_KEY_ID || '').trim()
+    const envS3Secret = (process.env.S3_SECRET_ACCESS_KEY || '').trim()
+    const finalS3Bucket = String(nextData.s3Bucket || '') || envS3Bucket
+    const finalS3Access = String(nextData.s3AccessKeyId || '') || envS3Access
+    const finalS3Secret = decryptSecret(String(nextData.s3SecretAccessKey || '')) || envS3Secret
+    const prevS3KeysOk = Boolean(
+      (String(prev.s3Bucket || '') || envS3Bucket) &&
+        (String(prev.s3AccessKeyId || '') || envS3Access) &&
+        (decryptSecret(String(prev.s3SecretAccessKey || '')) || envS3Secret),
+    )
+    if (
+      nextData.s3Enabled === true &&
+      (!finalS3Bucket || !finalS3Access || !finalS3Secret) &&
+      !(prev.s3Enabled === true && !prevS3KeysOk)
+    ) {
       return NextResponse.json(
         { error: '启用 S3 / R2 对象存储前，请先填写存储桶名称、Access Key 与 Secret Key' },
         { status: 400, headers: PRIVATE_NO_STORE },

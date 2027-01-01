@@ -251,18 +251,23 @@ export function AdminIntegrationsPanel({
       data?.envFallback?.s3,
   )
 
+  // 仅拦截「本次新打开」的启用；若加载时该服务本就处于「已启用但缺钥」状态，
+  // 允许原样保存其他字段（与服务端防呆校验口径一致，避免旧状态锁死整个面板）
+  const wasEnabledBefore = (key: 'stripeEnabled' | 'epayEnabled' | 'turnstileEnabled' | 's3Enabled') =>
+    Boolean(data?.values?.[key])
+
   const validateBeforeSave = (): string | null => {
     if (!values) return '配置尚未加载完成'
-    if (values.stripeEnabled && !stripeHasKeys) {
+    if (values.stripeEnabled && !wasEnabledBefore('stripeEnabled') && !stripeHasKeys) {
       return '启用 Stripe 支付前，请先填写 Stripe Secret Key 与 Webhook Secret'
     }
-    if (values.epayEnabled && !epayHasKeys) {
+    if (values.epayEnabled && !wasEnabledBefore('epayEnabled') && !epayHasKeys) {
       return '启用易支付前，请先填写易支付网关地址、商户 ID (PID) 与商户密钥 (KEY)'
     }
-    if (values.turnstileEnabled && !turnstileHasKeys) {
+    if (values.turnstileEnabled && !wasEnabledBefore('turnstileEnabled') && !turnstileHasKeys) {
       return '启用 Turnstile 人机验证前，请先填写站点公钥（Site Key）与服务端私钥（Secret Key）'
     }
-    if (values.s3Enabled && !s3HasKeys) {
+    if (values.s3Enabled && !wasEnabledBefore('s3Enabled') && !s3HasKeys) {
       return '启用 S3 / R2 对象存储前，请先填写存储桶名称、Access Key 与 Secret Key'
     }
     return null

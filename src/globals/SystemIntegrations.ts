@@ -15,6 +15,43 @@ const SECRET_FIELDS = [
   's3SecretAccessKey',
 ] as const
 
+/**
+ * 全部可写字段清单。globals 更新是「整文档覆盖」语义：任何一次保存请求若缺少某些字段
+ * （跨 Tab 提交不完整、旧版前端、第三方 REST 客户端部分更新），缺失字段会被默认值/空值覆写，
+ * 导致「加密私钥仍在、明文字段丢失」的偶发数据丢失（审计日志可见 smtpHost/smtpUser/turnstileSiteKey
+ * 被写成空串、启用开关被写成 false）。此清单用于 beforeChange 合并保护：
+ * 请求未携带的字段一律沿用数据库原值，显式传入的值（含空串=主动清空）照常写入。
+ */
+const ALL_MUTABLE_FIELDS = [
+  'emailEnabled',
+  'smtpFrom',
+  'resendApiKey',
+  'smtpHost',
+  'smtpPort',
+  'smtpSecure',
+  'smtpUser',
+  'smtpPass',
+  'stripeEnabled',
+  'stripeSecretKey',
+  'stripeWebhookSecret',
+  'epayEnabled',
+  'epayApiUrl',
+  'epayPid',
+  'epayKey',
+  'turnstileEnabled',
+  'turnstileSiteKey',
+  'turnstileSecretKey',
+  's3Enabled',
+  's3Bucket',
+  's3Region',
+  's3Endpoint',
+  's3AccessKeyId',
+  's3SecretAccessKey',
+  's3PublicUrl',
+  's3SignedUrls',
+  's3SignedUrlTtl',
+] as const
+
 export const SystemIntegrations: GlobalConfig = {
   slug: 'system-integrations',
   label: '服务集成',
@@ -29,12 +66,20 @@ export const SystemIntegrations: GlobalConfig = {
   },
   hooks: {
     beforeChange: [
-      ({ data }) => {
+      ({ data, originalDoc }) => {
         if (!data || typeof data !== 'object') return data
         const next = { ...data } as Record<string, unknown>
+        // 合并保护：本次请求未携带的字段沿用数据库原值，避免跨 Tab / 部分更新覆盖丢失
+        const prev = (originalDoc || {}) as Record<string, unknown>
+        for (const field of ALL_MUTABLE_FIELDS) {
+          if (next[field] === undefined && prev[field] !== undefined) {
+            next[field] = prev[field]
+          }
+        }
         for (const field of SECRET_FIELDS) {
           if (typeof next[field] === 'string') {
             const trimmed = (next[field] as string).trim()
+            // 留空 = 主动清除（EncryptedSecretField「清除密钥」）；已加密值原样保留，避免二次加密
             next[field] = trimmed ? encryptSecret(trimmed) : ''
           }
         }
