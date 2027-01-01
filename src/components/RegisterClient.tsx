@@ -9,6 +9,7 @@ import React, { Suspense, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { FieldLabel, FormAlert, Input, PasswordInput } from '@/components/ui/FormControls'
 import { trackEvent } from '@/lib/analytics'
+import { notifyAuthChange, writeLastLoginEmail } from '@/lib/authClient'
 import { sanitizeRelativeRedirect } from '@/lib/url'
 
 const TurnstileWidget = dynamic(
@@ -121,6 +122,7 @@ function RegisterForm({ requireEmailVerification }: { requireEmailVerification: 
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
         error?: string
+        user?: { id: number; email: string; nickname?: string | null; role?: 'admin' | 'vip' | 'member' } | null
       }
       if (!res.ok || !data.ok) {
         setError(data.error || '注册失败，请稍后重试')
@@ -128,7 +130,22 @@ function RegisterForm({ requireEmailVerification }: { requireEmailVerification: 
         return
       }
       trackEvent('sign_up', { method: 'email' })
+      // 注册即自动登录：记录邮箱并同步客户端登录态，底栏/顶栏立即切换为「我的」
+      const loggedInEmail = (data.user?.email || email).trim().toLowerCase()
+      writeLastLoginEmail(loggedInEmail)
+      notifyAuthChange({
+        isLoggedIn: true,
+        user: data.user
+          ? {
+              id: data.user.id,
+              email: data.user.email,
+              nickname: data.user.nickname ?? null,
+              role: data.user.role ?? 'member',
+            }
+          : { id: 0, email: loggedInEmail },
+      })
       router.push(redirect)
+      router.refresh()
     } catch {
       setError('网络异常，请稍后重试')
       setResetSignal((n) => n + 1)

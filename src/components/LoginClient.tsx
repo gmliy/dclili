@@ -8,6 +8,11 @@ import React, { Suspense, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { FieldLabel, FormAlert, Input, PasswordInput } from '@/components/ui/FormControls'
 import { trackEvent } from '@/lib/analytics'
+import {
+  notifyAuthChange,
+  readLastLoginEmail,
+  writeLastLoginEmail,
+} from '@/lib/authClient'
 import { sanitizeRelativeRedirect } from '@/lib/url'
 
 const TurnstileWidget = dynamic(
@@ -23,6 +28,14 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
+
+  // 退出登录后再次进入登录页：自动回填上次登录过的账号（仅邮箱，绝不回填密码）
+  useEffect(() => {
+    const lastEmail = readLastLoginEmail()
+    if (lastEmail) {
+      setEmail((prev) => (prev ? prev : lastEmail))
+    }
+  }, [])
   const [resetSignal, setResetSignal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [infoNotice, setInfoNotice] = useState<string | null>(null)
@@ -63,6 +76,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
         code?: string
         email?: string
         error?: string
+        user?: { id: number; email: string; nickname?: string | null; role?: 'admin' | 'vip' | 'member' } | null
       }
       if (!res.ok || !data.ok) {
         if (data.code === 'EMAIL_NOT_VERIFIED') {
@@ -73,7 +87,23 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
         return
       }
       trackEvent('login', { method: 'email' })
+      // 记录本次登录邮箱（退出后不清除，供登录页回填）并同步客户端登录态，
+      // 让底部导航 / 顶栏在软导航后立即切换为「我的」，router.refresh() 收敛服务端状态
+      const loggedInEmail = (data.user?.email || email).trim().toLowerCase()
+      writeLastLoginEmail(loggedInEmail)
+      notifyAuthChange({
+        isLoggedIn: true,
+        user: data.user
+          ? {
+              id: data.user.id,
+              email: data.user.email,
+              nickname: data.user.nickname ?? null,
+              role: data.user.role ?? 'member',
+            }
+          : { id: 0, email: loggedInEmail },
+      })
       router.push(redirect)
+      router.refresh()
     } catch {
       setError('网络异常，请稍后重试')
       setResetSignal((n) => n + 1)
@@ -169,10 +199,11 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
           <FieldLabel htmlFor="login-email">邮箱</FieldLabel>
           <Input
             id="login-email"
+            name="email"
             type="email"
             controlSize="lg"
             required
-            autoComplete="email"
+            autoComplete="username"
             className="!text-[16px]"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -197,6 +228,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
           </FieldLabel>
           <PasswordInput
             id="login-password"
+            name="password"
             controlSize="lg"
             required
             autoComplete="current-password"

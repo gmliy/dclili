@@ -22,6 +22,7 @@ import { FOLLOWING_SEEN_EVENT, FOLLOWING_SEEN_STORAGE_KEY } from '@/components/F
 import { HeaderInlineSearch } from '@/components/HeaderInlineSearch'
 import type { DrawerCategoryItem } from '@/components/SiteHeaderMobileDrawer'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { notifyAuthChange, useAuthUserFromAuthEvents } from '@/lib/authClient'
 import {
   isExternalNavHref,
   isNavHrefActive,
@@ -82,7 +83,7 @@ const DISCOVER_DROPDOWN_ITEMS = [
 ] as const
 
 export function SiteHeader({
-  user,
+  user: serverUser,
   siteName = 'DCLILI',
   announcement = '',
   announcementLink = '',
@@ -95,6 +96,8 @@ export function SiteHeader({
   navItems: propNavItems,
   categories = [],
 }: SiteHeaderProps) {
+  // 登录/退出时通过 dclili:auth-change 事件即时同步用户态（router.refresh 后以服务端真实数据覆盖）
+  const user = useAuthUserFromAuthEvents(serverUser)
   const sanitizedPropNav = sanitizeNavItems(propNavItems)
   const navItems = mergeHeaderNavItems(sanitizedPropNav)
   const pathname = usePathname()
@@ -289,6 +292,8 @@ export function SiteHeader({
       if (!res.ok) return
       setUserMenuOpen(false)
       setMobileOpen(false)
+      // 立即清空客户端登录态（底栏切回「登录」），注意保留 dclili_last_login_email 供登录页回填
+      notifyAuthChange({ isLoggedIn: false, user: null })
       router.push('/')
       router.refresh()
     } catch {

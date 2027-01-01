@@ -24,6 +24,7 @@ import {
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
+import { useIsLoggedInFromAuthEvents } from '@/lib/authClient'
 import {
   DEFAULT_MOBILE_BOTTOM_NAV_ITEMS,
   isExternalNavHref,
@@ -60,12 +61,14 @@ const BOTTOM_NAV_ICON_MAP: Record<MobileBottomNavIcon, LucideIcon> = {
 
 export function MobileBottomNav({ isLoggedIn, items }: MobileBottomNavProps) {
   const pathname = usePathname()
+  // 登录/退出时通过 dclili:auth-change 事件即时切换「登录 ↔ 我的」，无需等待手动刷新
+  const loggedIn = useIsLoggedInFromAuthEvents(isLoggedIn)
 
   const sourceTabs = Array.isArray(items) && items.length > 0 ? items : DEFAULT_MOBILE_BOTTOM_NAV_ITEMS
 
   const tabs = sourceTabs.map((item) => {
-    const href = item.isAccountPreset ? (isLoggedIn ? '/account' : '/login') : item.href
-    const label = item.isDefaultAccount ? (isLoggedIn ? '我的' : '登录') : item.label
+    const href = item.isAccountPreset ? (loggedIn ? '/account' : '/login') : item.href
+    const label = item.isDefaultAccount ? (loggedIn ? '我的' : '登录') : item.label
     const Icon = BOTTOM_NAV_ICON_MAP[item.icon] ?? Link2
     return {
       ...item,

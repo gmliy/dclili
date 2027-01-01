@@ -20,6 +20,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import React, { useEffect, useState } from 'react'
 
+import { notifyAuthChange } from '@/lib/authClient'
+
 export type AccountTabKey =
   | 'profile'
   | 'bookmarks'
@@ -164,6 +166,8 @@ export function AccountTabs({
     try {
       const res = await fetch('/site-api/auth/logout', { method: 'POST' })
       if (!res.ok) return
+      // 立即同步客户端登录态（底栏切回「登录」），保留 dclili_last_login_email 供登录页回填
+      notifyAuthChange({ isLoggedIn: false, user: null })
       router.push('/')
       router.refresh()
     } catch {
