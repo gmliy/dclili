@@ -73,7 +73,7 @@ export default function ForgotPasswordPage() {
       }
       setOtpNotice({
         type: 'ok',
-        text: data.message || '如该邮箱已注册，验证码已发送至您的收件箱',
+        text: data.message || '若邮箱已注册，验证码已发送，请查收邮件',
       })
       setCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 60)
       setResetSignal((n) => n + 1)
@@ -204,10 +204,20 @@ export default function ForgotPasswordPage() {
                   {cooldown > 0 ? `${cooldown}s 后重发` : '发送验证码'}
                 </Button>
               </div>
+              {otpNotice?.type === 'ok' && (
+                <p
+                  className="mt-1.5 flex items-center gap-1.5 text-[12px] leading-snug"
+                  style={{ color: 'var(--success)' }}
+                  role="status"
+                >
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{otpNotice.text}</span>
+                </p>
+              )}
             </div>
 
-            {otpNotice && (
-              <FormAlert tone={otpNotice.type === 'ok' ? 'success' : 'error'}>
+            {otpNotice?.type === 'err' && (
+              <FormAlert tone="error">
                 {otpNotice.text}
               </FormAlert>
             )}
@@ -225,7 +235,7 @@ export default function ForgotPasswordPage() {
                 autoComplete="one-time-code"
                 pattern="[0-9]*"
                 maxLength={6}
-                className="!text-[16px] font-mono tracking-[0.28em] tabular-nums"
+                className="!text-[16px] font-mono tracking-[0.28em] placeholder:tracking-normal tabular-nums"
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="请输入 6 位数字验证码"
@@ -262,24 +272,39 @@ export default function ForgotPasswordPage() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="请再次输入新密码"
               />
-            </div>
-
-            <div
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[7px] border px-3 py-2 text-[11.5px]"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              <span className="inline-flex items-center gap-1" style={{ color: lengthOk ? 'var(--success)' : undefined }}>
-                <Check className="h-3.5 w-3.5" />
-                密码不少于 8 位
-              </span>
-              <span className="inline-flex items-center gap-1" style={{ color: matchOk ? 'var(--success)' : undefined }}>
-                <Check className="h-3.5 w-3.5" />
-                两次输入一致
-              </span>
+              <div
+                className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  style={{ color: lengthOk ? 'var(--success)' : 'var(--text-muted)' }}
+                >
+                  {lengthOk ? (
+                    <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <span
+                      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-50"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>密码不少于 8 位</span>
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  style={{ color: matchOk ? 'var(--success)' : 'var(--text-muted)' }}
+                >
+                  {matchOk ? (
+                    <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <span
+                      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-50"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>两次输入一致</span>
+                </span>
+              </div>
             </div>
 
             <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />

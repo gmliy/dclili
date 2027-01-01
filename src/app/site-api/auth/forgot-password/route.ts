@@ -114,7 +114,7 @@ export async function POST(request: Request) {
         ok: true,
         cooldownSeconds: OTP_COOLDOWN_SECONDS,
         expiresInMinutes: OTP_TTL_MINUTES,
-        message: '如该邮箱已注册，验证码已发送至您的收件箱',
+        message: '若邮箱已注册，验证码已发送，请查收邮件',
       },
       { headers: NO_STORE_HEADERS },
     )

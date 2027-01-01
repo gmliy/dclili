@@ -238,7 +238,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
                 autoComplete="one-time-code"
                 pattern="[0-9]*"
                 maxLength={6}
-                className="min-w-0 flex-1 !text-[16px] font-mono tracking-[0.22em] tabular-nums"
+                className="min-w-0 flex-1 !text-[16px] font-mono tracking-[0.22em] placeholder:tracking-normal tabular-nums"
                 value={verifyCode}
                 onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="6 位验证码"

@@ -1,5 +1,6 @@
 'use client'
 
+import { Check } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -153,30 +154,42 @@ function RegisterForm({ requireEmailVerification }: { requireEmailVerification: 
         <div className="space-y-1.5">
           <FieldLabel htmlFor="reg-email">邮箱</FieldLabel>
           {requireEmailVerification ? (
-            <div className="flex items-stretch gap-2">
-              <Input
-                id="reg-email"
-                type="email"
-                controlSize="lg"
-                required
-                autoComplete="email"
-                className="min-w-0 flex-1 !text-[16px]"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="xl"
-                loading={sendingOtp}
-                disabled={otpCooldown > 0}
-                onClick={handleSendOtp}
-                className="min-h-[44px] shrink-0 px-3.5 text-[13px]"
-              >
-                {otpCooldown > 0 ? `${otpCooldown}s 后重发` : '获取验证码'}
-              </Button>
-            </div>
+            <>
+              <div className="flex items-stretch gap-2">
+                <Input
+                  id="reg-email"
+                  type="email"
+                  controlSize="lg"
+                  required
+                  autoComplete="email"
+                  className="min-w-0 flex-1 !text-[16px]"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xl"
+                  loading={sendingOtp}
+                  disabled={otpCooldown > 0}
+                  onClick={handleSendOtp}
+                  className="min-h-[44px] shrink-0 px-3.5 text-[13px]"
+                >
+                  {otpCooldown > 0 ? `${otpCooldown}s 后重发` : '获取验证码'}
+                </Button>
+              </div>
+              {otpNotice?.type === 'ok' && (
+                <p
+                  className="mt-1.5 flex items-center gap-1.5 text-[12px] leading-snug"
+                  style={{ color: 'var(--success)' }}
+                  role="status"
+                >
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{otpNotice.text}</span>
+                </p>
+              )}
+            </>
           ) : (
             <Input
               id="reg-email"
@@ -194,8 +207,8 @@ function RegisterForm({ requireEmailVerification }: { requireEmailVerification: 
 
         {requireEmailVerification && (
           <>
-            {otpNotice && (
-              <FormAlert tone={otpNotice.type === 'ok' ? 'success' : 'error'}>
+            {otpNotice?.type === 'err' && (
+              <FormAlert tone="error">
                 {otpNotice.text}
               </FormAlert>
             )}
@@ -213,7 +226,7 @@ function RegisterForm({ requireEmailVerification }: { requireEmailVerification: 
                 autoComplete="one-time-code"
                 pattern="[0-9]*"
                 maxLength={6}
-                className="!text-[16px] font-mono tracking-[0.28em] tabular-nums"
+                className="!text-[16px] font-mono tracking-[0.28em] placeholder:tracking-normal tabular-nums"
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="请输入 6 位数字验证码"

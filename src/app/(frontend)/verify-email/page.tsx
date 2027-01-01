@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, Loader2, MailCheck } from 'lucide-react'
+import { Check, CheckCircle2, Loader2, MailCheck } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -248,6 +248,16 @@ function VerifyEmailContent() {
                   {cooldown > 0 ? `${cooldown}s` : '获取验证码'}
                 </Button>
               </div>
+              {otpNotice?.type === 'ok' && (
+                <p
+                  className="mt-1.5 flex items-center gap-1.5 text-[12px] leading-snug"
+                  style={{ color: 'var(--success)' }}
+                  role="status"
+                >
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{otpNotice.text}</span>
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -263,7 +273,7 @@ function VerifyEmailContent() {
                 autoComplete="one-time-code"
                 pattern="[0-9]*"
                 maxLength={6}
-                className="!text-[16px] font-mono tracking-[0.28em] tabular-nums"
+                className="!text-[16px] font-mono tracking-[0.28em] placeholder:tracking-normal tabular-nums"
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="请输入 6 位数字验证码"
@@ -272,8 +282,8 @@ function VerifyEmailContent() {
 
             <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
 
-            {otpNotice && (
-              <FormAlert tone={otpNotice.type === 'ok' ? 'success' : 'error'}>
+            {otpNotice?.type === 'err' && (
+              <FormAlert tone="error">
                 {otpNotice.text}
               </FormAlert>
             )}

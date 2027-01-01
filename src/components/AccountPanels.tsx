@@ -354,7 +354,7 @@ export function AccountProfilePanel({
               autoComplete="one-time-code"
               pattern="[0-9]*"
               maxLength={6}
-              className="w-[140px] !text-[16px] font-mono tracking-[0.2em] tabular-nums"
+              className="w-[140px] !text-[16px] font-mono tracking-[0.2em] placeholder:tracking-normal tabular-nums"
               value={verifyOtpCode}
               onChange={(e) => setVerifyOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="6 位验证码"
