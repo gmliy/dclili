@@ -452,6 +452,11 @@ export default async function VideoDetailPage({ params }: VideoDetailProps) {
                 userId={user?.id}
                 videoId={video.id}
                 videoTitle={video.title}
+                shareSubtitle={
+                  video.duration?.trim()
+                    ? [`时长 ${video.duration.trim()}`, video.quality?.trim()].filter(Boolean).join(' · ')
+                    : primaryCategory?.name?.trim() || null
+                }
                 likeCount={video.likeCount ?? 0}
                 bookmarkCount={video.bookmarkCount ?? 0}
                 author={author}
@@ -513,6 +518,7 @@ async function StreamedVideoEngagement({
   userId,
   videoId,
   videoTitle,
+  shareSubtitle,
   likeCount,
   bookmarkCount,
   author,
@@ -523,6 +529,7 @@ async function StreamedVideoEngagement({
   userId?: number
   videoId: number
   videoTitle: string
+  shareSubtitle?: string | null
   likeCount: number
   bookmarkCount: number
   author: User | null
@@ -560,6 +567,7 @@ async function StreamedVideoEngagement({
         initialBookmarkCount={bookmarkCount}
         isLoggedIn={Boolean(userId)}
         shareTitle={videoTitle}
+        shareSubtitle={shareSubtitle}
         shareCoverUrl={shareCoverUrl}
         shareAuthorName={author ? getDisplayName(author) : null}
         shareSiteName={shareSiteName}

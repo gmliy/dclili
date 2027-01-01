@@ -638,6 +638,11 @@ export default async function GalleryDetailPage({ params }: GalleryDetailProps) 
               initialBookmarkCount={gallery.bookmarkCount ?? 0}
               isLoggedIn={Boolean(user)}
               shareTitle={gallery.title}
+              shareSubtitle={
+                [primaryCategory?.name?.trim(), totalImages > 0 ? `共 ${totalImages} 张` : '']
+                  .filter(Boolean)
+                  .join(' · ') || null
+              }
               shareCoverUrl={!isGalleryCoverProtected || access.allowed ? galleryCoverUrl : null}
               shareAuthorName={author ? getDisplayName(author) : null}
               shareSiteName={settings.siteName}

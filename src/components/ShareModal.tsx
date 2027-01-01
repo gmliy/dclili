@@ -17,6 +17,7 @@ type ShareModalProps = {
   targetType: ShareTargetType
   targetId: number
   title?: string
+  subtitle?: string | null
   coverUrl?: string | null
   authorName?: string | null
   siteName?: string | null
@@ -206,6 +207,7 @@ export function ShareModal({
   targetType,
   targetId,
   title,
+  subtitle,
   coverUrl,
   authorName,
   siteName,
@@ -292,7 +294,9 @@ export function ShareModal({
       const displayTitle = (title || document.title || displaySite).trim()
       const displayChannel = CHANNEL_LABEL[targetType] || '内容'
       const cleanAuthor = isDefaultAdminAuthor(authorName) ? '' : (authorName || '').trim()
-      const subtitleText = cleanAuthor ? `${displayChannel} · ${cleanAuthor}` : displayChannel
+      const customSubtitle = (subtitle || '').trim()
+      const subtitleText =
+        customSubtitle && customSubtitle !== displayChannel ? customSubtitle : cleanAuthor
       const displayUrl = formatDisplayShortUrl(shortUrl)
 
       // 纯白杂志底色
@@ -379,17 +383,25 @@ export function ShareModal({
       ctx.fillStyle = '#111111'
       ctx.font = '700 38px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
       const titleLines = wrapTextLines(ctx, displayTitle, imgW, 2)
-      let textY = titleLines.length <= 1 ? imgY + imgH + 76 : imgY + imgH + 56
+      let textY = subtitleText
+        ? titleLines.length <= 1
+          ? imgY + imgH + 76
+          : imgY + imgH + 56
+        : titleLines.length <= 1
+          ? imgY + imgH + 112
+          : imgY + imgH + 84
       for (const line of titleLines) {
         ctx.fillText(line, PAD, textY)
         textY += 52
       }
 
-      // 轻灰副信息行（1 行）
-      ctx.fillStyle = '#737373'
-      ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
-      const subLines = wrapTextLines(ctx, subtitleText, imgW, 1)
-      ctx.fillText(subLines[0] || subtitleText, PAD, textY - 6)
+      // 轻灰副信息行（1 行，无数据时优雅省略）
+      if (subtitleText) {
+        ctx.fillStyle = '#737373'
+        ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
+        const subLines = wrapTextLines(ctx, subtitleText, imgW, 1)
+        ctx.fillText(subLines[0] || subtitleText, PAD, textY - 6)
+      }
 
       // 1px 极细浅灰分割线
       const dividerY = 1220
@@ -456,7 +468,7 @@ export function ShareModal({
         setGenerating(false)
       }
     }
-  }, [shortUrl, siteName, title, targetType, authorName, coverUrl])
+  }, [shortUrl, siteName, title, subtitle, targetType, authorName, coverUrl])
 
   useEffect(() => {
     if (open && activeTab === 'poster' && shortUrl && !posterDataUrl && !generating) {

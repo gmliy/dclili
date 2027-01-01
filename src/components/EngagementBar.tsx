@@ -23,6 +23,7 @@ type EngagementBarProps = {
   initialBookmarkCount: number
   isLoggedIn: boolean
   shareTitle?: string
+  shareSubtitle?: string | null
   shareCoverUrl?: string | null
   shareAuthorName?: string | null
   shareSiteName?: string | null
@@ -39,6 +40,7 @@ export function EngagementBar({
   initialBookmarkCount,
   isLoggedIn,
   shareTitle,
+  shareSubtitle,
   shareCoverUrl,
   shareAuthorName,
   shareSiteName,
@@ -303,6 +305,7 @@ export function EngagementBar({
           targetType={targetType}
           targetId={targetId}
           title={shareTitle}
+          subtitle={shareSubtitle}
           coverUrl={shareCoverUrl}
           authorName={shareAuthorName}
           siteName={shareSiteName}

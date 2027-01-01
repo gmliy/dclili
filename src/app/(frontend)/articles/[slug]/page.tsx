@@ -524,6 +524,14 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
                 initialBookmarkCount={article.bookmarkCount ?? 0}
                 isLoggedIn={Boolean(user)}
                 shareTitle={article.title}
+                shareSubtitle={
+                  [
+                    primaryCategory?.name?.trim(),
+                    readingMinutes > 0 ? `约 ${readingMinutes} 分钟阅读` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || null
+                }
                 shareCoverUrl={!isCoverProtected || access.allowed ? coverUrl : null}
                 shareAuthorName={author ? getDisplayName(author) : null}
                 shareSiteName={settings.siteName}
