@@ -5402,6 +5402,459 @@ async function runMaintenanceModeSuite(browser, token) {
   }
 }
 
+/**
+ * 四项体验/功能 Bug 的回归验收：
+ * 1) 服务集成跨 Tab / 部分保存不丢明文字段（site-api 合并语义 + Payload REST 合并保护钩子）
+ * 2) 登录后移动端底部导航无需手动刷新即切换为「我的」；退出后立即切回「登录」
+ * 3) 退出后登录页自动回填上次登录邮箱（dclili_last_login_email）+ 输入框 name/autocomplete 规范
+ * 4) 「站内通知与发信」按钮可正常触发接口并给出真实回执，375px 下不被底部固定保存栏遮挡
+ */
+async function runAuthNavAndIntegrationsRegressionSuite(browser, token) {
+  const label = '[AuthNav&Integrations]'
+  const apiAuthHeaders = {
+    Cookie: `payload-token=${token}`,
+    'Content-Type': 'application/json',
+    Origin: BASE_URL,
+  }
+  const cookieUrl = new URL(BASE_URL)
+  const TEST_SITE_KEY = '0x4CIAUTHTTESTSITEKEY0000'
+
+  // ========== Part 1: 服务集成跨 Tab 保存回归（site-api 面板接口） ==========
+  try {
+    const getInteg = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+      headers: apiAuthHeaders,
+      cache: 'no-store',
+    })
+    const integJson = await getInteg.json().catch(() => ({}))
+    if (!getInteg.ok || !integJson.ok) {
+      throw new Error(`GET /site-api/admin/integrations failed: status=${getInteg.status}`)
+    }
+
+    // 步骤 1：完整保存——写入 Turnstile Site Key 与 SMTP / S3 明文配置（所有开关保持关闭，避免影响其他用例）
+    const save1 = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+      method: 'POST',
+      headers: apiAuthHeaders,
+      body: JSON.stringify({
+        action: 'save',
+        values: {
+          ...(integJson.values || {}),
+          emailEnabled: false,
+          stripeEnabled: false,
+          epayEnabled: false,
+          turnstileEnabled: false,
+          s3Enabled: false,
+          smtpFrom: 'ci-from@dclili.local',
+          smtpHost: 'smtp.qq.com',
+          smtpPort: 465,
+          smtpSecure: 'auto',
+          smtpUser: 'ci-user@dclili.local',
+          turnstileSiteKey: TEST_SITE_KEY,
+          s3Bucket: 'ci-bucket',
+          s3AccessKeyId: 'ci-access-key',
+        },
+        secrets: {},
+        clearSecrets: [],
+      }),
+    })
+    const save1Json = await save1.json().catch(() => ({}))
+    if (!save1.ok || !save1Json.ok) {
+      throw new Error(`完整保存失败: status=${save1.status} error=${save1Json.error || ''}`)
+    }
+    pass(`${label} integrations full save (plaintext fields written)`)
+
+    // 步骤 2：部分保存——仅携带 smtpFrom，模拟「跨 Tab / 陈旧 values」请求（其余字段一律不传）
+    const save2 = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+      method: 'POST',
+      headers: apiAuthHeaders,
+      body: JSON.stringify({
+        action: 'save',
+        values: { smtpFrom: 'ci-from-updated@dclili.local' },
+        secrets: {},
+        clearSecrets: [],
+      }),
+    })
+    const save2Json = await save2.json().catch(() => ({}))
+    if (!save2.ok || !save2Json.ok) {
+      throw new Error(`部分保存失败: status=${save2.status} error=${save2Json.error || ''}`)
+    }
+
+    // 步骤 3：复读——其他 Tab 的明文字段与开关状态必须完整保留（旧实现会在此处被清空/重置）
+    const getInteg2 = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+      headers: apiAuthHeaders,
+      cache: 'no-store',
+    })
+    const afterJson = await getInteg2.json().catch(() => ({}))
+    const v2 = afterJson.values || {}
+    const preservationChecks = [
+      ['turnstileSiteKey', v2.turnstileSiteKey === TEST_SITE_KEY],
+      ['smtpHost', v2.smtpHost === 'smtp.qq.com'],
+      ['smtpUser', v2.smtpUser === 'ci-user@dclili.local'],
+      ['smtpPort', Number(v2.smtpPort) === 465],
+      ['s3Bucket', v2.s3Bucket === 'ci-bucket'],
+      ['s3AccessKeyId', v2.s3AccessKeyId === 'ci-access-key'],
+      ['smtpFrom updated this round', v2.smtpFrom === 'ci-from-updated@dclili.local'],
+      ['turnstileEnabled not reset', v2.turnstileEnabled === false],
+    ]
+    for (const [name, ok] of preservationChecks) {
+      if (ok) pass(`${label} partial save preserves ${name}`)
+      else fail(`${label} partial save preserves ${name}`, `values=${JSON.stringify(v2).slice(0, 300)}`)
+    }
+  } catch (err) {
+    fail(`${label} integrations cross-tab save regression`, err instanceof Error ? err.message : String(err))
+  }
+
+  // Part 1b: 原生 Payload REST 部分更新（校验 SystemIntegrations beforeChange 合并保护钩子）
+  try {
+    const restPartial = await fetch(`${BASE_URL}/api/globals/system-integrations`, {
+      method: 'POST',
+      headers: apiAuthHeaders,
+      body: JSON.stringify({ smtpFrom: 'ci-rest@dclili.local' }),
+    })
+    if (!restPartial.ok) {
+      const txt = await restPartial.text().catch(() => '')
+      throw new Error(`POST /api/globals/system-integrations status=${restPartial.status} body=${txt.slice(0, 200)}`)
+    }
+    const restGet = await fetch(`${BASE_URL}/api/globals/system-integrations`, {
+      headers: apiAuthHeaders,
+      cache: 'no-store',
+    })
+    const restDoc = (await restGet.json().catch(() => ({}))) || {}
+    const restChecks = [
+      ['smtpFrom updated', restDoc.smtpFrom === 'ci-rest@dclili.local'],
+      ['smtpHost preserved', restDoc.smtpHost === 'smtp.qq.com'],
+      ['smtpUser preserved', restDoc.smtpUser === 'ci-user@dclili.local'],
+      ['turnstileSiteKey preserved', restDoc.turnstileSiteKey === TEST_SITE_KEY],
+    ]
+    for (const [name, ok] of restChecks) {
+      if (ok) pass(`${label} Payload REST partial update preserves ${name}`)
+      else
+        fail(
+          `${label} Payload REST partial update preserves ${name}`,
+          `smtpFrom=${restDoc.smtpFrom}, smtpHost=${restDoc.smtpHost}, turnstileSiteKey=${restDoc.turnstileSiteKey ? 'set' : 'EMPTY'}`,
+        )
+    }
+  } catch (err) {
+    fail(`${label} Payload REST partial update regression`, err instanceof Error ? err.message : String(err))
+  }
+
+  // ========== Part 2: 登录后底栏即时切换 + 登录页回填上次邮箱（375px 移动端） ==========
+  const testEmail = `ci-nav-${Date.now()}@dclili.local`
+  const testPassword = 'CiNavTest!2026'
+  let navUserSeeded = false
+  try {
+    // 创建测试用户（注册接口自动登录；CI 无 SMTP 时 requireEmailVerification 必为关闭，无需验证码）
+    const regRes = await fetch(`${BASE_URL}/site-api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: BASE_URL },
+      body: JSON.stringify({ email: testEmail, password: testPassword, nickname: 'CI导航回归' }),
+    })
+    const regJson = await regRes.json().catch(() => ({}))
+    if (!regRes.ok || !regJson.ok) {
+      throw new Error(`注册测试用户失败: status=${regRes.status} error=${regJson.error || ''}`)
+    }
+    navUserSeeded = true
+  } catch (err) {
+    fail(`${label} seed frontend test user`, err instanceof Error ? err.message : String(err))
+  }
+
+  // 用户创建失败时跳过 Part 2，但不影响 Part 3 执行
+  if (navUserSeeded) {
+    const navCtx = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      deviceScaleFactor: 3,
+      isMobile: true,
+      hasTouch: true,
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    })
+    try {
+      const page = await navCtx.newPage()
+      const navSel = 'nav[aria-label="移动端底部导航"]'
+      const waitNavText = async (text, timeoutMs = 12000) => {
+        await page.waitForFunction(
+          (args) => {
+            const nav = document.querySelector(args.sel)
+            return Boolean(nav && (nav.textContent || '').includes(args.text))
+          },
+          { sel: navSel, text },
+          { timeout: timeoutMs },
+        )
+      }
+      const readNavText = async () =>
+        (await page.locator(navSel).innerText().catch(() => '')).replace(/\s+/g, '')
+
+      // 1) 匿名首页：底部导航显示「登录」
+      await gotoDetailWithDiagnostics(page, `${BASE_URL}/`, `${label} anonymous home`)
+      await page.waitForSelector(navSel, { timeout: 15000 })
+      const navBefore = await readNavText()
+      if (navBefore.includes('登录')) pass(`${label} anonymous bottom nav shows 登录`)
+      else fail(`${label} anonymous bottom nav shows 登录`, `navText="${navBefore}"`)
+
+      // 2) 登录页：账号/密码输入框具备规范 name 与 autocomplete（兼容移动端密码填充）
+      await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await page.waitForSelector('#login-email', { timeout: 15000 })
+      const inputAttrs = await page.evaluate(() => {
+        const email = document.querySelector('#login-email')
+        const password = document.querySelector('#login-password')
+        return {
+          emailName: email?.getAttribute('name') || '',
+          emailAutoComplete: email?.getAttribute('autocomplete') || '',
+          passwordName: password?.getAttribute('name') || '',
+          passwordAutoComplete: password?.getAttribute('autocomplete') || '',
+        }
+      })
+      const attrsOk =
+        inputAttrs.emailName === 'email' &&
+        inputAttrs.emailAutoComplete === 'username' &&
+        inputAttrs.passwordName === 'password' &&
+        inputAttrs.passwordAutoComplete === 'current-password'
+      if (attrsOk) pass(`${label} login inputs name/autocomplete attributes`)
+      else fail(`${label} login inputs name/autocomplete attributes`, JSON.stringify(inputAttrs))
+
+      // 3) 提交登录 → SPA 跳转 /account
+      await page.fill('#login-email', testEmail)
+      await page.fill('#login-password', testPassword)
+      await page.click('main form button[type="submit"]')
+      await page.waitForURL('**/account', { timeout: 25000 })
+
+      // 4) 关键回归：不做任何手动刷新，底部导航已即时切换为「我的」
+      try {
+        await waitNavText('我的', 10000)
+        pass(
+          `${label} bottom nav switches to 我的 right after login (no manual refresh)`,
+          `navText="${await readNavText()}"`,
+        )
+      } catch {
+        fail(
+          `${label} bottom nav switches to 我的 right after login (no manual refresh)`,
+          `navText="${await readNavText()}"`,
+        )
+      }
+
+      // 5) 上次登录邮箱已写入 localStorage（仅邮箱）
+      const storedEmail = await page.evaluate(
+        () => window.localStorage.getItem('dclili_last_login_email') || '',
+      )
+      if (storedEmail === testEmail) pass(`${label} last login email stored in localStorage`)
+      else fail(`${label} last login email stored in localStorage`, `stored="${storedEmail}"`)
+
+      // 6) 移动端抽屉菜单退出登录 → 底部导航无需手动刷新即切回「登录」
+      await page.click('[data-testid="mobile-menu-trigger"]')
+      await page.waitForSelector('[aria-label="侧边导航"]', { timeout: 10000 })
+      await page.locator('[aria-label="侧边导航"] button', { hasText: '退出' }).first().click()
+      try {
+        await waitNavText('登录', 15000)
+        pass(`${label} bottom nav switches back to 登录 right after logout (no manual refresh)`)
+      } catch {
+        fail(
+          `${label} bottom nav switches back to 登录 right after logout (no manual refresh)`,
+          `navText="${await readNavText()}"`,
+        )
+      }
+
+      // 7) 退出后再次进入登录页：自动回填上次登录邮箱（退出登录不清除该键）
+      await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await page.waitForSelector('#login-email', { timeout: 15000 })
+      const prefilled = await page.inputValue('#login-email')
+      if (prefilled === testEmail) pass(`${label} login page prefills last account after logout`)
+      else fail(`${label} login page prefills last account after logout`, `inputValue="${prefilled}"`)
+
+      await page
+        .screenshot({ path: path.join(SCREENSHOT_DIR, 'auth-nav-login-prefill-375.png') })
+        .catch(() => {})
+    } catch (err) {
+      fail(`${label} mobile bottom nav / login prefill suite`, err instanceof Error ? err.message : String(err))
+    } finally {
+      await navCtx.close().catch(() => {})
+    }
+  }
+
+  // ========== Part 3: 「站内通知与发信」按钮回归 + 375px 底部固定保存栏无遮挡 ==========
+  const adminCtx = await browser.newContext({
+    viewport: { width: 375, height: 812 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    await adminCtx.addCookies([
+      {
+        name: 'payload-token',
+        value: token,
+        domain: cookieUrl.hostname,
+        path: '/',
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ])
+    const page = await adminCtx.newPage()
+
+    const broadcastPosts = []
+    const outerFormSaves = []
+    page.on('request', (req) => {
+      const url = req.url()
+      if (req.method() !== 'POST') return
+      if (url.includes('/site-api/admin/broadcast')) broadcastPosts.push(url)
+      if (url.includes('/api/globals/site-settings')) outerFormSaves.push(url)
+    })
+
+    await page.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {})
+    await page.waitForSelector('.tabs-field__tab-button', { timeout: 15000 })
+    await page.locator('.tabs-field__tab-button', { hasText: '站内通知与发信' }).first().click()
+    await page.waitForSelector('[data-testid="site-notify-tools"]', { timeout: 15000 })
+    await page.waitForSelector('[data-testid="notify-send-btn"]', { timeout: 10000 })
+    await page.waitForSelector('[data-testid="email-test-btn"]', { timeout: 10000 })
+    await page
+      .waitForFunction(() => !(document.body.innerText || '').includes('正在加载发送记录'), null, { timeout: 10000 })
+      .catch(() => {})
+
+    const countHistoryRows = () =>
+      page.evaluate(() => {
+        const box = document.querySelector('[data-testid="recent-broadcast-history"]')
+        if (!box) return -1
+        return box.querySelectorAll('div.border-b').length
+      })
+    const historyBefore = await countHistoryRows()
+    // 基线：记录点击前已发生的外层表单保存请求数（页面加载阶段的请求不计入回归判定）
+    const outerFormSavesBaseline = outerFormSaves.length
+
+    // 1) 发送站内通知：点击必须真正触发 broadcast 接口，并显示成功回执 + 刷新发送记录
+    await page.fill('[data-testid="notify-title-input"]', 'CI 回归测试通知')
+    await page.fill('[data-testid="notify-message-input"]', '这是一条 CI 回归测试站内通知，收到即代表按钮链路正常。')
+    await page.click('[data-testid="notify-send-btn"]')
+    let notifyFired = false
+    const fireDeadline = Date.now() + 12000
+    while (Date.now() < fireDeadline && broadcastPosts.length === 0) {
+      await page.waitForTimeout(200)
+    }
+    notifyFired = broadcastPosts.length > 0
+    if (notifyFired) pass(`${label} notify send button fires /site-api/admin/broadcast`)
+    else fail(`${label} notify send button fires /site-api/admin/broadcast`, 'no POST request captured')
+
+    try {
+      await page.waitForSelector('[data-testid="site-notify-tools"] .dc-list-toolbar__notice.is-ok', { timeout: 15000 })
+      pass(`${label} notify send shows success notice`)
+    } catch {
+      const noticeText = await page
+        .evaluate(() => {
+          const notice = document.querySelector('[data-testid="site-notify-tools"] .dc-list-toolbar__notice')
+          return notice ? (notice.textContent || '').trim().slice(0, 160) : '(none)'
+        })
+        .catch(() => '(evaluate failed)')
+      fail(`${label} notify send shows success notice`, `notice="${noticeText}"`)
+    }
+
+    // 发送记录刷新：新审计记录应出现在「最近发送记录」中
+    let historyAfter = historyBefore
+    const histDeadline = Date.now() + 12000
+    while (Date.now() < histDeadline && historyAfter <= Math.max(historyBefore, 0)) {
+      await page.waitForTimeout(400)
+      historyAfter = await countHistoryRows()
+    }
+    if (historyAfter > Math.max(historyBefore, 0)) {
+      pass(`${label} recent broadcast history refreshed after send`, `rows ${historyBefore} -> ${historyAfter}`)
+    } else {
+      fail(
+        `${label} recent broadcast history refreshed after send`,
+        `rows ${historyBefore} -> ${historyAfter}`,
+      )
+    }
+
+    // 2) 发信通道测试：点击触发接口并给出明确回执（CI 无 SMTP 时应显示明确错误提示而非无反应）
+    await page.fill('[data-testid="email-test-input"]', 'ci-inbox@dclili.local')
+    const postsBeforeTest = broadcastPosts.length
+    await page.click('[data-testid="email-test-btn"]')
+    let testEmailFired = false
+    const testDeadline = Date.now() + 12000
+    while (Date.now() < testDeadline && broadcastPosts.length <= postsBeforeTest) {
+      await page.waitForTimeout(200)
+    }
+    testEmailFired = broadcastPosts.length > postsBeforeTest
+    if (testEmailFired) pass(`${label} email test button fires /site-api/admin/broadcast`)
+    else fail(`${label} email test button fires /site-api/admin/broadcast`, 'no POST request captured')
+
+    try {
+      await page.waitForFunction(
+        () => {
+          const btn = document.querySelector('[data-testid="email-test-btn"]')
+          return Boolean(btn && !btn.disabled && (btn.textContent || '').includes('发送测试邮件'))
+        },
+        null,
+        { timeout: 20000 },
+      )
+      const noticeAfterTest = await page.evaluate(() => {
+        const notice = document.querySelector('[data-testid="site-notify-tools"] .dc-list-toolbar__notice')
+        return notice ? (notice.textContent || '').trim().slice(0, 160) : ''
+      })
+      if (noticeAfterTest) pass(`${label} email test shows explicit receipt`, `notice="${noticeAfterTest.slice(0, 80)}"`)
+      else fail(`${label} email test shows explicit receipt`, 'no notice rendered after response')
+    } catch {
+      fail(`${label} email test shows explicit receipt`, 'button stayed in loading state (response never handled)')
+    }
+
+    // 3) 375px 遮挡检查：滚动到底部后，发信测试输入框与按钮不得被底部固定「保存」栏覆盖
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.waitForTimeout(500)
+    const occlusion = await page.evaluate(() => {
+      const btn = document.querySelector('[data-testid="email-test-btn"]')
+      const input = document.querySelector('[data-testid="email-test-input"]')
+      if (!btn || !input) return null
+      const bar = document.querySelector('.doc-controls')
+      const barFixed = bar ? window.getComputedStyle(bar).position === 'fixed' : false
+      const barRect = bar ? bar.getBoundingClientRect() : null
+      const btnRect = btn.getBoundingClientRect()
+      const inputRect = input.getBoundingClientRect()
+      return {
+        barFixed,
+        barTop: barRect ? Math.round(barRect.top) : null,
+        btnBottom: Math.round(btnRect.bottom),
+        inputBottom: Math.round(inputRect.bottom),
+        vh: window.innerHeight,
+      }
+    })
+    if (!occlusion) {
+      fail(`${label} email test area occlusion check`, 'test elements not found')
+    } else if (occlusion.barFixed && occlusion.barTop !== null) {
+      const clear = occlusion.btnBottom <= occlusion.barTop + 2 && occlusion.inputBottom <= occlusion.barTop + 2
+      if (clear) {
+        pass(
+          `${label} email test area not occluded by fixed save bar (375px)`,
+          `btnBottom=${occlusion.btnBottom}, inputBottom=${occlusion.inputBottom}, barTop=${occlusion.barTop}`,
+        )
+      } else {
+        fail(
+          `${label} email test area not occluded by fixed save bar (375px)`,
+          `btnBottom=${occlusion.btnBottom}, inputBottom=${occlusion.inputBottom}, barTop=${occlusion.barTop}`,
+        )
+      }
+    } else {
+      const inView = occlusion.btnBottom <= occlusion.vh + 2 && occlusion.inputBottom <= occlusion.vh + 2
+      if (inView) pass(`${label} email test area fully visible (375px)`, `vh=${occlusion.vh}`)
+      else fail(`${label} email test area fully visible (375px)`, JSON.stringify(occlusion))
+    }
+
+    // 4) 防回归：点击这两个按钮不得触发外层 Payload 表单保存（嵌套 form 被浏览器解析破坏时的旧症状）
+    const unexpectedSaves = outerFormSaves.slice(outerFormSavesBaseline)
+    if (unexpectedSaves.length === 0) {
+      pass(`${label} notify/test clicks do not submit outer Payload form`)
+    } else {
+      fail(
+        `${label} notify/test clicks do not submit outer Payload form`,
+        `unexpected saves: ${unexpectedSaves.slice(0, 3).join(', ')}`,
+      )
+    }
+
+    await page
+      .screenshot({ path: path.join(SCREENSHOT_DIR, 'notify-tools-375.png') })
+      .catch(() => {})
+  } catch (err) {
+    fail(`${label} notify tools suite`, err instanceof Error ? err.message : String(err))
+  } finally {
+    await adminCtx.close().catch(() => {})
+  }
+}
+
 async function main() {
   console.log(`Waiting for ${BASE_URL}/site-api/health ...`)
   await waitForServer()
@@ -6008,6 +6461,7 @@ async function runOtpAuthAndFourViewportSuite(browser) {
     await runSecurityAndPerfRegressionSuite(browser, token)
     await runOtpAuthAndFourViewportSuite(browser)
     await runMaintenanceModeSuite(browser, token)
+    await runAuthNavAndIntegrationsRegressionSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {
