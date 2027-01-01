@@ -25,10 +25,14 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
   const [turnstileToken, setTurnstileToken] = useState('')
   const [resetSignal, setResetSignal] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [infoNotice, setInfoNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  // 存量未验证账号：在当前登录页直接发送 6 位验证码并完成激活
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null)
+  const [verifyCode, setVerifyCode] = useState('')
   const [resending, setResending] = useState(false)
+  const [verifyingCode, setVerifyingCode] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
   const [resendNotice, setResendNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
@@ -43,7 +47,9 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setInfoNotice(null)
     setUnverifiedEmail(null)
+    setVerifyCode('')
     setResendNotice(null)
     setSubmitting(true)
     try {
@@ -76,7 +82,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
     }
   }
 
-  const handleResendVerification = async () => {
+  const handleSendVerificationOtp = async () => {
     if (!unverifiedEmail || resending || resendCooldown > 0) return
     setResending(true)
     setResendNotice(null)
@@ -88,21 +94,62 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       })
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
+        cooldownSeconds?: number
         message?: string
         error?: string
       }
       if (!res.ok || !data.ok) {
-        setResendNotice({ type: 'err', text: data.error || '重发验证邮件失败，请稍后重试' })
+        setResendNotice({ type: 'err', text: data.error || '发送验证码失败，请稍后重试' })
         setResetSignal((n) => n + 1)
         return
       }
-      setResendNotice({ type: 'ok', text: data.message || '验证邮件已重新发送，请查收邮箱。' })
-      setResendCooldown(60)
+      setResendNotice({
+        type: 'ok',
+        text: data.message || '6 位验证码已发送至您的邮箱，10 分钟内有效。',
+      })
+      setResendCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 60)
       setResetSignal((n) => n + 1)
     } catch {
       setResendNotice({ type: 'err', text: '网络异常，请稍后重试' })
     } finally {
       setResending(false)
+    }
+  }
+
+  const handleVerifyAccountOtp = async () => {
+    if (!unverifiedEmail || verifyingCode) return
+    const cleaned = verifyCode.trim()
+    if (!/^\d{6}$/.test(cleaned)) {
+      setResendNotice({ type: 'err', text: '请输入 6 位数字验证码' })
+      return
+    }
+    setVerifyingCode(true)
+    setResendNotice(null)
+    try {
+      const res = await fetch('/site-api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: unverifiedEmail, code: cleaned }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok) {
+        setResendNotice({ type: 'err', text: data.error || '验证失败，请核对验证码后重试' })
+        return
+      }
+      setUnverifiedEmail(null)
+      setVerifyCode('')
+      setError(null)
+      setResendNotice(null)
+      setInfoNotice(data.message || '邮箱验证成功！请点击下方按钮登录。')
+      setResetSignal((n) => n + 1)
+    } catch {
+      setResendNotice({ type: 'err', text: '网络异常，请稍后重试' })
+    } finally {
+      setVerifyingCode(false)
     }
   }
 
@@ -126,6 +173,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
             controlSize="lg"
             required
             autoComplete="email"
+            className="!text-[16px]"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@example.com"
@@ -152,6 +200,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
             controlSize="lg"
             required
             autoComplete="current-password"
+            className="!text-[16px]"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="请输入密码"
@@ -160,32 +209,75 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
 
         <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
 
+        {infoNotice && <FormAlert tone="success">{infoNotice}</FormAlert>}
         {error && <FormAlert tone="error">{error}</FormAlert>}
 
         {unverifiedEmail && (
-          <div className="space-y-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              fullWidth
-              loading={resending}
-              disabled={resendCooldown > 0}
-              onClick={handleResendVerification}
-            >
-              {resendCooldown > 0
-                ? `${resendCooldown}s 后可重发验证邮件`
-                : '重新发送验证邮件'}
-            </Button>
+          <div
+            className="space-y-3 rounded-[10px] border p-4"
+            style={{
+              backgroundColor: 'var(--surface-subtle)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <div className="space-y-1">
+              <p className="text-[13px] font-medium" style={{ color: 'var(--text)' }}>
+                验证邮箱以激活账号
+              </p>
+              <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                向 <strong style={{ color: 'var(--text)' }}>{unverifiedEmail}</strong> 发送 6 位数字验证码，验证后即可直接登录。
+              </p>
+            </div>
+
+            <div className="flex items-stretch gap-2">
+              <Input
+                id="login-verify-otp"
+                type="text"
+                controlSize="lg"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={6}
+                className="min-w-0 flex-1 !text-[16px] font-mono tracking-[0.22em] tabular-nums"
+                value={verifyCode}
+                onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="6 位验证码"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="xl"
+                loading={resending}
+                disabled={resendCooldown > 0}
+                onClick={handleSendVerificationOtp}
+                className="min-h-[44px] shrink-0 px-3 text-[13px]"
+              >
+                {resendCooldown > 0 ? `${resendCooldown}s` : '获取验证码'}
+              </Button>
+            </div>
+
             {resendNotice && (
               <FormAlert tone={resendNotice.type === 'ok' ? 'success' : 'error'}>
                 {resendNotice.text}
               </FormAlert>
             )}
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="xl"
+              fullWidth
+              loading={verifyingCode}
+              disabled={verifyCode.trim().length !== 6}
+              onClick={handleVerifyAccountOtp}
+              className="min-h-[44px]"
+            >
+              {verifyingCode ? '验证中...' : '验证并激活账号'}
+            </Button>
           </div>
         )}
 
-        <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting}>
+        <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting} className="min-h-[44px]">
           {submitting ? '登录中...' : '登录'}
         </Button>
       </form>

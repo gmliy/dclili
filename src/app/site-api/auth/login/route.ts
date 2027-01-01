@@ -98,7 +98,7 @@ export async function POST(request: Request) {
           ok: false,
           code: 'EMAIL_NOT_VERIFIED',
           email: loggedUser.email,
-          error: '该邮箱尚未完成验证，请前往邮箱点击验证链接，或点击下方重新发送验证邮件。',
+          error: '该邮箱尚未完成验证，请在下方获取 6 位数字验证码完成验证激活。',
         },
         { status: 403, headers: NO_STORE_HEADERS },
       )

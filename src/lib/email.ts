@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer'
 import type { EmailAdapter, SendEmailOptions } from 'payload'
 
 import { type EffectiveEmailConfig, getEffectiveEmailConfig } from '@/lib/integrations'
+import { type OtpPurpose, OTP_TTL_MINUTES } from '@/lib/otp'
 import { escapeHtml } from '@/lib/security'
 
 type SendEmailInput = {
@@ -223,6 +224,147 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
   } catch (err) {
     throw new Error(formatFriendlyEmailError(err))
   }
+}
+
+export function buildOtpEmailContent({
+  purpose,
+  siteName,
+  code,
+  ttlMinutes = OTP_TTL_MINUTES,
+}: {
+  purpose: OtpPurpose
+  siteName: string
+  code: string
+  ttlMinutes?: number
+}): { subject: string; html: string; text: string } {
+  const cleanSiteName = (siteName || 'DCLILI').trim() || 'DCLILI'
+  const cleanCode = code.trim()
+  const safeSiteName = escapeHtml(cleanSiteName)
+  const safeCode = escapeHtml(cleanCode)
+  const year = new Date().getFullYear()
+
+  const copyMap: Record<
+    OtpPurpose,
+    {
+      subject: string
+      heading: string
+      description: string
+      textLead: string
+    }
+  > = {
+    register: {
+      subject: `【${cleanSiteName}】您的注册验证码：${cleanCode}`,
+      heading: '注册邮箱验证码',
+      description: '请在注册页面输入下方 6 位数字验证码以完成账号创建。',
+      textLead: `您正在注册 ${cleanSiteName} 账号，本次邮箱验证码为：${cleanCode}`,
+    },
+    'verify-email': {
+      subject: `【${cleanSiteName}】您的邮箱验证码：${cleanCode}`,
+      heading: '邮箱验证激活码',
+      description: '请在页面中输入下方 6 位数字验证码以激活您的绑定邮箱。',
+      textLead: `您正在验证 ${cleanSiteName} 账号邮箱，本次验证码为：${cleanCode}`,
+    },
+    'reset-password': {
+      subject: `【${cleanSiteName}】您的重置密码验证码：${cleanCode}`,
+      heading: '重置密码验证码',
+      description: '请在找回密码页面输入下方 6 位数字验证码以设置新密码。',
+      textLead: `您正在申请重置 ${cleanSiteName} 登录密码，本次验证码为：${cleanCode}`,
+    },
+  }
+
+  const copy = copyMap[purpose]
+  const text = [
+    copy.textLead,
+    '',
+    `验证码：${cleanCode}`,
+    '',
+    `该验证码 ${ttlMinutes} 分钟内有效，请勿向任何人泄露。`,
+    '如非本人操作，请忽略此邮件。',
+    '',
+    `— ${cleanSiteName}`,
+  ].join('\n')
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(copy.subject)}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F5F5F7; -webkit-font-smoothing: antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #F5F5F7; margin: 0; padding: 0;">
+    <tr>
+      <td align="center" style="padding: 36px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 480px; background-color: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 12px; border-collapse: separate;">
+          <tr>
+            <td style="padding: 32px 32px 20px 32px; border-bottom: 1px solid #F0F0F2;">
+              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #111111; line-height: 1.4;">
+                ${safeSiteName}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 28px 32px 32px 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;">
+              <h1 style="margin: 0 0 10px 0; font-size: 20px; font-weight: 600; color: #111111; line-height: 1.35; letter-spacing: -0.01em;">
+                ${escapeHtml(copy.heading)}
+              </h1>
+              <p style="margin: 0 0 24px 0; font-size: 14px; color: #52525B; line-height: 1.6;">
+                ${escapeHtml(copy.description)}
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #F5F5F7; border: 1px solid #E5E7EB; border-radius: 10px; border-collapse: separate;">
+                <tr>
+                  <td align="center" style="padding: 22px 16px;">
+                    <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; padding-left: 8px; font-variant-numeric: tabular-nums; color: #111111; line-height: 1.2;">
+                      ${safeCode}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin: 24px 0 0 0; font-size: 12px; color: #71717A; line-height: 1.75;">
+                该验证码在 <strong style="color: #111111; font-weight: 600;">${ttlMinutes} 分钟</strong>内有效，请勿向任何人泄露。如非本人操作，请忽略此邮件。
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 16px 32px; border-top: 1px solid #F0F0F2; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; font-size: 11px; color: #A1A1AA; line-height: 1.5;">
+              &copy; ${year} ${safeSiteName}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+  return { subject: copy.subject, html, text }
+}
+
+export async function sendOtpEmail({
+  to,
+  purpose,
+  siteName,
+  code,
+  ttlMinutes = OTP_TTL_MINUTES,
+}: {
+  to: string
+  purpose: OtpPurpose
+  siteName: string
+  code: string
+  ttlMinutes?: number
+}): Promise<void> {
+  const { subject, html, text } = buildOtpEmailContent({
+    purpose,
+    siteName,
+    code,
+    ttlMinutes,
+  })
+  await sendEmail({
+    to,
+    subject,
+    html,
+    text,
+  })
 }
 
 export async function sendEmailVerificationMail({

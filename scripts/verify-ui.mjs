@@ -5584,9 +5584,203 @@ async function runSecurityAndPerfRegressionSuite(browser, token) {
   }
 }
 
+async function runOtpAuthAndFourViewportSuite(browser) {
+  console.log('\n--- Running OTP Auth Security & Four-Viewport UI Suite ---')
+
+  // 1. Unified OTP module core security checks (hash-only, 60s cooldown, 10m TTL, 5-attempt invalidation, single-use)
+  try {
+    const otp = await import(pathToFileURL(path.resolve(process.cwd(), 'src/lib/otp.ts')).href)
+    const email = 'OtpSecurityTest@Example.com'
+    const t0 = 1_700_000_000_000
+
+    const issued = otp.issueOtp('register', email, t0)
+    if (!issued.ok || !/^\d{6}$/.test(issued.code)) {
+      throw new Error(`invalid issued otp: ${JSON.stringify(issued)}`)
+    }
+
+    const store = globalThis.__dcliliOtpStore
+    const rec = store?.records?.get('register:otpsecuritytest@example.com')
+    if (!rec || rec.codeHash === issued.code || !/^[0-9a-f]{64}$/.test(rec.codeHash)) {
+      throw new Error('OTP must be stored strictly as SHA-256 hex digest, never plaintext')
+    }
+
+    const cooldownHit = otp.issueOtp('register', email, t0 + 30_000)
+    if (cooldownHit.ok || cooldownHit.retryAfterSeconds < 29) {
+      throw new Error(`60s cooldown failed: ${JSON.stringify(cooldownHit)}`)
+    }
+
+    const wrongPurpose = otp.verifyOtp('reset-password', email, issued.code, t0 + 1_000)
+    if (wrongPurpose.ok) {
+      throw new Error('cross-purpose OTP verification must be rejected')
+    }
+
+    const wrongCode = issued.code === '000000' ? '111111' : '000000'
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const res = otp.verifyOtp('register', email, wrongCode, t0 + 1_000 * attempt)
+      if (res.ok || res.reason !== 'mismatch' || res.remainingAttempts !== 5 - attempt) {
+        throw new Error(`attempt ${attempt} mismatch result unexpected: ${JSON.stringify(res)}`)
+      }
+    }
+    const fifth = otp.verifyOtp('register', email, wrongCode, t0 + 5_000)
+    if (fifth.ok || fifth.reason !== 'max_attempts') {
+      throw new Error(`5th wrong attempt must invalidate OTP: ${JSON.stringify(fifth)}`)
+    }
+    const afterLockout = otp.verifyOtp('register', email, issued.code, t0 + 6_000)
+    if (afterLockout.ok || afterLockout.reason !== 'not_found') {
+      throw new Error(`real code must fail after 5 wrong attempts: ${JSON.stringify(afterLockout)}`)
+    }
+
+    const issuedReset = otp.issueOtp('reset-password', email, t0 + 61_000)
+    if (!issuedReset.ok) throw new Error('reset-password issueOtp failed')
+    const expired = otp.verifyOtp('reset-password', email, issuedReset.code, t0 + 61_000 + 10 * 60 * 1000 + 1)
+    if (expired.ok || expired.reason !== 'expired') {
+      throw new Error(`10-minute expiration failed: ${JSON.stringify(expired)}`)
+    }
+
+    const issuedVerify = otp.issueOtp('verify-email', email, t0 + 62_000)
+    if (!issuedVerify.ok) throw new Error('verify-email issueOtp failed')
+    const verified = otp.verifyOtp('verify-email', email, issuedVerify.code, t0 + 63_000)
+    if (!verified.ok) throw new Error(`valid OTP verification failed: ${JSON.stringify(verified)}`)
+    const replay = otp.verifyOtp('verify-email', email, issuedVerify.code, t0 + 64_000)
+    if (replay.ok) throw new Error('replayed OTP must be rejected immediately')
+
+    pass(
+      'OTP Security: SHA-256 hash-only, 60s cooldown, 10m TTL, 5-attempt invalidation, single-use',
+      'all assertions passed',
+    )
+  } catch (err) {
+    fail('OTP Security: core module verification', err instanceof Error ? err.message : String(err))
+  }
+
+  // 2. Live API OTP security regression checks
+  const sendRegOtpRes = await fetch(`${BASE_URL}/site-api/auth/send-register-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BASE_URL },
+    body: JSON.stringify({ email: 'otp-ci-check@example.com' }),
+  })
+  const sendRegOtpCc = (sendRegOtpRes.headers.get('cache-control') || '').toLowerCase()
+  if ((sendRegOtpRes.status === 400 || sendRegOtpRes.status === 503) && sendRegOtpCc.includes('no-store')) {
+    pass('API /site-api/auth/send-register-otp guard & no-store', `status=${sendRegOtpRes.status}`)
+  } else {
+    fail('API /site-api/auth/send-register-otp guard & no-store', `status=${sendRegOtpRes.status}, cc="${sendRegOtpCc}"`)
+  }
+
+  const resetInvalidRes = await fetch(`${BASE_URL}/site-api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BASE_URL },
+    body: JSON.stringify({
+      email: 'nonexistent-otp@example.com',
+      code: '123456',
+      password: 'NewPassword!2026',
+    }),
+  })
+  const resetInvalidCc = (resetInvalidRes.headers.get('cache-control') || '').toLowerCase()
+  if (resetInvalidRes.status === 400 && resetInvalidCc.includes('no-store')) {
+    pass('API /site-api/auth/reset-password invalid OTP rejected', `status=400, cc="${resetInvalidCc}"`)
+  } else {
+    fail('API /site-api/auth/reset-password invalid OTP rejected', `status=${resetInvalidRes.status}, cc="${resetInvalidCc}"`)
+  }
+
+  const verifyOtpInvalidRes = await fetch(`${BASE_URL}/site-api/auth/verify-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BASE_URL },
+    body: JSON.stringify({ email: 'nonexistent-otp@example.com', code: '123456' }),
+  })
+  const verifyOtpInvalidCc = (verifyOtpInvalidRes.headers.get('cache-control') || '').toLowerCase()
+  if (verifyOtpInvalidRes.status === 400 && verifyOtpInvalidCc.includes('no-store')) {
+    pass('API /site-api/auth/verify-email invalid OTP rejected', `status=400, cc="${verifyOtpInvalidCc}"`)
+  } else {
+    fail('API /site-api/auth/verify-email invalid OTP rejected', `status=${verifyOtpInvalidRes.status}, cc="${verifyOtpInvalidCc}"`)
+  }
+
+  // 3. Four-viewport (375/768/1024/1440px) UI verification for /register, /forgot-password, /reset-password
+  const viewports = [
+    { label: '375', width: 375, height: 812 },
+    { label: '768', width: 768, height: 1024 },
+    { label: '1024', width: 1024, height: 768 },
+    { label: '1440', width: 1440, height: 900 },
+  ]
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  try {
+    const page = await ctx.newPage()
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+
+      for (const routePath of ['/register', '/forgot-password', '/reset-password']) {
+        const resp = await page.goto(`${BASE_URL}${routePath}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+        const metrics = await page.evaluate((currentRoute) => {
+          const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+          const inputs = Array.from(document.querySelectorAll('main input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])'))
+            .filter((el) => {
+              const r = el.getBoundingClientRect()
+              return r.width > 0 && r.height > 0
+            })
+            .map((el) => ({
+              id: el.id || el.getAttribute('name') || el.type,
+              fontSize: Number.parseFloat(window.getComputedStyle(el).fontSize || '0'),
+              inputMode: el.getAttribute('inputmode') || '',
+              autoComplete: el.getAttribute('autocomplete') || '',
+              maxLength: el.getAttribute('maxlength') || '',
+            }))
+
+          const buttons = Array.from(document.querySelectorAll('main form button:not([tabindex="-1"]), main a.btn-primary, main a.btn-outline'))
+            .filter((el) => {
+              const r = el.getBoundingClientRect()
+              return r.width > 0 && r.height > 0
+            })
+            .map((el) => ({
+              text: (el.textContent || '').trim().slice(0, 24),
+              height: Math.round(el.getBoundingClientRect().height),
+            }))
+
+          const otpInput = document.querySelector('#forgot-otp')
+          const resetGuideLink = currentRoute === '/reset-password' ? document.querySelector('main a[href="/forgot-password"]') : null
+          return {
+            overflowPx,
+            inputs,
+            smallInputs: inputs.filter((i) => i.fontSize < 16),
+            buttons,
+            smallButtons: buttons.filter((b) => b.height < 44),
+            hasForgotOtpAttrs: otpInput
+              ? otpInput.getAttribute('inputmode') === 'numeric' &&
+                otpInput.getAttribute('autocomplete') === 'one-time-code' &&
+                otpInput.getAttribute('maxlength') === '6'
+              : false,
+            hasResetGuideLink: Boolean(resetGuideLink),
+          }
+        }, routePath)
+
+        const okStatus = resp && resp.status() < 400
+        const okOverflow = metrics.overflowPx <= 1
+        const okInputs = metrics.smallInputs.length === 0
+        const okButtons = metrics.smallButtons.length === 0
+        const okRouteSpecific =
+          routePath === '/forgot-password'
+            ? metrics.hasForgotOtpAttrs
+            : routePath === '/reset-password'
+              ? metrics.hasResetGuideLink
+              : true
+
+        if (okStatus && okOverflow && okInputs && okButtons && okRouteSpecific) {
+          pass(
+            `[OTP/${vp.label}] ${routePath} layout & touch targets`,
+            `overflow=${metrics.overflowPx}px, inputs=${metrics.inputs.length} (>=16px), buttons=${metrics.buttons.length} (>=44px)`,
+          )
+        } else {
+          fail(`[OTP/${vp.label}] ${routePath} layout & touch targets`, JSON.stringify({ status: resp?.status(), ...metrics }))
+        }
+      }
+    }
+  } finally {
+    await ctx.close()
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
     await runSecurityAndPerfRegressionSuite(browser, token)
+    await runOtpAuthAndFourViewportSuite(browser)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

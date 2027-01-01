@@ -1,12 +1,11 @@
 'use client'
 
-import { MailCheck } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import React, { Suspense, useEffect, useState } from 'react'
 
-import { Button, buttonClasses } from '@/components/ui/Button'
+import { Button } from '@/components/ui/Button'
 import { FieldLabel, FormAlert, Input, PasswordInput } from '@/components/ui/FormControls'
 import { trackEvent } from '@/lib/analytics'
 import { sanitizeRelativeRedirect } from '@/lib/url'
@@ -16,13 +15,16 @@ const TurnstileWidget = dynamic(
   { ssr: false },
 )
 
-function RegisterForm() {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function RegisterForm({ requireEmailVerification }: { requireEmailVerification: boolean }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const redirect = sanitizeRelativeRedirect(searchParams.get('redirect'), '/account')
 
   const [nickname, setNickname] = useState('')
   const [email, setEmail] = useState('')
+  const [otpCode, setOtpCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
@@ -30,24 +32,69 @@ function RegisterForm() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null)
-  const [verifyNotice, setVerifyNotice] = useState<string | null>(null)
-  const [resending, setResending] = useState(false)
-  const [resendCooldown, setResendCooldown] = useState(0)
-  const [resendStatus, setResendStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [sendingOtp, setSendingOtp] = useState(false)
+  const [otpCooldown, setOtpCooldown] = useState(0)
+  const [otpNotice, setOtpNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
-    if (resendCooldown <= 0) return
+    if (otpCooldown <= 0) return
     const timer = window.setInterval(() => {
-      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+      setOtpCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [resendCooldown])
+  }, [otpCooldown])
+
+  const handleSendOtp = async () => {
+    if (sendingOtp || otpCooldown > 0) return
+    setError(null)
+    setOtpNotice(null)
+
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !EMAIL_RE.test(cleanEmail)) {
+      setOtpNotice({ type: 'err', text: '请先输入有效的邮箱地址' })
+      return
+    }
+
+    setSendingOtp(true)
+    try {
+      const res = await fetch('/site-api/auth/send-register-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, turnstileToken }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        cooldownSeconds?: number
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok) {
+        setOtpNotice({ type: 'err', text: data.error || '发送验证码失败，请稍后重试' })
+        setResetSignal((n) => n + 1)
+        return
+      }
+      setOtpNotice({
+        type: 'ok',
+        text: data.message || '验证码已发送至您的收件箱，10 分钟内有效。',
+      })
+      setOtpCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 60)
+      setResetSignal((n) => n + 1)
+    } catch {
+      setOtpNotice({ type: 'err', text: '网络异常，请稍后重试' })
+      setResetSignal((n) => n + 1)
+    } finally {
+      setSendingOtp(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
 
+    if (requireEmailVerification && !/^\d{6}$/.test(otpCode.trim())) {
+      setError('请输入 6 位数字邮箱验证码')
+      return
+    }
     if (password.length < 8) {
       setError('密码长度至少需要 8 位')
       return
@@ -62,13 +109,16 @@ function RegisterForm() {
       const res = await fetch('/site-api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname, email, password, turnstileToken }),
+        body: JSON.stringify({
+          nickname,
+          email,
+          ...(requireEmailVerification ? { code: otpCode.trim() } : {}),
+          password,
+          turnstileToken,
+        }),
       })
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
-        requiresEmailVerification?: boolean
-        email?: string
-        message?: string
         error?: string
       }
       if (!res.ok || !data.ok) {
@@ -77,15 +127,6 @@ function RegisterForm() {
         return
       }
       trackEvent('sign_up', { method: 'email' })
-      if (data.requiresEmailVerification) {
-        setPendingVerifyEmail(data.email || email.trim().toLowerCase())
-        setVerifyNotice(
-          data.message || '注册成功！验证邮件已发送至你的邮箱，请在 24 小时内点击链接完成验证后再登录。',
-        )
-        setResendCooldown(60)
-        setResetSignal((n) => n + 1)
-        return
-      }
       router.push(redirect)
     } catch {
       setError('网络异常，请稍后重试')
@@ -95,105 +136,92 @@ function RegisterForm() {
     }
   }
 
-  const handleResend = async () => {
-    if (!pendingVerifyEmail || resending || resendCooldown > 0) return
-    setResending(true)
-    setResendStatus(null)
-    try {
-      const res = await fetch('/site-api/auth/resend-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: pendingVerifyEmail, turnstileToken }),
-      })
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean
-        message?: string
-        error?: string
-      }
-      if (!res.ok || !data.ok) {
-        setResendStatus({ type: 'err', text: data.error || '重发失败，请稍后重试' })
-        setResetSignal((n) => n + 1)
-        return
-      }
-      setResendStatus({ type: 'ok', text: data.message || '新的验证邮件已发送，请查收邮箱。' })
-      setResendCooldown(60)
-      setResetSignal((n) => n + 1)
-    } catch {
-      setResendStatus({ type: 'err', text: '网络异常，请稍后重试' })
-    } finally {
-      setResending(false)
-    }
-  }
-
-  if (pendingVerifyEmail) {
-    return (
-      <div className="mx-auto max-w-[400px] py-10 sm:py-16">
-        <div className="card-surface space-y-5 p-6 sm:p-8" style={{ boxShadow: 'var(--shadow-xs)' }}>
-          <div className="space-y-2 text-center">
-            <div
-              className="mx-auto flex h-11 w-11 items-center justify-center rounded-[10px] border"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-              }}
-            >
-              <MailCheck className="h-5 w-5" />
-            </div>
-            <h1 className="text-[22px] font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              请前往邮箱完成验证
-            </h1>
-            <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              已向 <strong style={{ color: 'var(--text)' }}>{pendingVerifyEmail}</strong> 发送验证邮件，点击邮件中的链接即可激活账号。
-            </p>
-          </div>
-
-          {verifyNotice && <FormAlert tone="success">{verifyNotice}</FormAlert>}
-          {resendStatus && (
-            <FormAlert tone={resendStatus.type === 'ok' ? 'success' : 'error'}>
-              {resendStatus.text}
-            </FormAlert>
-          )}
-
-          <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
-
-          <div className="space-y-2.5">
-            <Link
-              prefetch={false}
-              href={`/login?redirect=${encodeURIComponent(redirect)}`}
-              className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true })}
-            >
-              我已完成验证，去登录
-            </Link>
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              fullWidth
-              loading={resending}
-              disabled={resendCooldown > 0}
-              onClick={handleResend}
-            >
-              {resendCooldown > 0 ? `未收到？${resendCooldown}s 后可重发` : '重新发送验证邮件'}
-            </Button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className="mx-auto max-w-[360px] py-10 sm:py-16">
+    <div className="mx-auto max-w-[380px] py-10 sm:py-16">
       <div className="mb-8 space-y-1.5 text-center">
         <h1 className="text-[22px] font-semibold tracking-tight sm:text-[24px]" style={{ color: 'var(--text)' }}>
           注册账号
         </h1>
         <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-          创建账号以同步收藏、足迹与关注
+          {requireEmailVerification
+            ? '输入邮箱并获取 6 位验证码，一步完成注册与登录'
+            : '创建账号以同步收藏、足迹与关注'}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="reg-email">邮箱</FieldLabel>
+          {requireEmailVerification ? (
+            <div className="flex items-stretch gap-2">
+              <Input
+                id="reg-email"
+                type="email"
+                controlSize="lg"
+                required
+                autoComplete="email"
+                className="min-w-0 flex-1 !text-[16px]"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="xl"
+                loading={sendingOtp}
+                disabled={otpCooldown > 0}
+                onClick={handleSendOtp}
+                className="min-h-[44px] shrink-0 px-3.5 text-[13px]"
+              >
+                {otpCooldown > 0 ? `${otpCooldown}s 后重发` : '获取验证码'}
+              </Button>
+            </div>
+          ) : (
+            <Input
+              id="reg-email"
+              type="email"
+              controlSize="lg"
+              required
+              autoComplete="email"
+              className="!text-[16px]"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+            />
+          )}
+        </div>
+
+        {requireEmailVerification && (
+          <>
+            {otpNotice && (
+              <FormAlert tone={otpNotice.type === 'ok' ? 'success' : 'error'}>
+                {otpNotice.text}
+              </FormAlert>
+            )}
+
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="reg-otp" hint="10 分钟内有效">
+                邮箱验证码
+              </FieldLabel>
+              <Input
+                id="reg-otp"
+                type="text"
+                controlSize="lg"
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={6}
+                className="!text-[16px] font-mono tracking-[0.28em] tabular-nums"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="请输入 6 位数字验证码"
+              />
+            </div>
+          </>
+        )}
+
         <div className="space-y-1.5">
           <FieldLabel htmlFor="reg-nickname" hint="选填">
             昵称
@@ -203,23 +231,10 @@ function RegisterForm() {
             type="text"
             controlSize="lg"
             maxLength={32}
+            className="!text-[16px]"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
             placeholder="希望如何称呼你"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <FieldLabel htmlFor="reg-email">邮箱</FieldLabel>
-          <Input
-            id="reg-email"
-            type="email"
-            controlSize="lg"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@example.com"
           />
         </div>
 
@@ -233,6 +248,7 @@ function RegisterForm() {
             required
             minLength={8}
             autoComplete="new-password"
+            className="!text-[16px]"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="请输入至少 8 位密码"
@@ -247,6 +263,7 @@ function RegisterForm() {
             required
             minLength={8}
             autoComplete="new-password"
+            className="!text-[16px]"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="再次输入密码"
@@ -257,7 +274,7 @@ function RegisterForm() {
 
         {error && <FormAlert tone="error">{error}</FormAlert>}
 
-        <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting}>
+        <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting} className="min-h-[44px]">
           {submitting ? '注册中...' : '注册'}
         </Button>
       </form>
@@ -277,10 +294,10 @@ function RegisterForm() {
   )
 }
 
-export function RegisterClient() {
+export function RegisterClient({ requireEmailVerification = false }: { requireEmailVerification?: boolean }) {
   return (
     <Suspense fallback={<div className="py-16 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>正在加载注册页...</div>}>
-      <RegisterForm />
+      <RegisterForm requireEmailVerification={requireEmailVerification} />
     </Suspense>
   )
 }

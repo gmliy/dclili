@@ -14,6 +14,8 @@ const TurnstileWidget = dynamic(
   { ssr: false },
 )
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 function VerifyEmailContent() {
   const searchParams = useSearchParams()
   const token = (searchParams.get('token') || '').trim()
@@ -25,20 +27,22 @@ function VerifyEmailContent() {
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null)
   const verifiedOnceRef = useRef(false)
 
-  const [resendEmail, setResendEmail] = useState('')
+  const [email, setEmail] = useState('')
+  const [otpCode, setOtpCode] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
   const [resetSignal, setResetSignal] = useState(0)
-  const [resending, setResending] = useState(false)
-  const [resendCooldown, setResendCooldown] = useState(0)
-  const [resendMsg, setResendMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+  const [sending, setSending] = useState(false)
+  const [verifyingOtp, setVerifyingOtp] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+  const [otpNotice, setOtpNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
-    if (resendCooldown <= 0) return
+    if (cooldown <= 0) return
     const timer = window.setInterval(() => {
-      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [resendCooldown])
+  }, [cooldown])
 
   useEffect(() => {
     if (!token || verifiedOnceRef.current) return
@@ -62,7 +66,7 @@ function VerifyEmailContent() {
         if (!active) return
         if (!res.ok || !data.ok) {
           setStatus('error')
-          setMessage(data.error || '验证链接无效或已过期，请重新发送验证邮件')
+          setMessage(data.error || '验证链接无效或已过期，请在下方使用 6 位验证码完成验证')
           return
         }
         setStatus('success')
@@ -81,38 +85,83 @@ function VerifyEmailContent() {
     }
   }, [token])
 
-  const handleResend = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (resendCooldown > 0) return
-    setResendMsg(null)
-    setResending(true)
+  const handleSendOtp = async () => {
+    if (sending || cooldown > 0) return
+    setOtpNotice(null)
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !EMAIL_RE.test(cleanEmail)) {
+      setOtpNotice({ type: 'err', text: '请先输入有效的邮箱地址' })
+      return
+    }
+    setSending(true)
     try {
       const res = await fetch('/site-api/auth/resend-verification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: resendEmail, turnstileToken }),
+        body: JSON.stringify({ email: cleanEmail, turnstileToken }),
       })
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
+        cooldownSeconds?: number
         message?: string
         error?: string
       }
       if (!res.ok || !data.ok) {
-        setResendMsg({ type: 'err', text: data.error || '发送失败，请稍后重试' })
+        setOtpNotice({ type: 'err', text: data.error || '发送失败，请稍后重试' })
         setResetSignal((n) => n + 1)
         return
       }
-      setResendMsg({
+      setOtpNotice({
         type: 'ok',
-        text: data.message || '验证邮件已发送，请在 24 小时内查收邮箱（含垃圾邮件箱）并点击链接激活。',
+        text: data.message || '如该邮箱存在待验证账号，6 位验证码已发送至您的收件箱，10 分钟内有效。',
       })
-      setResendCooldown(60)
+      setCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 60)
       setResetSignal((n) => n + 1)
     } catch {
-      setResendMsg({ type: 'err', text: '网络异常，请稍后重试' })
+      setOtpNotice({ type: 'err', text: '网络异常，请稍后重试' })
       setResetSignal((n) => n + 1)
     } finally {
-      setResending(false)
+      setSending(false)
+    }
+  }
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (verifyingOtp) return
+    setOtpNotice(null)
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !EMAIL_RE.test(cleanEmail)) {
+      setOtpNotice({ type: 'err', text: '请输入有效的邮箱地址' })
+      return
+    }
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setOtpNotice({ type: 'err', text: '请输入 6 位数字验证码' })
+      return
+    }
+    setVerifyingOtp(true)
+    try {
+      const res = await fetch('/site-api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, code: otpCode.trim() }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        email?: string | null
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok) {
+        setOtpNotice({ type: 'err', text: data.error || '验证失败，请核对验证码后重试' })
+        return
+      }
+      setStatus('success')
+      setVerifiedEmail(data.email || cleanEmail)
+      setMessage(data.message || '邮箱验证成功！现在可以使用该邮箱正常登录。')
+    } catch {
+      setOtpNotice({ type: 'err', text: '网络异常，请稍后重试' })
+    } finally {
+      setVerifyingOtp(false)
     }
   }
 
@@ -143,18 +192,18 @@ function VerifyEmailContent() {
                 ? '邮箱验证成功'
                 : status === 'error'
                   ? '验证链接已失效'
-                  : '邮箱验证'}
+                  : '邮箱验证激活'}
           </h1>
           <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {status === 'verifying'
-              ? '请稍候，系统正在核验你的邮箱验证凭证'
+              ? '请稍候，系统正在核验您的邮箱验证凭证'
               : status === 'success'
                 ? verifiedEmail
                   ? `${verifiedEmail} 已完成验证，现在可以登录使用全部功能`
-                  : '你的账号邮箱已完成验证，现在可以登录使用全部功能'
+                  : '您的账号邮箱已完成验证，现在可以登录使用全部功能'
                 : status === 'error'
                   ? message
-                  : '输入注册邮箱重新获取验证链接，或直接点击邮件中的验证链接完成激活'}
+                  : '输入注册邮箱获取 6 位数字验证码，即可激活尚未验证的历史账号'}
           </p>
         </div>
 
@@ -164,7 +213,7 @@ function VerifyEmailContent() {
             <Link
               prefetch={false}
               href="/login"
-              className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true })}
+              className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true, className: 'min-h-[44px]' })}
             >
               前往登录
             </Link>
@@ -172,40 +221,66 @@ function VerifyEmailContent() {
         )}
 
         {(status === 'error' || status === 'idle') && (
-          <form onSubmit={handleResend} className="space-y-4 border-t pt-5" style={{ borderColor: 'var(--border)' }}>
+          <form onSubmit={handleVerifyOtp} className="space-y-4 border-t pt-5" style={{ borderColor: 'var(--border)' }}>
             <div className="space-y-1.5">
-              <FieldLabel htmlFor="resend-verify-email">重新发送验证邮件</FieldLabel>
+              <FieldLabel htmlFor="verify-email-input">注册邮箱</FieldLabel>
+              <div className="flex items-stretch gap-2">
+                <Input
+                  id="verify-email-input"
+                  type="email"
+                  controlSize="lg"
+                  required
+                  autoComplete="email"
+                  className="min-w-0 flex-1 !text-[16px]"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xl"
+                  loading={sending}
+                  disabled={cooldown > 0}
+                  onClick={handleSendOtp}
+                  className="min-h-[44px] shrink-0 px-3.5 text-[13px]"
+                >
+                  {cooldown > 0 ? `${cooldown}s` : '获取验证码'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="verify-otp-input" hint="10 分钟内有效">
+                6 位验证码
+              </FieldLabel>
               <Input
-                id="resend-verify-email"
-                type="email"
+                id="verify-otp-input"
+                type="text"
                 controlSize="lg"
                 required
-                autoComplete="email"
-                value={resendEmail}
-                onChange={(e) => setResendEmail(e.target.value)}
-                placeholder="输入注册时填写的邮箱"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={6}
+                className="!text-[16px] font-mono tracking-[0.28em] tabular-nums"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="请输入 6 位数字验证码"
               />
             </div>
 
             <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
 
-            {resendMsg && (
-              <FormAlert tone={resendMsg.type === 'ok' ? 'success' : 'error'}>
-                {resendMsg.text}
+            {otpNotice && (
+              <FormAlert tone={otpNotice.type === 'ok' ? 'success' : 'error'}>
+                {otpNotice.text}
               </FormAlert>
             )}
 
-            <Button type="submit" variant="primary" size="xl" fullWidth loading={resending} disabled={resendCooldown > 0}>
-              {resending
-                ? '正在发送...'
-                : resendCooldown > 0
-                  ? `${resendCooldown} 秒后可重新发送`
-                  : '重新发送验证邮件'}
+            <Button type="submit" variant="primary" size="xl" fullWidth loading={verifyingOtp} className="min-h-[44px]">
+              {verifyingOtp ? '正在验证...' : '确认验证邮箱'}
             </Button>
-
-            <p className="text-center text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              验证链接 24 小时内有效；若收件箱未收到，请检查垃圾邮件箱或广告邮件。
-            </p>
           </form>
         )}
 

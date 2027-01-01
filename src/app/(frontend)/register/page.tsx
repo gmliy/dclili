@@ -54,5 +54,5 @@ export default async function RegisterPage() {
     )
   }
 
-  return <RegisterClient />
+  return <RegisterClient requireEmailVerification={settings.requireEmailVerification === true} />
 }

@@ -1,10 +1,10 @@
 'use client'
 
-import { AlertTriangle, Check } from 'lucide-react'
+import { ArrowRight, Check, KeyRound } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import React, { Suspense, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useState } from 'react'
 
 import { Button, buttonClasses } from '@/components/ui/Button'
 import { FieldLabel, FormAlert, PasswordInput } from '@/components/ui/FormControls'
@@ -26,25 +26,16 @@ function ResetPasswordForm() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
-  const redirectTimerRef = useRef<number | null>(null)
 
   const lengthOk = password.length >= 8
   const matchOk = confirmPassword.length > 0 && password === confirmPassword
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimerRef.current !== null) {
-        window.clearTimeout(redirectTimerRef.current)
-      }
-    }
-  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
 
     if (!token) {
-      setError('重置链接无效或缺少凭证，请重新申请找回密码')
+      setError('重置凭证无效或已缺失，请前往找回密码页面通过 6 位验证码重置')
       return
     }
     if (password.length < 8) {
@@ -65,7 +56,7 @@ function ResetPasswordForm() {
       })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
       if (!res.ok || !data.ok) {
-        setError(data.error || '重置失败，链接可能已过期，请重新申请')
+        setError(data.error || '重置失败，链接可能已过期，请前往找回密码页面使用验证码重置')
         setResetSignal((n) => n + 1)
         return
       }
@@ -82,52 +73,56 @@ function ResetPasswordForm() {
   return (
     <div className="mx-auto max-w-[420px] py-8 sm:py-14">
       <div className="card-surface p-6 sm:p-8" style={{ boxShadow: 'var(--shadow-xs)' }}>
-        <div className="mb-6 space-y-1.5 text-center">
+        <div className="mb-6 space-y-2 text-center">
+          {!token && (
+            <div
+              className="mx-auto flex h-11 w-11 items-center justify-center rounded-[10px] border"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              <KeyRound className="h-5 w-5" />
+            </div>
+          )}
           <h1 className="text-[22px] font-semibold tracking-tight sm:text-[24px]" style={{ color: 'var(--text)' }}>
-            设置新密码
+            {!token ? '已升级为验证码找回密码' : '设置新密码'}
           </h1>
           <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {!token
-              ? '当前链接缺少有效的重置凭证'
-              : '请为你绑定的账号设置一个新的登录密码，重置后旧设备登录状态将自动失效'}
+              ? '找回密码已升级为更便捷的 6 位邮箱数字验证码方式，无需跳转链接即可完成重置。'
+              : '请为您的账号设置新的登录密码，重置后旧设备登录状态将自动失效'}
           </p>
         </div>
 
         {done ? (
           <div className="space-y-4">
-            <FormAlert tone="success">密码已重置成功并自动登录，正在跳转至个人中心...</FormAlert>
+            <FormAlert tone="success">密码已重置成功，正在跳转至个人中心...</FormAlert>
             <Link
               prefetch={false}
               href="/account"
-              className={buttonClasses({ variant: 'primary', size: 'lg', fullWidth: true })}
+              className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true, className: 'min-h-[44px]' })}
             >
               立即进入个人中心
             </Link>
           </div>
         ) : !token ? (
-          <div className="space-y-4">
-            <div
-              className="flex items-start gap-2.5 rounded-[8px] border p-4 text-[13px] leading-relaxed"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--warning, #d97706)' }} />
-              <div className="space-y-1">
-                <p className="font-medium" style={{ color: 'var(--text)' }}>
-                  重置链接无效或不完整
-                </p>
-                <p>请直接点击邮件中的完整重置按钮，或重新发起一次找回密码请求（链接有效期 1 小时）。</p>
-              </div>
-            </div>
+          <div className="space-y-3">
             <Link
               prefetch={false}
               href="/forgot-password"
-              className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true })}
+              className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true, className: 'min-h-[44px]' })}
             >
-              重新申请找回密码
+              <span>前往找回密码</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              prefetch={false}
+              href="/login"
+              className={buttonClasses({ variant: 'outline', size: 'xl', fullWidth: true, className: 'min-h-[44px]' })}
+            >
+              返回登录
             </Link>
           </div>
         ) : (
@@ -142,6 +137,7 @@ function ResetPasswordForm() {
                 required
                 minLength={8}
                 autoComplete="new-password"
+                className="!text-[16px]"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="请输入至少 8 位新密码"
@@ -156,6 +152,7 @@ function ResetPasswordForm() {
                 required
                 minLength={8}
                 autoComplete="new-password"
+                className="!text-[16px]"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="请再次输入新密码"
@@ -184,20 +181,22 @@ function ResetPasswordForm() {
 
             {error && <FormAlert tone="error">{error}</FormAlert>}
 
-            <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting}>
+            <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting} className="min-h-[44px]">
               {submitting ? '正在保存新密码...' : '确认重置密码'}
             </Button>
           </form>
         )}
 
-        <p
-          className="mt-6 border-t pt-5 text-center text-[13px]"
-          style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
-        >
-          <Link prefetch={false} href="/forgot-password" className="underline underline-offset-4 hover:text-[var(--text)]">
-            重新发送重置邮件
-          </Link>
-        </p>
+        {token && (
+          <p
+            className="mt-6 border-t pt-5 text-center text-[13px]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)' }}
+          >
+            <Link prefetch={false} href="/forgot-password" className="underline underline-offset-4 hover:text-[var(--text)]">
+              改用 6 位验证码找回密码
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   )

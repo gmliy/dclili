@@ -1,15 +1,11 @@
 import crypto from 'node:crypto'
-import { after, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 
 import { signPayloadJwtToken } from '@/access/roles'
 import { shouldUseSecureCookie } from '@/lib/cookies'
-import { isEmailConfigured, sendEmailVerificationMail } from '@/lib/email'
-import {
-  buildEmailVerificationUrl,
-  createEmailVerificationToken,
-  EMAIL_VERIFY_TTL_HOURS,
-} from '@/lib/emailVerification'
+import { isEmailConfigured } from '@/lib/email'
 import { withLock } from '@/lib/lock'
+import { isValidOtpCode, normalizeOtpEmail, verifyOtp } from '@/lib/otp'
 import { getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { findMatchedBlockedEmailDomain, forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
@@ -25,7 +21,7 @@ export async function POST(request: Request) {
   }
 
   const ipRate = checkRateLimit(request, 'auth:register', {
-    limit: 5,
+    limit: 10,
     directLimit: 50,
     windowMs: 15 * 60 * 1000,
   })
@@ -59,12 +55,14 @@ export async function POST(request: Request) {
       email?: string
       password?: string
       nickname?: string
+      code?: string
       turnstileToken?: string
     }
 
-    const email = (typeof body.email === 'string' ? body.email : '').trim().toLowerCase()
+    const email = normalizeOtpEmail(typeof body.email === 'string' ? body.email : '')
     const password = typeof body.password === 'string' ? body.password : ''
     const nickname = (typeof body.nickname === 'string' ? body.nickname : '').trim()
+    const code = (typeof body.code === 'string' ? body.code : '').trim()
 
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: '请输入有效的邮箱地址' }, { status: 400, headers: NO_STORE_HEADERS })
@@ -78,7 +76,7 @@ export async function POST(request: Request) {
     }
 
     const emailRate = checkRateLimit(request, 'auth:register:email', {
-      limit: 5,
+      limit: 10,
       windowMs: 15 * 60 * 1000,
       keySuffix: `email:${email}`,
     })
@@ -96,6 +94,13 @@ export async function POST(request: Request) {
     }
     if (nickname.length > 32) {
       return NextResponse.json({ error: '昵称长度不能超过 32 个字符' }, { status: 400, headers: NO_STORE_HEADERS })
+    }
+
+    if (requireEmailVerification && !isValidOtpCode(code)) {
+      return NextResponse.json(
+        { error: '请输入 6 位数字邮箱验证码' },
+        { status: 400, headers: NO_STORE_HEADERS },
+      )
     }
 
     const payload = await getPayloadClient()
@@ -116,8 +121,6 @@ export async function POST(request: Request) {
       cachedHasAdminUser = true
     }
 
-    const verifyTokenBundle = requireEmailVerification ? createEmailVerificationToken() : null
-
     const created = await withLock(`auth:register:${email}`, async () => {
       const existing = await payload.find({
         collection: 'users',
@@ -130,7 +133,14 @@ export async function POST(request: Request) {
       })
 
       if (existing.docs.length > 0) {
-        return { duplicate: true as const, user: null }
+        return { duplicate: true as const, otpError: null, user: null }
+      }
+
+      if (requireEmailVerification) {
+        const otpCheck = verifyOtp('register', email, code)
+        if (!otpCheck.ok) {
+          return { duplicate: false as const, otpError: otpCheck, user: null }
+        }
       }
 
       const newUser = (await payload.create({
@@ -140,52 +150,31 @@ export async function POST(request: Request) {
           password,
           nickname: (nickname || email.split('@')[0]).slice(0, 32),
           role: 'member',
-          emailVerified: !requireEmailVerification,
-          ...(requireEmailVerification && verifyTokenBundle
-            ? {
-                emailVerifyTokenHash: verifyTokenBundle.tokenHash,
-                emailVerifyExpiresAt: verifyTokenBundle.expiresAt,
-              }
-            : { emailVerifiedAt: new Date().toISOString() }),
+          emailVerified: true,
+          emailVerifiedAt: new Date().toISOString(),
         } as unknown as Omit<User, 'id' | 'createdAt' | 'updatedAt'>,
         context: { fromPublicRegister: true },
         overrideAccess: true,
       })) as User
-      return { duplicate: false as const, user: newUser }
+      return { duplicate: false as const, otpError: null, user: newUser }
     })
 
-    if (created.duplicate || !created.user) {
+    if (created.duplicate) {
       return NextResponse.json({ error: '该邮箱已被注册，请直接登录' }, { status: 409, headers: NO_STORE_HEADERS })
     }
 
-    if (requireEmailVerification && verifyTokenBundle) {
-      const verifyUrl = buildEmailVerificationUrl(verifyTokenBundle.rawToken)
-      const siteName = settings.siteName || 'DCLILI'
-      after(async () => {
-        try {
-          await sendEmailVerificationMail({
-            to: email,
-            siteName,
-            verifyUrl,
-            ttlHours: EMAIL_VERIFY_TTL_HOURS,
-          })
-        } catch (mailErr) {
-          console.error('[register] async verification email failed:', mailErr)
-        }
-      })
-
+    if (created.otpError) {
       return NextResponse.json(
-        {
-          ok: true,
-          requiresEmailVerification: true,
-          email,
-          message: '注册成功！验证邮件正在发送至你的邮箱，请在 24 小时内点击链接完成验证后再登录。',
-        },
-        { headers: NO_STORE_HEADERS },
+        { error: created.otpError.error, code: created.otpError.reason },
+        { status: 400, headers: NO_STORE_HEADERS },
       )
     }
 
-    // 免邮箱验证分支直接写入会话并签发 JWT，避免再次触发 payload.login() 重复执行 60 万次 PBKDF2 哈希
+    if (!created.user) {
+      return NextResponse.json({ error: '注册失败，请稍后重试' }, { status: 500, headers: NO_STORE_HEADERS })
+    }
+
+    // 直接写入会话并签发 JWT，避免再次触发 payload.login() 重复执行 60 万次 PBKDF2 哈希
     const newUser = created.user
     let sessionToken: string | null = null
     const pool = (

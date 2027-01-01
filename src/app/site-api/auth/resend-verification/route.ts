@@ -1,7 +1,14 @@
 import { after, NextResponse } from 'next/server'
 
-import { isEmailConfigured, sendEmailVerificationMail } from '@/lib/email'
-import { EMAIL_VERIFY_TTL_HOURS, prepareVerificationEmail } from '@/lib/emailVerification'
+import { isEmailConfigured, sendOtpEmail } from '@/lib/email'
+import {
+  checkOtpCooldown,
+  issueOtp,
+  markOtpCooldown,
+  normalizeOtpEmail,
+  OTP_COOLDOWN_SECONDS,
+  OTP_TTL_MINUTES,
+} from '@/lib/otp'
 import { getCurrentUser, getPayloadClient, getSiteSettings } from '@/lib/payload'
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
@@ -15,8 +22,8 @@ export async function POST(request: Request) {
   }
 
   const ipRate = checkRateLimit(request, 'auth:resend-verify', {
-    limit: 5,
-    directLimit: 30,
+    limit: 10,
+    directLimit: 40,
     windowMs: 15 * 60 * 1000,
   })
   if (!ipRate.allowed) {
@@ -38,25 +45,28 @@ export async function POST(request: Request) {
     }
 
     const currentUser = await getCurrentUser()
-    const email = (
+    const email = normalizeOtpEmail(
       typeof body.email === 'string' && body.email.trim()
         ? body.email
-        : currentUser?.email || ''
+        : currentUser?.email || '',
     )
-      .trim()
-      .toLowerCase()
 
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: '请输入有效的邮箱地址' }, { status: 400, headers: NO_STORE_HEADERS })
     }
 
     const emailRate = checkRateLimit(request, 'auth:resend-verify:email', {
-      limit: 3,
+      limit: 5,
       windowMs: 15 * 60 * 1000,
       keySuffix: `email:${email}`,
     })
     if (!emailRate.allowed) {
       return rateLimitExceededResponse(emailRate.retryAfterSeconds)
+    }
+
+    const cooldown = checkOtpCooldown('verify-email', email)
+    if (!cooldown.allowed) {
+      return rateLimitExceededResponse(cooldown.retryAfterSeconds)
     }
 
     // 未登录请求需校验 Turnstile，防止匿名邮箱轰炸
@@ -84,42 +94,46 @@ export async function POST(request: Request) {
 
     // 仅对存在且尚未验证的账号发信；对未登录请求不暴露邮箱是否存在或状态
     if (target && target.emailVerified === false) {
-      const { verifyUrl } = await prepareVerificationEmail({
-        payload,
-        userId: target.id,
-      })
-      const siteName = settings.siteName || 'DCLILI'
-      const recipientEmail = target.email
-      after(async () => {
-        try {
-          await sendEmailVerificationMail({
-            to: recipientEmail,
-            siteName,
-            verifyUrl,
-            ttlHours: EMAIL_VERIFY_TTL_HOURS,
-          })
-        } catch (mailErr) {
-          console.error('[auth/resend-verification] async sendEmail failed:', mailErr)
-        }
-      })
+      const issued = issueOtp('verify-email', target.email)
+      if (issued.ok) {
+        const siteName = settings.siteName || 'DCLILI'
+        const recipientEmail = target.email
+        after(async () => {
+          try {
+            await sendOtpEmail({
+              to: recipientEmail,
+              purpose: 'verify-email',
+              siteName,
+              code: issued.code,
+              ttlMinutes: issued.expiresInMinutes,
+            })
+          } catch (mailErr) {
+            console.error('[auth/resend-verification] async sendOtpEmail failed:', mailErr)
+          }
+        })
+      }
     } else if (currentUser && target && target.id === currentUser.id && target.emailVerified !== false) {
       return NextResponse.json(
         { ok: true, alreadyVerified: true, message: '当前邮箱已完成验证，无需重复验证。' },
         { headers: NO_STORE_HEADERS },
       )
+    } else {
+      markOtpCooldown('verify-email', email)
     }
 
     return NextResponse.json(
       {
         ok: true,
-        message: '如果该邮箱存在待验证账号，新的验证邮件已发送，请注意查收（含垃圾邮件箱）。',
+        cooldownSeconds: OTP_COOLDOWN_SECONDS,
+        expiresInMinutes: OTP_TTL_MINUTES,
+        message: '如该邮箱存在待验证账号，6 位验证码已发送至您的收件箱，10 分钟内有效。',
       },
       { headers: NO_STORE_HEADERS },
     )
   } catch (err) {
     console.error('[auth/resend-verification] error:', err)
     return NextResponse.json(
-      { error: '发送验证邮件失败，请稍后重试' },
+      { error: '发送验证码失败，请稍后重试' },
       { status: 500, headers: NO_STORE_HEADERS },
     )
   }

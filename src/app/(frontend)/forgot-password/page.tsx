@@ -1,27 +1,38 @@
 'use client'
 
-import { MailCheck } from 'lucide-react'
+import { Check, CheckCircle2 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import React, { useEffect, useState } from 'react'
 
-import { Button } from '@/components/ui/Button'
-import { FieldLabel, FormAlert, Input } from '@/components/ui/FormControls'
+import { Button, buttonClasses } from '@/components/ui/Button'
+import { FieldLabel, FormAlert, Input, PasswordInput } from '@/components/ui/FormControls'
 
 const TurnstileWidget = dynamic(
   () => import('@/components/TurnstileWidget').then((m) => m.TurnstileWidget),
   { ssr: false },
 )
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
-  const [sentEmail, setSentEmail] = useState<string | null>(null)
+  const [otpCode, setOtpCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [turnstileToken, setTurnstileToken] = useState('')
   const [resetSignal, setResetSignal] = useState(0)
-  const [submitting, setSubmitting] = useState(false)
+
+  const [sendingOtp, setSendingOtp] = useState(false)
   const [cooldown, setCooldown] = useState(0)
+  const [otpNotice, setOtpNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+
+  const lengthOk = password.length >= 8
+  const matchOk = confirmPassword.length > 0 && password === confirmPassword
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -31,26 +42,93 @@ export default function ForgotPasswordPage() {
     return () => window.clearInterval(timer)
   }, [cooldown])
 
-  const sendResetEmail = async (targetEmail: string) => {
+  const handleSendOtp = async () => {
+    if (sendingOtp || cooldown > 0) return
     setError(null)
-    setSuccessMsg(null)
-    setSubmitting(true)
+    setOtpNotice(null)
+
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !EMAIL_RE.test(cleanEmail)) {
+      setOtpNotice({ type: 'err', text: '请先输入有效的注册邮箱地址' })
+      return
+    }
+
+    setSendingOtp(true)
     try {
       const res = await fetch('/site-api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: targetEmail, turnstileToken }),
+        body: JSON.stringify({ email: cleanEmail, turnstileToken }),
       })
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; message?: string }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        cooldownSeconds?: number
+        message?: string
+        error?: string
+      }
       if (!res.ok || !data.ok) {
-        setError(data.error || '发送失败，请稍后重试')
+        setOtpNotice({ type: 'err', text: data.error || '发送失败，请稍后重试' })
         setResetSignal((n) => n + 1)
         return
       }
-      setSentEmail(targetEmail.trim().toLowerCase())
-      setSuccessMsg(data.message || '如果该邮箱已注册，重置密码邮件已发送，请查收邮箱。')
-      setCooldown(60)
+      setOtpNotice({
+        type: 'ok',
+        text: data.message || '如该邮箱已注册，验证码已发送至您的收件箱',
+      })
+      setCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 60)
       setResetSignal((n) => n + 1)
+    } catch {
+      setOtpNotice({ type: 'err', text: '网络异常，请稍后重试' })
+      setResetSignal((n) => n + 1)
+    } finally {
+      setSendingOtp(false)
+    }
+  }
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !EMAIL_RE.test(cleanEmail)) {
+      setError('请输入有效的注册邮箱地址')
+      return
+    }
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setError('请输入 6 位数字验证码')
+      return
+    }
+    if (password.length < 8) {
+      setError('新密码长度至少需要 8 位')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('两次输入的密码不一致')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const res = await fetch('/site-api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: cleanEmail,
+          code: otpCode.trim(),
+          password,
+          turnstileToken,
+        }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+      }
+      if (!res.ok || !data.ok) {
+        setError(data.error || '重置失败，请核对验证码或重新获取')
+        setResetSignal((n) => n + 1)
+        return
+      }
+      setDone(true)
     } catch {
       setError('网络异常，请稍后重试')
       setResetSignal((n) => n + 1)
@@ -59,17 +137,11 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (cooldown > 0) return
-    await sendResetEmail(email)
-  }
-
   return (
     <div className="mx-auto max-w-[420px] py-8 sm:py-14">
       <div className="card-surface p-6 sm:p-8" style={{ boxShadow: 'var(--shadow-xs)' }}>
         <div className="mb-6 space-y-2 text-center">
-          {sentEmail && (
+          {done && (
             <div
               className="mx-auto flex h-11 w-11 items-center justify-center rounded-[10px] border"
               style={{
@@ -78,94 +150,144 @@ export default function ForgotPasswordPage() {
                 color: 'var(--success)',
               }}
             >
-              <MailCheck className="h-5 w-5" />
+              <CheckCircle2 className="h-5 w-5" />
             </div>
           )}
           <h1 className="text-[22px] font-semibold tracking-tight sm:text-[24px]" style={{ color: 'var(--text)' }}>
-            {sentEmail ? '重置邮件已发送' : '找回密码'}
+            {done ? '密码已重置' : '找回密码'}
           </h1>
           <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            {sentEmail ? (
-              <>
-                若 <strong style={{ color: 'var(--text)' }}>{sentEmail}</strong> 已在本站注册，重置链接已发送至该邮箱
-              </>
-            ) : (
-              '输入你的注册邮箱，系统将发送一封包含一次性重置链接的邮件'
-            )}
+            {done
+              ? '您的登录密码已更新，旧设备上的登录状态已全部失效'
+              : '输入注册邮箱获取 6 位数字验证码，在当前页面直接设置新密码'}
           </p>
         </div>
 
-        {sentEmail ? (
+        {done ? (
           <div className="space-y-4">
-            {successMsg && <FormAlert tone="success">{successMsg}</FormAlert>}
-            {error && <FormAlert tone="error">{error}</FormAlert>}
-
-            <div
-              className="space-y-1.5 rounded-[8px] border p-3.5 text-[12px] leading-relaxed"
-              style={{
-                backgroundColor: 'var(--surface-subtle)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-secondary)',
-              }}
+            <FormAlert tone="success">
+              密码重置成功！为了保障账号安全，所有旧设备已自动退出登录，请使用新密码重新登录。
+            </FormAlert>
+            <Link
+              prefetch={false}
+              href="/login"
+              className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true, className: 'min-h-[44px]' })}
             >
-              <p className="font-medium" style={{ color: 'var(--text)' }}>
-                收信小贴士
-              </p>
-              <p>1. 邮件通常在 1 分钟内送达，重置链接在 1 小时内有效。</p>
-              <p>2. 若收件箱未看到，请检查「垃圾邮件 / 广告邮件」文件夹。</p>
-              <p>3. 多次发送时，请以最新收到的那封邮件中的链接为准。</p>
-            </div>
-
-            <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
-
-            <div className="space-y-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                fullWidth
-                loading={submitting}
-                disabled={cooldown > 0}
-                onClick={() => void sendResetEmail(sentEmail)}
-              >
-                {cooldown > 0 ? `未收到？${cooldown} 秒后可重新发送` : '重新发送重置邮件'}
-              </Button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSentEmail(null)
-                  setSuccessMsg(null)
-                  setError(null)
-                }}
-                className="w-full py-1.5 text-center text-xs transition-opacity hover:opacity-75"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                更换其他邮箱重新找回
-              </button>
-            </div>
+              前往登录
+            </Link>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleResetSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <FieldLabel htmlFor="forgot-email">注册邮箱</FieldLabel>
+              <div className="flex items-stretch gap-2">
+                <Input
+                  id="forgot-email"
+                  type="email"
+                  controlSize="lg"
+                  required
+                  autoComplete="email"
+                  className="min-w-0 flex-1 !text-[16px]"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xl"
+                  loading={sendingOtp}
+                  disabled={cooldown > 0}
+                  onClick={handleSendOtp}
+                  className="min-h-[44px] shrink-0 px-3.5 text-[13px]"
+                >
+                  {cooldown > 0 ? `${cooldown}s 后重发` : '发送验证码'}
+                </Button>
+              </div>
+            </div>
+
+            {otpNotice && (
+              <FormAlert tone={otpNotice.type === 'ok' ? 'success' : 'error'}>
+                {otpNotice.text}
+              </FormAlert>
+            )}
+
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="forgot-otp" hint="10 分钟内有效">
+                6 位验证码
+              </FieldLabel>
               <Input
-                id="forgot-email"
-                type="email"
+                id="forgot-otp"
+                type="text"
                 controlSize="lg"
                 required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={6}
+                className="!text-[16px] font-mono tracking-[0.28em] tabular-nums"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="请输入 6 位数字验证码"
               />
             </div>
 
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="forgot-new-password" hint="至少 8 位">
+                新密码
+              </FieldLabel>
+              <PasswordInput
+                id="forgot-new-password"
+                controlSize="lg"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                className="!text-[16px]"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="请输入至少 8 位新密码"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="forgot-confirm-password">确认新密码</FieldLabel>
+              <PasswordInput
+                id="forgot-confirm-password"
+                controlSize="lg"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                className="!text-[16px]"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="请再次输入新密码"
+              />
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[7px] border px-3 py-2 text-[11.5px]"
+              style={{
+                backgroundColor: 'var(--surface-subtle)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              <span className="inline-flex items-center gap-1" style={{ color: lengthOk ? 'var(--success)' : undefined }}>
+                <Check className="h-3.5 w-3.5" />
+                密码不少于 8 位
+              </span>
+              <span className="inline-flex items-center gap-1" style={{ color: matchOk ? 'var(--success)' : undefined }}>
+                <Check className="h-3.5 w-3.5" />
+                两次输入一致
+              </span>
+            </div>
+
             <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
 
             {error && <FormAlert tone="error">{error}</FormAlert>}
 
-            <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting}>
-              {submitting ? '正在发送...' : '发送重置邮件'}
+            <Button type="submit" variant="primary" size="xl" fullWidth loading={submitting} className="min-h-[44px]">
+              {submitting ? '正在重置密码...' : '确认重置密码'}
             </Button>
           </form>
         )}

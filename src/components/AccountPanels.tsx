@@ -54,7 +54,18 @@ export function AccountProfilePanel({
   const [redeeming, setRedeeming] = useState(false)
 
   const [sendingVerify, setSendingVerify] = useState(false)
+  const [verifyOtpCode, setVerifyOtpCode] = useState('')
+  const [verifyingOtp, setVerifyingOtp] = useState(false)
+  const [verifyCooldown, setVerifyCooldown] = useState(0)
   const [verifyMsg, setVerifyMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    if (verifyCooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setVerifyCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [verifyCooldown])
 
   const [batchCount, setBatchCount] = useState('10')
   const [batchDays, setBatchDays] = useState('30')
@@ -75,7 +86,7 @@ export function AccountProfilePanel({
   }, [])
 
   const handleSendVerificationEmail = async () => {
-    if (sendingVerify) return
+    if (sendingVerify || verifyCooldown > 0) return
     setSendingVerify(true)
     setVerifyMsg(null)
     try {
@@ -86,18 +97,54 @@ export function AccountProfilePanel({
       })
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
+        cooldownSeconds?: number
         message?: string
         error?: string
       }
       if (!res.ok || !data.ok) {
         setVerifyMsg({ type: 'err', text: data.error || '发送失败，请稍后重试' })
       } else {
-        setVerifyMsg({ type: 'ok', text: data.message || '验证邮件已发送，请查收邮箱' })
+        setVerifyMsg({ type: 'ok', text: data.message || '6 位验证码已发送，请查收邮箱' })
+        setVerifyCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 60)
       }
     } catch {
       setVerifyMsg({ type: 'err', text: '网络异常，请稍后重试' })
     } finally {
       setSendingVerify(false)
+    }
+  }
+
+  const handleVerifyAccountOtp = async () => {
+    if (verifyingOtp || !email) return
+    const cleaned = verifyOtpCode.trim()
+    if (!/^\d{6}$/.test(cleaned)) {
+      setVerifyMsg({ type: 'err', text: '请输入 6 位数字验证码' })
+      return
+    }
+    setVerifyingOtp(true)
+    setVerifyMsg(null)
+    try {
+      const res = await fetch('/site-api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code: cleaned }),
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        message?: string
+        error?: string
+      }
+      if (!res.ok || !data.ok) {
+        setVerifyMsg({ type: 'err', text: data.error || '验证失败，请核对验证码' })
+      } else {
+        setVerifyMsg({ type: 'ok', text: data.message || '邮箱验证成功' })
+        setVerifyOtpCode('')
+        router.refresh()
+      }
+    } catch {
+      setVerifyMsg({ type: 'err', text: '网络异常，请稍后重试' })
+    } finally {
+      setVerifyingOtp(false)
     }
   }
 
@@ -299,16 +346,42 @@ export function AccountProfilePanel({
               </p>
             )}
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            loading={sendingVerify}
-            onClick={handleSendVerificationEmail}
-            className="min-h-[40px]"
-          >
-            <span>{sendingVerify ? '发送中...' : '发送验证邮件'}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="text"
+              controlSize="md"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]*"
+              maxLength={6}
+              className="w-[140px] !text-[16px] font-mono tracking-[0.2em] tabular-nums"
+              value={verifyOtpCode}
+              onChange={(e) => setVerifyOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="6 位验证码"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              loading={sendingVerify}
+              disabled={verifyCooldown > 0}
+              onClick={handleSendVerificationEmail}
+              className="min-h-[44px]"
+            >
+              <span>{verifyCooldown > 0 ? `${verifyCooldown}s` : '获取验证码'}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              loading={verifyingOtp}
+              disabled={verifyOtpCode.trim().length !== 6}
+              onClick={handleVerifyAccountOtp}
+              className="min-h-[44px]"
+            >
+              <span>{verifyingOtp ? '验证中...' : '确认激活'}</span>
+            </Button>
+          </div>
         </div>
       )}
 
