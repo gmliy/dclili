@@ -136,6 +136,29 @@ function wrapTextLines(
   return lines
 }
 
+function drawTrackedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  letterSpacing: number,
+) {
+  let cursorX = x
+  for (const ch of Array.from(text)) {
+    ctx.fillText(ch, cursorX, y)
+    cursorX += ctx.measureText(ch).width + letterSpacing
+  }
+}
+
+function isDefaultAdminAuthor(name?: string | null): boolean {
+  const normalized = (name || '').trim().toLowerCase()
+  return !normalized || normalized === '管理员' || normalized === 'admin' || normalized === 'administrator'
+}
+
+function formatDisplayShortUrl(url: string): string {
+  return url.replace(/^https?:\/\//i, '').replace(/\/$/, '')
+}
+
 function loadSingleImageForCanvas(
   src: string,
   crossOrigin?: 'anonymous' | 'use-credentials',
@@ -257,7 +280,8 @@ export function ShareModal({
     setGenerating(true)
     try {
       const W = 900
-      const H = 1200
+      const H = 1440
+      const PAD = 36
       const canvas = document.createElement('canvas')
       canvas.width = W
       canvas.height = H
@@ -267,133 +291,148 @@ export function ShareModal({
       const displaySite = (siteName || 'DCLILI').trim()
       const displayTitle = (title || document.title || displaySite).trim()
       const displayChannel = CHANNEL_LABEL[targetType] || '内容'
-      const displayAuthor = authorName?.trim() || ''
+      const cleanAuthor = isDefaultAdminAuthor(authorName) ? '' : (authorName || '').trim()
+      const subtitleText = cleanAuthor ? `${displayChannel} · ${cleanAuthor}` : displayChannel
+      const displayUrl = formatDisplayShortUrl(shortUrl)
 
+      // 纯白杂志底色
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, W, H)
 
-      ctx.fillStyle = '#111111'
-      ctx.fillRect(48, 48, W - 96, 5)
+      // 1. 大画幅主角封面区（占海报上半约 68.3% 高度）
+      const imgX = PAD
+      const imgY = PAD
+      const imgW = W - PAD * 2
+      const imgH = 984
+      const imgRadius = 20
 
-      ctx.fillStyle = '#111111'
-      ctx.font = '700 30px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
-      ctx.fillText(displaySite, 48, 106)
-
-      ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
-      const badgeW = ctx.measureText(displayChannel).width + 36
-      drawRoundedRect(ctx, W - 48 - badgeW, 76, badgeW, 40, 20)
-      ctx.fillStyle = '#f5f5f5'
-      ctx.fill()
-      ctx.strokeStyle = '#e5e5e5'
-      ctx.lineWidth = 1.5
-      ctx.stroke()
-      ctx.fillStyle = '#333333'
-      ctx.fillText(displayChannel, W - 48 - badgeW + 18, 103)
-
-      const imgX = 48
-      const imgY = 148
-      const imgW = W - 96
-      const imgH = 528
       let loadedImg: HTMLImageElement | null = null
       if (coverUrl) {
         loadedImg = await loadImageForCanvas(coverUrl)
       }
 
       ctx.save()
-      drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 16)
+      drawRoundedRect(ctx, imgX, imgY, imgW, imgH, imgRadius)
       ctx.clip()
       if (loadedImg && loadedImg.naturalWidth > 0 && loadedImg.naturalHeight > 0) {
-        const scale = Math.max(imgW / loadedImg.naturalWidth, imgH / loadedImg.naturalHeight)
-        const drawW = loadedImg.naturalWidth * scale
-        const drawH = loadedImg.naturalHeight * scale
-        const dx = imgX + (imgW - drawW) / 2
-        const dy = imgY + (imgH - drawH) / 2
-        ctx.drawImage(loadedImg, dx, dy, drawW, drawH)
+        const nw = loadedImg.naturalWidth
+        const nh = loadedImg.naturalHeight
+        const targetRatio = imgW / imgH
+        const srcRatio = nw / nh
+        let sx = 0
+        let sy = 0
+        let cropW = nw
+        let cropH = nh
+
+        if (srcRatio > targetRatio) {
+          // 横图或宽图：居中满幅裁剪
+          cropH = nh
+          cropW = Math.round(nh * targetRatio)
+          sx = Math.round((nw - cropW) / 2)
+          sy = 0
+        } else {
+          // 竖图人像：纵向偏上 15% 锁定人脸，避免切头
+          cropW = nw
+          cropH = Math.round(nw / targetRatio)
+          sx = 0
+          sy = Math.round((nh - cropH) * 0.15)
+        }
+        ctx.drawImage(loadedImg, sx, sy, cropW, cropH, imgX, imgY, imgW, imgH)
       } else {
         ctx.fillStyle = '#141414'
         ctx.fillRect(imgX, imgY, imgW, imgH)
         ctx.fillStyle = '#ffffff'
-        ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
-        ctx.fillText(displaySite.toUpperCase(), imgX + 48, imgY + 250)
+        ctx.font = '800 58px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
+        drawTrackedText(ctx, displaySite.toUpperCase(), imgX + 52, imgY + imgH / 2 - 12, 6)
         ctx.fillStyle = '#a3a3a3'
         ctx.font = '500 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif'
-        ctx.fillText(`${displayChannel} · 精选分享卡片`, imgX + 48, imgY + 305)
+        ctx.fillText(displayChannel, imgX + 52, imgY + imgH / 2 + 40)
+      }
+
+      // 封面右上角极简半透明深色微标
+      if (displayChannel) {
+        ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
+        const badgeTextW = ctx.measureText(displayChannel).width
+        const badgePadX = 18
+        const badgeW = Math.ceil(badgeTextW + badgePadX * 2)
+        const badgeH = 40
+        const badgeX = imgX + imgW - badgeW - 22
+        const badgeY = imgY + 22
+        drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 20)
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.58)'
+        ctx.fill()
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)'
+        ctx.lineWidth = 1
+        ctx.stroke()
+        ctx.fillStyle = '#ffffff'
+        ctx.fillText(displayChannel, badgeX + badgePadX, badgeY + 28)
       }
       ctx.restore()
 
-      drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 16)
-      ctx.strokeStyle = '#ececec'
-      ctx.lineWidth = 2
+      // 极细浅灰封面外框，防止纯白边缘与底色融为一体
+      drawRoundedRect(ctx, imgX, imgY, imgW, imgH, imgRadius)
+      ctx.strokeStyle = '#efefef'
+      ctx.lineWidth = 1.5
       ctx.stroke()
 
+      // 2. 紧凑精致的杂志文字区
       ctx.fillStyle = '#111111'
       ctx.font = '700 38px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
-      const titleLines = wrapTextLines(ctx, displayTitle, imgW, 3)
-      let textY = imgY + imgH + 72
+      const titleLines = wrapTextLines(ctx, displayTitle, imgW, 2)
+      let textY = titleLines.length <= 1 ? imgY + imgH + 76 : imgY + imgH + 56
       for (const line of titleLines) {
-        ctx.fillText(line, 48, textY)
-        textY += 54
+        ctx.fillText(line, PAD, textY)
+        textY += 52
       }
 
-      if (displayAuthor) {
-        ctx.fillStyle = '#666666'
-        ctx.font = '500 23px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
-        ctx.fillText(`创作者 · ${displayAuthor}`, 48, textY + 12)
-      }
+      // 轻灰副信息行（1 行）
+      ctx.fillStyle = '#737373'
+      ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
+      const subLines = wrapTextLines(ctx, subtitleText, imgW, 1)
+      ctx.fillText(subLines[0] || subtitleText, PAD, textY - 6)
 
-      const footerY = H - 222
-      ctx.strokeStyle = '#ececec'
+      // 1px 极细浅灰分割线
+      const dividerY = 1220
+      ctx.strokeStyle = '#eaeaea'
       ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.moveTo(48, footerY)
-      ctx.lineTo(W - 48, footerY)
+      ctx.moveTo(PAD, dividerY)
+      ctx.lineTo(W - PAD, dividerY)
       ctx.stroke()
 
-      drawRoundedRect(ctx, 48, footerY + 26, W - 96, 150, 14)
-      ctx.fillStyle = '#fafafa'
-      ctx.fill()
-      ctx.strokeStyle = '#ebebeb'
-      ctx.lineWidth = 1.5
-      ctx.stroke()
-
+      // 3. 底部品牌与二维码栏
       const qrMatrix = generateQrMatrix(shortUrl)
-      const qrBoxSize = 124
-      const qrBoxX = W - 48 - 14 - qrBoxSize
-      const qrBoxY = footerY + 39
-      const leftMaxW = qrMatrix ? qrBoxX - 76 - 20 : W - 152
+      const qrBoxSize = 152
+      const qrBoxX = W - PAD - qrBoxSize
+      const qrBoxY = dividerY + 26
+      const leftMaxW = qrMatrix ? qrBoxX - PAD - 28 : W - PAD * 2
 
-      ctx.fillStyle = '#737373'
-      ctx.font = '500 21px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
-      ctx.fillText(
-        targetType === 'site'
-          ? qrMatrix
-            ? '扫码直达 · 官网首页'
-            : '官网首页链接 · 打开即可浏览全部内容'
-          : qrMatrix
-            ? '扫码直达 · 专属分享短链'
-            : '专属分享短链 · 打开直达完整内容',
-        76,
-        footerY + 80,
-      )
-
+      // 左侧：纯黑极简品牌字标
       ctx.fillStyle = '#111111'
-      ctx.font = '600 23px ui-monospace, SFMono-Regular, Menlo, monospace'
-      const urlLines = wrapTextLines(ctx, shortUrl, leftMaxW, 1)
-      ctx.fillText(urlLines[0] || shortUrl, 76, footerY + 122)
+      ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
+      drawTrackedText(ctx, displaySite.toUpperCase(), PAD, qrBoxY + 42, 4)
 
+      // 分享短链
+      ctx.fillStyle = '#525252'
+      ctx.font = '500 22px ui-monospace, SFMono-Regular, Menlo, monospace'
+      const urlLines = wrapTextLines(ctx, displayUrl, leftMaxW, 1)
+      ctx.fillText(urlLines[0] || displayUrl, PAD, qrBoxY + 90)
+
+      // 克制提示语
       ctx.fillStyle = '#8c8c8c'
-      ctx.font = '400 18px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
-      ctx.fillText(`长按识别二维码或在浏览器打开 · ${displaySite}`, 76, footerY + 154)
+      ctx.font = '400 20px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif'
+      ctx.fillText('长按识别二维码查看', PAD, qrBoxY + 132)
 
+      // 右侧：清晰二维码（带 1px 极细灰边框与小圆角）
       if (qrMatrix) {
-        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 10)
+        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 12)
         ctx.fillStyle = '#ffffff'
         ctx.fill()
         ctx.strokeStyle = '#e5e5e5'
-        ctx.lineWidth = 1
+        ctx.lineWidth = 1.5
         ctx.stroke()
 
-        const quietPad = 8
+        const quietPad = 10
         const cellSize = (qrBoxSize - quietPad * 2) / qrMatrix.size
         ctx.fillStyle = '#111111'
         for (let r = 0; r < qrMatrix.size; r++) {
@@ -816,7 +855,7 @@ export function ShareModal({
                     alt="分享海报预览"
                     loading="eager"
                     decoding="async"
-                    className="animate-poster-reveal max-h-[44svh] w-auto rounded-[12px] shadow-md transition-transform duration-300 hover:scale-[1.02]"
+                    className="animate-poster-reveal max-h-[48svh] max-w-full w-auto rounded-[12px] object-contain shadow-md transition-transform duration-300 hover:scale-[1.02]"
                   />
                 ) : (
                   <div className="flex flex-col items-center gap-2.5 text-center">
