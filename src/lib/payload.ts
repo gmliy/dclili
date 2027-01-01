@@ -127,6 +127,12 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   imageKeepOriginal: false,
   deleteImportArchiveAfterSuccess: true,
   bulkImportDuplicateStrategy: 'skip',
+  maintenanceMode: false,
+  maintenanceTitle: '',
+  maintenanceMessage: '',
+  maintenanceEta: '',
+  maintenanceContactLabel: '',
+  maintenanceContactUrl: '',
 }
 
 const SITE_SETTINGS_CACHE_TTL_MS = 60_000
@@ -323,6 +329,18 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
       seoNoindex: settings.seoNoindex === true,
       bulkImportDuplicateStrategy:
         settings.bulkImportDuplicateStrategy === 'overwrite' ? 'overwrite' : 'skip',
+      maintenanceMode: settings.maintenanceMode === true,
+      maintenanceTitle:
+        typeof settings.maintenanceTitle === 'string' ? settings.maintenanceTitle.trim() : '',
+      maintenanceMessage:
+        typeof settings.maintenanceMessage === 'string' ? settings.maintenanceMessage : '',
+      maintenanceEta: typeof settings.maintenanceEta === 'string' ? settings.maintenanceEta : '',
+      maintenanceContactLabel:
+        typeof settings.maintenanceContactLabel === 'string'
+          ? settings.maintenanceContactLabel.trim()
+          : '',
+      maintenanceContactUrl:
+        typeof settings.maintenanceContactUrl === 'string' ? settings.maintenanceContactUrl.trim() : '',
     }
     setSiteSettingsCacheEntry(normalized, SITE_SETTINGS_CACHE_TTL_MS, undefined, epochAtStart)
     return normalized

@@ -272,6 +272,8 @@ export default async function FrontendLayout({ children }: { children: React.Rea
     userVipDaysLeft <= 7
   const initialHeaderHeightPx =
     (activeAnnouncement ? 48 : 0) + (hasVipExpiryBanner ? 44 : 0) + 56
+  // 维护模式总开关开启时，仅对已登录管理员显示低干扰提示条（普通访客已被 proxy 返回 503 维护页）
+  const maintenanceAdminBanner = settings.maintenanceMode === true && user?.role === 'admin'
 
   return (
     <html
@@ -358,6 +360,14 @@ export default async function FrontendLayout({ children }: { children: React.Rea
           />
         ) : null}
 
+        {maintenanceAdminBanner ? (
+          <div
+            role="status"
+            className="border-b border-neutral-200 bg-neutral-100 px-4 py-1.5 text-center text-xs tracking-wider text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400"
+          >
+            当前处于维护模式，仅管理员可见
+          </div>
+        ) : null}
         <SiteHeader
           siteName={settings.siteName || 'DCLILI'}
           logoText={settings.logoText || 'DC'}

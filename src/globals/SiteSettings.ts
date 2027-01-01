@@ -2,6 +2,7 @@ import type { GlobalConfig } from 'payload'
 
 import { isAdmin, isAdminField } from '../access/roles'
 import { resolveUmamiConfig } from '../lib/analyticsConfig'
+import { invalidateMaintenanceGateCache } from '../lib/maintenanceGate'
 import { invalidateSiteSettingsCache } from '../lib/runtimeCache'
 
 export const SiteSettings: GlobalConfig = {
@@ -36,6 +37,8 @@ export const SiteSettings: GlobalConfig = {
     afterChange: [
       async () => {
         invalidateSiteSettingsCache()
+        // 立即清空 proxy 维护门禁缓存，保证「网站维护」开关保存后 0 秒生效
+        invalidateMaintenanceGateCache()
         try {
           const { revalidatePath } = await import('next/cache')
           revalidatePath('/', 'layout')
@@ -93,6 +96,92 @@ export const SiteSettings: GlobalConfig = {
               label: '页脚简介文案',
               type: 'text',
               defaultValue: '视频 / 图集 / 文章综合内容平台',
+            },
+            {
+              type: 'collapsible',
+              label: '站点状态 / 维护模式（关站总开关）',
+              admin: {
+                initCollapsed: true,
+                description:
+                  '开启后普通访客访问前台将看到黑白极简维护页并收到真实 HTTP 503（Retry-After: 300）；/admin 后台、Payload REST 接口与 /site-api/health 不受影响；已登录管理员访问前台正常放行并显示维护提示条。',
+              },
+              fields: [
+                {
+                  name: 'maintenanceMode',
+                  label: '开启网站维护模式',
+                  type: 'checkbox',
+                  defaultValue: false,
+                  admin: {
+                    description:
+                      '总开关：开启即对普通访客全站关站（真实 503）；关闭后前台立即恢复正常，保存 0 秒生效',
+                  },
+                },
+                {
+                  name: 'maintenanceTitle',
+                  label: '维护标题（选填）',
+                  type: 'text',
+                  admin: {
+                    placeholder: '留空使用默认：网站维护中',
+                  },
+                },
+                {
+                  name: 'maintenanceMessage',
+                  label: '维护说明（选填，支持多行）',
+                  type: 'textarea',
+                  admin: {
+                    placeholder: '留空使用默认：我们正在对系统进行升级维护，请稍后再访问。感谢你的理解与支持。',
+                  },
+                },
+                {
+                  name: 'maintenanceEta',
+                  label: '预计恢复时间（选填）',
+                  type: 'date',
+                  admin: {
+                    placeholder: '选择预计恢复时间',
+                    date: {
+                      pickerAppearance: 'dayAndTime',
+                      displayFormat: 'yyyy-MM-dd HH:mm',
+                    },
+                    description:
+                      '填写且未过期时，维护页展示天/时/分/秒等宽实时倒计时；到期自动切换为「即将恢复，请刷新重试」',
+                  },
+                },
+                {
+                  type: 'row',
+                  fields: [
+                    {
+                      name: 'maintenanceContactLabel',
+                      label: '联系按钮文案（选填）',
+                      type: 'text',
+                      admin: {
+                        width: '40%',
+                        placeholder: '留空默认：联系我们',
+                      },
+                    },
+                    {
+                      name: 'maintenanceContactUrl',
+                      label: '联系链接（选填）',
+                      type: 'text',
+                      admin: {
+                        width: '60%',
+                        placeholder: '例如：https://x.com/xxx 或 mailto:hi@example.com 或 /contact',
+                        description:
+                          '留空自动回退「SEO 与统计」中已配置的 X / Telegram 链接；仅允许 https://、http://、mailto: 或站内相对路径',
+                      },
+                      validate: (value: unknown) => {
+                        if (value == null || value === '') return true
+                        if (typeof value !== 'string') return '联系链接格式无效'
+                        const trimmed = value.trim()
+                        if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return true
+                        if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
+                          return true
+                        }
+                        return '仅允许 https://、http://、mailto: 或以 / 开头的站内相对路径'
+                      },
+                    },
+                  ],
+                },
+              ],
             },
           ],
         },

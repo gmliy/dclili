@@ -5177,6 +5177,227 @@ async function runFrontendPolishSuite(browser, token) {
   }
 }
 
+async function runMaintenanceModeSuite(browser, token) {
+  const label = '[MaintenanceMode]'
+  const cookieHeader = `payload-token=${token}`
+  const apiAuthHeaders = {
+    Cookie: cookieHeader,
+    Authorization: `JWT ${token}`,
+    'Content-Type': 'application/json',
+    Origin: BASE_URL,
+  }
+
+  const patchSettings = async (body) => {
+    const res = await fetch(`${BASE_URL}/api/globals/site-settings`, {
+      method: 'PATCH',
+      headers: apiAuthHeaders,
+      body: JSON.stringify(body),
+    }).catch(() => null)
+    if (!res || !res.ok) {
+      const txt = res ? await res.text().catch(() => '') : 'network error'
+      fail(`${label} PATCH /api/globals/site-settings`, `status=${res?.status ?? 'n/a'} body=${txt.slice(0, 200)}`)
+      return null
+    }
+    return res.json().catch(() => ({}))
+  }
+
+  const waitStatus = async (url, wantStatus, timeoutMs = 20_000, headers) => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const res = await fetch(url, { cache: 'no-store', headers }).catch(() => null)
+      if (res && res.status === wantStatus) return res
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    return null
+  }
+
+  try {
+    const eta = new Date(Date.now() + 2 * 3600 * 1000).toISOString()
+    const patched = await patchSettings({
+      maintenanceMode: true,
+      maintenanceTitle: 'CI 维护验收标题',
+      maintenanceMessage: 'CI 维护验收说明文案',
+      maintenanceEta: eta,
+      maintenanceContactLabel: 'CI 联系按钮',
+      maintenanceContactUrl: 'https://example.com/ci-contact',
+    })
+    if (!patched) return
+
+    // 1) 匿名前台请求 → 真实 503 + Retry-After + no-store + 维护页内容
+    const anon503 = await waitStatus(`${BASE_URL}/videos`, 503)
+    if (!anon503) {
+      fail(`${label} anonymous /videos returns HTTP 503`, 'timeout waiting for 503')
+    } else {
+      pass(`${label} anonymous frontend request returns HTTP 503`)
+      const retryAfter = anon503.headers.get('retry-after')
+      const cacheControl = anon503.headers.get('cache-control') || ''
+      if (retryAfter === '300') pass(`${label} Retry-After: 300 header`)
+      else fail(`${label} Retry-After header`, `got=${retryAfter}`)
+      if (cacheControl.includes('no-store')) pass(`${label} Cache-Control no-store header`)
+      else fail(`${label} Cache-Control header`, `got=${cacheControl}`)
+
+      const html = await anon503.text()
+      const contentChecks = [
+        ['custom title', html.includes('CI 维护验收标题')],
+        ['custom message', html.includes('CI 维护验收说明文案')],
+        ['countdown with ETA', html.includes('mm-countdown') && html.includes(eta)],
+        ['contact button', html.includes('CI 联系按钮') && html.includes('https://example.com/ci-contact')],
+        ['admin login entry /admin/login', html.includes('href="/admin/login"')],
+        ['refresh button', html.includes('mm-refresh')],
+        ['noindex meta', html.includes('name="robots" content="noindex"')],
+      ]
+      for (const [name, ok] of contentChecks) {
+        if (ok) pass(`${label} maintenance page contains ${name}`)
+        else fail(`${label} maintenance page contains ${name}`)
+      }
+    }
+
+    // 2) 放行路径不受影响
+    const health = await fetch(`${BASE_URL}/site-api/health`, { cache: 'no-store' }).catch(() => null)
+    if (health && health.status === 200) pass(`${label} /site-api/health still 200 during maintenance`)
+    else fail(`${label} /site-api/health during maintenance`, `status=${health?.status ?? 'n/a'}`)
+
+    const adminPage = await fetch(`${BASE_URL}/admin`, { redirect: 'manual', cache: 'no-store' }).catch(() => null)
+    if (adminPage && adminPage.status !== 503) pass(`${label} /admin not blocked during maintenance`, `status=${adminPage.status}`)
+    else fail(`${label} /admin not blocked during maintenance`, `status=${adminPage?.status ?? 'n/a'}`)
+
+    const restProbe = await fetch(`${BASE_URL}/api/users/me`, { cache: 'no-store' }).catch(() => null)
+    if (restProbe && restProbe.status !== 503) pass(`${label} /api/users/* not blocked during maintenance`, `status=${restProbe.status}`)
+    else fail(`${label} /api/users/* not blocked during maintenance`, `status=${restProbe?.status ?? 'n/a'}`)
+
+    // 3) 管理员登录态前台直通 + 维护提示条
+    const adminHome = await waitStatus(`${BASE_URL}/`, 200, 20_000, {
+      Cookie: cookieHeader,
+      Authorization: `JWT ${token}`,
+    })
+    if (!adminHome) {
+      fail(`${label} admin passes through during maintenance`, 'timeout waiting for 200')
+    } else {
+      pass(`${label} admin passes through during maintenance`)
+      const adminHtml = await adminHome.text()
+      if (adminHtml.includes('当前处于维护模式')) pass(`${label} admin maintenance banner rendered`)
+      else fail(`${label} admin maintenance banner rendered`)
+    }
+
+    // 4) 四视口匿名渲染验收（375 深色 + reduced-motion，768/1024/1440 浅色）
+    const viewports = [
+      { label: '375-dark', width: 375, height: 812, colorScheme: 'dark', isMobile: true, hasTouch: true, reducedMotion: false, bg: 'rgb(10, 10, 10)' },
+      { label: '768-light', width: 768, height: 1024, colorScheme: 'light', isMobile: false, hasTouch: false, reducedMotion: false, bg: 'rgb(250, 250, 250)' },
+      { label: '1024-light', width: 1024, height: 768, colorScheme: 'light', isMobile: false, hasTouch: false, reducedMotion: false, bg: 'rgb(250, 250, 250)' },
+      { label: '1440-light', width: 1440, height: 900, colorScheme: 'light', isMobile: false, hasTouch: false, reducedMotion: false, bg: 'rgb(250, 250, 250)' },
+    ]
+    for (const vp of viewports) {
+      const ctx = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        colorScheme: vp.colorScheme,
+        isMobile: vp.isMobile,
+        hasTouch: vp.hasTouch,
+      })
+      try {
+        const page = await ctx.newPage()
+        await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+        await page.waitForSelector('#mm-countdown', { state: 'visible', timeout: 10_000 }).catch(() => {})
+        const metrics = await page.evaluate(() => {
+          const doc = document.documentElement
+          const overflowPx = Math.max(0, doc.scrollWidth - doc.clientWidth)
+          const rectOf = (sel) => {
+            const el = document.querySelector(sel)
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            return {
+              visible: r.width > 0 && r.height > 0,
+              inViewport: r.left >= -1 && r.right <= window.innerWidth + 1,
+            }
+          }
+          const countdownEl = document.getElementById('mm-countdown')
+          const countdownVisible = Boolean(
+            countdownEl &&
+              window.getComputedStyle(countdownEl).display !== 'none' &&
+              countdownEl.getBoundingClientRect().width > 0,
+          )
+          const nums = ['mm-d', 'mm-h', 'mm-m', 'mm-s'].map((id) => document.getElementById(id)?.textContent || '')
+          return {
+            overflowPx,
+            countdownVisible,
+            nums,
+            refresh: rectOf('#mm-refresh'),
+            contact: rectOf('#mm-contact'),
+            adminHref: document.querySelector('.mm-admin-link')?.getAttribute('href') || '',
+            bg: window.getComputedStyle(document.body).backgroundColor,
+          }
+        })
+        const numsOk = metrics.nums.length === 4 && metrics.nums.every((n) => /^\d{2,}$/.test(n))
+        const ok =
+          metrics.overflowPx <= 1 &&
+          metrics.countdownVisible &&
+          numsOk &&
+          metrics.refresh?.visible && metrics.refresh?.inViewport &&
+          metrics.contact?.visible && metrics.contact?.inViewport &&
+          metrics.adminHref === '/admin/login' &&
+          metrics.bg === vp.bg
+        if (ok) {
+          pass(
+            `${label} [${vp.label}] maintenance page renders`,
+            `overflow=${metrics.overflowPx}px, nums=${metrics.nums.join(':')}, bg=${metrics.bg}`,
+          )
+        } else {
+          fail(`${label} [${vp.label}] maintenance page renders`, JSON.stringify(metrics))
+        }
+        await page
+          .screenshot({ path: path.join(SCREENSHOT_DIR, `maintenance-${vp.label}.png`), fullPage: true })
+          .catch(() => {})
+      } finally {
+        await ctx.close()
+      }
+    }
+
+    // 5) prefers-reduced-motion 降级：动效全部关闭
+    const rmCtx = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      colorScheme: 'light',
+      reducedMotion: 'reduce',
+    })
+    try {
+      const page = await rmCtx.newPage()
+      await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+      const anim = await page.evaluate(() => {
+        const dots = document.querySelector('.mm-dots')
+        const ring = document.querySelector('.mm-ring')
+        return {
+          dots: dots ? window.getComputedStyle(dots).animationName : 'missing',
+          ring: ring ? window.getComputedStyle(ring).animationName : 'missing',
+        }
+      })
+      if (anim.dots === 'none' && anim.ring === 'none') pass(`${label} prefers-reduced-motion disables animations`)
+      else fail(`${label} prefers-reduced-motion disables animations`, JSON.stringify(anim))
+    } finally {
+      await rmCtx.close()
+    }
+
+    // 6) ETA 到期自动切换「即将恢复，请刷新重试」
+    await patchSettings({ maintenanceEta: new Date(Date.now() - 3600 * 1000).toISOString() })
+    await new Promise((r) => setTimeout(r, 1500))
+    const expiredRes = await fetch(`${BASE_URL}/`, { cache: 'no-store' }).catch(() => null)
+    const expiredHtml = expiredRes ? await expiredRes.text() : ''
+    if (expiredRes && expiredRes.status === 503 && expiredHtml.includes('即将恢复，请刷新重试') && !expiredHtml.includes('data-eta=')) {
+      pass(`${label} expired ETA switches to "即将恢复，请刷新重试"`)
+    } else {
+      fail(
+        `${label} expired ETA switch`,
+        `status=${expiredRes?.status ?? 'n/a'}, hasExpiredText=${expiredHtml.includes('即将恢复，请刷新重试')}, hasCountdown=${expiredHtml.includes('data-eta=')}`,
+      )
+    }
+  } catch (err) {
+    fail(`${label} suite error`, err instanceof Error ? err.message : String(err))
+  } finally {
+    // 无论成败必须复位：关闭维护模式并确认前台恢复 200（默认关闭零影响）
+    await patchSettings({ maintenanceMode: false }).catch(() => {})
+    const restored = await waitStatus(`${BASE_URL}/`, 200, 20_000)
+    if (restored) pass(`${label} maintenance off restores frontend (HTTP 200)`)
+    else fail(`${label} maintenance off restores frontend`, 'timeout waiting for 200 after reset')
+  }
+}
+
 async function main() {
   console.log(`Waiting for ${BASE_URL}/site-api/health ...`)
   await waitForServer()
@@ -5782,6 +6003,7 @@ async function runOtpAuthAndFourViewportSuite(browser) {
     await runAdminAuditAndEnhancementsSuite(browser, token)
     await runSecurityAndPerfRegressionSuite(browser, token)
     await runOtpAuthAndFourViewportSuite(browser)
+    await runMaintenanceModeSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

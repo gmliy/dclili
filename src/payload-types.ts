@@ -467,6 +467,12 @@ export interface SiteSetting {
   imageKeepOriginal?: boolean | null
   deleteImportArchiveAfterSuccess?: boolean | null
   bulkImportDuplicateStrategy?: ('skip' | 'overwrite') | null
+  maintenanceMode?: boolean | null
+  maintenanceTitle?: string | null
+  maintenanceMessage?: string | null
+  maintenanceEta?: string | null
+  maintenanceContactLabel?: string | null
+  maintenanceContactUrl?: string | null
   updatedAt?: string | null
   createdAt?: string | null
 }
