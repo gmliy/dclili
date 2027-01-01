@@ -5639,9 +5639,10 @@ async function runAuthNavAndIntegrationsRegressionSuite(browser, token) {
       else fail(`${label} last login email stored in localStorage`, `stored="${storedEmail}"`)
 
       // 6) 移动端抽屉菜单退出登录 → 底部导航无需手动刷新即切回「登录」
+      // 注意：退出按钮位于抽屉底部固定栏（<nav aria-label="侧边导航"> 之外），需以抽屉 aside 为作用域
       await page.click('[data-testid="mobile-menu-trigger"]')
-      await page.waitForSelector('[aria-label="侧边导航"]', { timeout: 10000 })
-      await page.locator('[aria-label="侧边导航"] button', { hasText: '退出' }).first().click()
+      await page.waitForSelector('[data-testid="mobile-nav-drawer"]', { timeout: 10000 })
+      await page.locator('[data-testid="mobile-nav-drawer"] button', { hasText: '退出' }).first().click()
       try {
         await waitNavText('登录', 15000)
         pass(`${label} bottom nav switches back to 登录 right after logout (no manual refresh)`)
