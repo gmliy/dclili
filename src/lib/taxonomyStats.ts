@@ -632,6 +632,7 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
              INNER JOIN "tags" t ON t."id" = r."tags_id"
              WHERE r."tags_id" IS NOT NULL
                AND NULLIF(BTRIM(g."model_name"), '') IS NULL
+               AND COALESCE(t."is_model", false)
                AND ${gPubCond}
              GROUP BY t."id", t."name", t."slug", t."description"`,
           ),
@@ -644,6 +645,7 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
              INNER JOIN "tags" t ON t."id" = r."tags_id"
              WHERE r."tags_id" IS NOT NULL
                AND NULLIF(BTRIM(g."model_name"), '') IS NULL
+               AND COALESCE(t."is_model", false)
                AND g."cover_image_id" IS NOT NULL
                AND ${gPubCond}
              ORDER BY t."name", COALESCE(g."published_at", g."created_at") DESC, g."id" DESC`,
@@ -713,10 +715,13 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
         limit: 500,
         pagination: false,
         depth: 0,
-        select: { name: true, slug: true, description: true } as never,
+        select: { name: true, slug: true, description: true, isModel: true } as never,
       })
       const tagMap = new Map<number, Tag>()
-      for (const t of tagsRes.docs as Tag[]) tagMap.set(t.id, t)
+      for (const t of tagsRes.docs as Tag[]) {
+        if (!t.isModel) continue
+        tagMap.set(t.id, t)
+      }
 
       await forEachPublishedPage<Gallery>(
         'galleries',
@@ -866,6 +871,7 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
                INNER JOIN "tags" t ON t."id" = r."tags_id"
                WHERE r."tags_id" IS NOT NULL
                  AND NULLIF(BTRIM(v."model_name"), '') IS NULL
+                 AND COALESCE(t."is_model", false)
                  AND ${vPubCond}
                GROUP BY t."id", t."name", t."slug", t."description"`,
             ),
@@ -878,6 +884,7 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
                INNER JOIN "tags" t ON t."id" = r."tags_id"
                WHERE r."tags_id" IS NOT NULL
                  AND NULLIF(BTRIM(v."model_name"), '') IS NULL
+                 AND COALESCE(t."is_model", false)
                  AND ${vPubCond}
                ORDER BY t."name", COALESCE(v."published_at", v."created_at") DESC, v."id" DESC`,
             ),
@@ -890,6 +897,7 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
                INNER JOIN "tags" t ON t."id" = r."tags_id"
                WHERE r."tags_id" IS NOT NULL
                  AND NULLIF(BTRIM(v."model_name"), '') IS NULL
+                 AND COALESCE(t."is_model", false)
                  AND v."cover_image_id" IS NOT NULL
                  AND ${vPubCond}
                ORDER BY t."name", COALESCE(v."published_at", v."created_at") DESC, v."id" DESC`,
@@ -977,10 +985,13 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
         limit: 500,
         pagination: false,
         depth: 0,
-        select: { name: true, slug: true, description: true } as never,
+        select: { name: true, slug: true, description: true, isModel: true } as never,
       })
       const tagMap = new Map<number, Tag>()
-      for (const t of tagsRes.docs as Tag[]) tagMap.set(t.id, t)
+      for (const t of tagsRes.docs as Tag[]) {
+        if (!t.isModel) continue
+        tagMap.set(t.id, t)
+      }
 
       await forEachPublishedPage<Video>(
         'videos',

@@ -2441,6 +2441,7 @@ async function runFrontendPolishSuite(browser, token) {
       body: JSON.stringify({
         name: 'CI标签模特',
         slug: tagSlug,
+        isModel: true,
       }),
     })
     if (tagRes.ok) {

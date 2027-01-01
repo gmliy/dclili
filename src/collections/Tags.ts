@@ -13,7 +13,7 @@ export const Tags: CollectionConfig = {
   admin: {
     useAsTitle: 'name',
     group: '媒体与分类',
-    defaultColumns: ['name', 'slug', 'contentCount', 'description', 'updatedAt'],
+    defaultColumns: ['name', 'isModel', 'slug', 'contentCount', 'description', 'updatedAt'],
   },
   access: {
     read: () => true,
@@ -56,6 +56,19 @@ export const Tags: CollectionConfig = {
       },
       admin: {
         description: '留空将根据标签名称自动生成',
+      },
+    },
+    {
+      name: 'isModel',
+      label: '是否为模特',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          '勾选后该标签被视为「模特」，前台模特专栏（/photos/models 与 /videos/models）的标签聚合仅收录已勾选的标签；JK、丝袜、清纯等风格/属性标签请保持不勾选。',
+        components: {
+          Cell: '/components/payload/IsModelBadgeCell#IsModelBadgeCell',
+        },
       },
     },
     {

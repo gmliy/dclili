@@ -2274,6 +2274,27 @@
     background-color: transparent;
   }
 
+  .dc-is-model-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--dc-border);
+    background-color: transparent;
+    color: var(--dc-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .dc-is-model-badge--model {
+    border-color: var(--dc-border-strong);
+    background-color: var(--dc-surface-subtle);
+    color: var(--dc-text);
+    font-weight: 600;
+  }
+
   .dc-audit-summary-cell {
     display: inline-block;
     max-width: 240px;
