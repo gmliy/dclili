@@ -5187,15 +5187,17 @@ async function runMaintenanceModeSuite(browser, token) {
     Origin: BASE_URL,
   }
 
+  // Payload 3 的 globals REST 更新端点是 POST /api/globals/{slug}（源码 defaultGlobalEndpoints 注册 method: 'post'），
+  // 并非集合式的 PATCH；写操作经服务端进程执行，afterChange hook 会即时清空各运行时缓存（0 秒生效）。
   const patchSettings = async (body) => {
     const res = await fetch(`${BASE_URL}/api/globals/site-settings`, {
-      method: 'PATCH',
+      method: 'POST',
       headers: apiAuthHeaders,
       body: JSON.stringify(body),
     }).catch(() => null)
     if (!res || !res.ok) {
       const txt = res ? await res.text().catch(() => '') : 'network error'
-      fail(`${label} PATCH /api/globals/site-settings`, `status=${res?.status ?? 'n/a'} body=${txt.slice(0, 200)}`)
+      fail(`${label} POST /api/globals/site-settings`, `status=${res?.status ?? 'n/a'} body=${txt.slice(0, 200)}`)
       return null
     }
     return res.json().catch(() => ({}))

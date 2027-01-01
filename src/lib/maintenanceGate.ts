@@ -42,6 +42,9 @@ type MaintenanceRow = {
 let pool: Pool | null = null
 let poolListenersAttached = false
 let stateCache: { value: MaintenanceGateState | null; expiresAt: number } | null = null
+// 并发 in-flight 去重 + 失效代次保护：冷缓存突发请求共享一次查询，且失效后旧查询结果不回写（与 lib/payload.ts 站点配置缓存同模式）
+let stateInFlight: Promise<MaintenanceGateState | null> | null = null
+let stateEpoch = 0
 const adminRoleCache = new Map<number, { isAdmin: boolean; expiresAt: number }>()
 
 function getPool(): Pool | null {
@@ -77,41 +80,59 @@ export async function getMaintenanceGateState(): Promise<MaintenanceGateState | 
   const client = getPool()
   if (!client) return null
 
-  try {
-    const res = await client.query<MaintenanceRow>(
-      `SELECT maintenance_mode, maintenance_title, maintenance_message, maintenance_eta,
-              maintenance_contact_label, maintenance_contact_url, twitter_handle, telegram_channel
-         FROM site_settings ORDER BY id LIMIT 1`,
-    )
-    const row = res.rows[0]
-    const rawContactUrl =
-      typeof row?.maintenance_contact_url === 'string' ? row.maintenance_contact_url.trim() : ''
-    const value: MaintenanceGateState = {
-      enabled: row?.maintenance_mode === true,
-      title: typeof row?.maintenance_title === 'string' ? row.maintenance_title.trim() : '',
-      message: typeof row?.maintenance_message === 'string' ? row.maintenance_message : '',
-      etaIso: toIsoOrNull(row?.maintenance_eta),
-      contactLabel:
-        typeof row?.maintenance_contact_label === 'string' ? row.maintenance_contact_label.trim() : '',
-      contactUrl: rawContactUrl || null,
-      xHandle: typeof row?.twitter_handle === 'string' ? row.twitter_handle.trim() : '',
-      telegramChannel: typeof row?.telegram_channel === 'string' ? row.telegram_channel.trim() : '',
+  if (stateInFlight) return stateInFlight
+
+  const epochAtStart = stateEpoch
+  const promise = (async (): Promise<MaintenanceGateState | null> => {
+    try {
+      const res = await client.query<MaintenanceRow>(
+        `SELECT maintenance_mode, maintenance_title, maintenance_message, maintenance_eta,
+                maintenance_contact_label, maintenance_contact_url, twitter_handle, telegram_channel
+           FROM site_settings ORDER BY id LIMIT 1`,
+      )
+      const row = res.rows[0]
+      const rawContactUrl =
+        typeof row?.maintenance_contact_url === 'string' ? row.maintenance_contact_url.trim() : ''
+      const value: MaintenanceGateState = {
+        enabled: row?.maintenance_mode === true,
+        title: typeof row?.maintenance_title === 'string' ? row.maintenance_title.trim() : '',
+        message: typeof row?.maintenance_message === 'string' ? row.maintenance_message : '',
+        etaIso: toIsoOrNull(row?.maintenance_eta),
+        contactLabel:
+          typeof row?.maintenance_contact_label === 'string' ? row.maintenance_contact_label.trim() : '',
+        contactUrl: rawContactUrl || null,
+        xHandle: typeof row?.twitter_handle === 'string' ? row.twitter_handle.trim() : '',
+        telegramChannel: typeof row?.telegram_channel === 'string' ? row.telegram_channel.trim() : '',
+      }
+      if (stateEpoch === epochAtStart) {
+        stateCache = { value, expiresAt: Date.now() + MAINTENANCE_CACHE_TTL_MS }
+      }
+      return value
+    } catch (error) {
+      console.error(
+        '[maintenanceGate] 读取维护状态失败（fail-open 放行）:',
+        error instanceof Error ? error.message : error,
+      )
+      // 短暂缓存失败结果，防止 DB 异常期间每请求重试造成连接风暴
+      if (stateEpoch === epochAtStart) {
+        stateCache = { value: null, expiresAt: Date.now() + MAINTENANCE_FAIL_CACHE_TTL_MS }
+      }
+      return null
     }
-    stateCache = { value, expiresAt: Date.now() + MAINTENANCE_CACHE_TTL_MS }
-    return value
-  } catch (error) {
-    console.error(
-      '[maintenanceGate] 读取维护状态失败（fail-open 放行）:',
-      error instanceof Error ? error.message : error,
-    )
-    stateCache = { value: null, expiresAt: Date.now() + MAINTENANCE_FAIL_CACHE_TTL_MS }
-    return null
-  }
+  })()
+
+  stateInFlight = promise
+  void promise.finally(() => {
+    if (stateInFlight === promise) stateInFlight = null
+  })
+  return promise
 }
 
 /** SiteSettings afterChange 调用：后台保存后立即清空缓存，实现 0 秒生效 */
 export function invalidateMaintenanceGateCache(): void {
+  stateEpoch += 1
   stateCache = null
+  stateInFlight = null
 }
 
 /**
