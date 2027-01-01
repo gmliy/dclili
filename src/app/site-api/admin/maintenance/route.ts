@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server'
 import { recordAdminAudit } from '@/lib/auditLog'
 import { invalidateIntegrationsCache } from '@/lib/integrations'
 import { withLock } from '@/lib/lock'
+import { invalidateMaintenanceGateCache } from '@/lib/maintenanceGate'
 import { createNotification } from '@/lib/notifications'
 import { formatDateTime, getCurrentUser, getPayloadClient } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
@@ -240,6 +241,7 @@ export async function POST(req: Request) {
     try {
       invalidateAllRuntimeCaches()
       invalidateIntegrationsCache()
+      invalidateMaintenanceGateCache()
       try {
         revalidatePath('/', 'layout')
       } catch {

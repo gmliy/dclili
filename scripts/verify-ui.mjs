@@ -5377,8 +5377,10 @@ async function runMaintenanceModeSuite(browser, token) {
     }
 
     // 6) ETA 到期自动切换「即将恢复，请刷新重试」
+    // 固定短等待：afterChange 缓存失效必须真实作用于 proxy 侧（globalThis 单例跨 bundle 共享），
+    // 不允许依赖 5 秒 TTL 兜底才通过
     await patchSettings({ maintenanceEta: new Date(Date.now() - 3600 * 1000).toISOString() })
-    await new Promise((r) => setTimeout(r, 1500))
+    await new Promise((r) => setTimeout(r, 2500))
     const expiredRes = await fetch(`${BASE_URL}/`, { cache: 'no-store' }).catch(() => null)
     const expiredHtml = expiredRes ? await expiredRes.text() : ''
     if (expiredRes && expiredRes.status === 503 && expiredHtml.includes('即将恢复，请刷新重试') && !expiredHtml.includes('data-eta=')) {
