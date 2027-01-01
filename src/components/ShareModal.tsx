@@ -186,7 +186,6 @@ export function ShareModal({
   coverUrl,
   authorName,
   siteName,
-  twitterHandle,
 }: ShareModalProps) {
   const [activeTab, setActiveTab] = useState<'link' | 'poster'>('link')
   const [shortUrl, setShortUrl] = useState('')
@@ -528,7 +527,7 @@ export function ShareModal({
     typeof window !== 'undefined' &&
     (targetType === 'galleries' || targetType === 'videos' || targetType === 'articles') &&
     targetId > 0
-      ? `${window.location.origin}/og?type=${targetType}&id=${targetId}`
+      ? `${window.location.origin}/og?type=${targetType}&id=${targetId}&v=2`
       : coverUrl &&
           typeof window !== 'undefined' &&
           !coverUrl.includes('/site-api/media/signed/')
@@ -544,13 +543,6 @@ export function ShareModal({
     return `${shortUrl}${sep}utm_source=${source}&utm_medium=share`
   }
 
-  const rawVia = (twitterHandle || '')
-    .trim()
-    .replace(/^https?:\/\/(www\.)?(x\.com|twitter\.com)\//i, '')
-    .replace(/^@+/, '')
-    .replace(/\/.*$/, '')
-  const cleanTwitterVia = /^[A-Za-z0-9_]{2,64}$/.test(rawVia) ? rawVia : ''
-
   const socialItems: Array<{
     key: string
     label: string
@@ -563,7 +555,7 @@ export function ShareModal({
           key: 'x',
           label: 'X',
           icon: <XIcon />,
-          href: `https://x.com/intent/tweet?text=${encodeURIComponent(displayTitle)}&url=${encodeURIComponent(withUtm('x'))}${cleanTwitterVia ? `&via=${encodeURIComponent(cleanTwitterVia)}` : ''}`,
+          href: `https://x.com/intent/tweet?text=${encodeURIComponent(displayTitle)}&url=${encodeURIComponent(withUtm('x'))}`,
           method: 'x_twitter',
         },
         {

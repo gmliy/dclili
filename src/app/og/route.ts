@@ -103,13 +103,22 @@ function makeImageResponse(entry: CachedOg, headOnly = false) {
   })
 }
 
-async function readLocalMediaBuffer(media: Media): Promise<Buffer | null> {
-  const candidates = [
-    media.sizes?.large?.filename,
-    media.sizes?.card?.filename,
-    media.filename,
-    media.sizes?.thumbnail?.filename,
-  ].filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
+async function readLocalMediaBuffer(media: Media, preferCard = false): Promise<Buffer | null> {
+  const candidates = (
+    preferCard
+      ? [
+          media.sizes?.card?.filename,
+          media.sizes?.large?.filename,
+          media.filename,
+          media.sizes?.thumbnail?.filename,
+        ]
+      : [
+          media.sizes?.large?.filename,
+          media.sizes?.card?.filename,
+          media.filename,
+          media.sizes?.thumbnail?.filename,
+        ]
+  ).filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
 
   for (const rawName of candidates) {
     const safeBase = path.basename(rawName)
@@ -124,8 +133,9 @@ async function readLocalMediaBuffer(media: Media): Promise<Buffer | null> {
   }
 
   // 若配置了外链或 S3 公有地址，尝试短超时拉取（含异步 DNS SSRF 校验 + 禁重定向 + 15MB 流式上限）
-  const remoteUrl =
-    getMediaUrl(media, 'large') || getMediaUrl(media, 'card') || getMediaUrl(media, 'original')
+  const remoteUrl = preferCard
+    ? getMediaUrl(media, 'card') || getMediaUrl(media, 'large') || getMediaUrl(media, 'original')
+    : getMediaUrl(media, 'large') || getMediaUrl(media, 'card') || getMediaUrl(media, 'original')
   if (remoteUrl && /^https?:\/\//i.test(remoteUrl) && !isProtectedMediaUrl(remoteUrl)) {
     try {
       if (await isBlockedPrivateHostAsync(remoteUrl)) {
@@ -171,6 +181,60 @@ async function readLocalMediaBuffer(media: Media): Promise<Buffer | null> {
   return null
 }
 
+function buildTopRightBadgeSvg(W: number, H: number, siteName: string, badgeLabel: string): Buffer {
+  const brandText = toSafeAscii(siteName, 'DCLILI', 18).toUpperCase()
+  const cleanBadge = toSafeAscii(badgeLabel, '', 18).toUpperCase()
+  const pillText = cleanBadge ? `${brandText} · ${cleanBadge}` : brandText
+  const pillH = 36
+  const pillW = Math.min(360, Math.max(120, Math.round(pillText.length * 10.5 + 34)))
+  const pillX = W - 24 - pillW
+  const pillY = 24
+
+  // 角标固定在右上角，底部 20% 区域完全留空，避免与 X/Twitter 底部标题条重叠
+  return Buffer.from(`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+  <rect x="${pillX}" y="${pillY}" width="${pillW}" height="${pillH}" rx="18" fill="rgba(17,17,17,0.68)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+  <text x="${pillX + pillW / 2}" y="${pillY + 23}" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="1.4" fill="#ffffff">${escapeSvg(pillText)}</text>
+</svg>`)
+}
+
+async function cropFullBleed(
+  srcBuffer: Buffer,
+  targetW: number,
+  targetH: number,
+  verticalAnchor = 0.18,
+): Promise<Buffer> {
+  const normalized = sharp(srcBuffer).rotate()
+  const meta = await normalized.metadata()
+  const srcW = meta.width || 0
+  const srcH = meta.height || 0
+
+  if (srcW > 0 && srcH > 0) {
+    const scale = Math.max(targetW / srcW, targetH / srcH)
+    const scaledW = Math.max(targetW, Math.round(srcW * scale))
+    const scaledH = Math.max(targetH, Math.round(srcH * scale))
+
+    if (scaledH > targetH) {
+      // 竖图或偏高构图：按顶部偏上（默认 18%）锁定人脸与上半身，绝不切头
+      const top = Math.min(
+        scaledH - targetH,
+        Math.max(0, Math.round((scaledH - targetH) * verticalAnchor)),
+      )
+      const left = Math.max(0, Math.round((scaledW - targetW) / 2))
+      return sharp(srcBuffer)
+        .rotate()
+        .resize(scaledW, scaledH, { fit: 'fill' })
+        .extract({ left, top, width: targetW, height: targetH })
+        .toBuffer()
+    }
+  }
+
+  // 横图：居中满幅铺满
+  return sharp(srcBuffer)
+    .rotate()
+    .resize(targetW, targetH, { fit: 'cover', position: 'centre' })
+    .toBuffer()
+}
+
 async function composeCoverOgCard(
   srcBuffer: Buffer,
   siteName: string,
@@ -179,82 +243,61 @@ async function composeCoverOgCard(
   const W = 1200
   const H = 630
 
-  const normalized = sharp(srcBuffer).rotate()
-  const meta = await normalized.metadata()
-  const srcW = meta.width || 0
-  const srcH = meta.height || 0
-  const isPortrait = srcW > 0 && srcH > 0 && srcH > srcW * 1.05
+  const fullBleed = await cropFullBleed(srcBuffer, W, H, 0.18)
+  const badgeSvg = buildTopRightBadgeSvg(W, H, siteName, badgeLabel)
 
-  const brandText = toSafeAscii(siteName, 'DCLILI', 18).toUpperCase()
-  const pillText = toSafeAscii(`${brandText}  ·  ${badgeLabel}`, brandText, 36)
-  const pillW = Math.min(420, Math.max(170, pillText.length * 11 + 40))
-  const pillX = W - 28 - pillW
-  const pillY = H - 28 - 40
-
-  const badgeSvg = Buffer.from(`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="og-scrim" x1="0" y1="0.65" x2="0" y2="1">
-      <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.38"/>
-    </linearGradient>
-  </defs>
-  <rect width="${W}" height="${H}" fill="url(#og-scrim)"/>
-  <rect x="${pillX}" y="${pillY}" width="${pillW}" height="40" rx="20" fill="rgba(17,17,17,0.72)" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
-  <text x="${pillX + pillW / 2}" y="${pillY + 25}" text-anchor="middle" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" font-weight="700" letter-spacing="1.8" fill="#ffffff">${escapeSvg(pillText)}</text>
-</svg>`)
-
-  if (isPortrait) {
-    // 竖版写真：柔焦暗调同图氛围背景 + 居中完整高清圆角主图（彻底避免 X/微信/Telegram 裁头裁脚）
-    const backdropBuf = await sharp(srcBuffer)
-      .rotate()
-      .resize(W, H, { fit: 'cover', position: 'centre' })
-      .blur(26)
-      .modulate({ brightness: 0.44, saturation: 1.12 })
-      .toBuffer()
-
-    const fgRaw = await sharp(srcBuffer)
-      .rotate()
-      .resize({ width: 1080, height: 590, fit: 'inside' })
-      .toBuffer({ resolveWithObject: true })
-
-    const fgW = fgRaw.info.width
-    const fgH = fgRaw.info.height
-    const radius = 14
-    const maskSvg = Buffer.from(
-      `<svg width="${fgW}" height="${fgH}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${fgW}" height="${fgH}" rx="${radius}" ry="${radius}" fill="#ffffff"/></svg>`,
-    )
-
-    const roundedFg = await sharp(fgRaw.data)
-      .ensureAlpha()
-      .composite([{ input: maskSvg, blend: 'dest-in' }])
-      .png()
-      .toBuffer()
-
-    const fgLeft = Math.round((W - fgW) / 2)
-    const fgTop = Math.round((H - fgH) / 2)
-
-    return sharp(backdropBuf)
-      .composite([
-        { input: roundedFg, left: fgLeft, top: fgTop },
-        { input: badgeSvg, left: 0, top: 0 },
-      ])
-      .jpeg({ quality: 86, mozjpeg: true })
-      .toBuffer()
-  }
-
-  // 横版/方图（视频、文章封面）：智能焦点满幅裁剪 + 右下角克制品牌角标
-  return sharp(srcBuffer)
-    .rotate()
-    .resize(W, H, { fit: 'cover', position: 'attention' })
+  return sharp(fullBleed)
     .composite([{ input: badgeSvg, left: 0, top: 0 }])
     .jpeg({ quality: 86, mozjpeg: true })
     .toBuffer()
 }
 
+async function composeCollageOgCard(
+  srcBuffers: Buffer[],
+  siteName: string,
+  badgeLabel: string,
+): Promise<Buffer> {
+  const W = 1200
+  const H = 630
+  const gap = 2
+  const panels = [
+    { width: 398, left: 0 },
+    { width: 400, left: 398 + gap },
+    { width: 398, left: 398 + gap + 400 + gap },
+  ]
+
+  const croppedPanels = await Promise.all(
+    panels.map((panel, idx) => cropFullBleed(srcBuffers[idx], panel.width, H, 0.18)),
+  )
+
+  const badgeSvg = buildTopRightBadgeSvg(W, H, siteName, badgeLabel)
+
+  return sharp({
+    create: {
+      width: W,
+      height: H,
+      channels: 3,
+      background: { r: 17, g: 17, b: 17 },
+    },
+  })
+    .composite([
+      { input: croppedPanels[0], left: panels[0].left, top: 0 },
+      { input: croppedPanels[1], left: panels[1].left, top: 0 },
+      { input: croppedPanels[2], left: panels[2].left, top: 0 },
+      { input: badgeSvg, left: 0, top: 0 },
+    ])
+    .jpeg({ quality: 86, mozjpeg: true })
+    .toBuffer()
+}
+
+type ResolvedOgContent =
+  | { mode: 'collage'; mediaList: Media[]; fallbackCover: Media | null; badgeLabel: string }
+  | { mode: 'single'; media: Media; badgeLabel: string }
+
 async function resolveContentCoverMedia(
   contentType: 'galleries' | 'videos' | 'articles',
   docId: number,
-): Promise<{ media: Media; badgeLabel: string } | null> {
+): Promise<ResolvedOgContent | null> {
   const payload = await getPayloadClient()
   try {
     const doc = await payload.findByID({
@@ -269,16 +312,45 @@ async function resolveContentCoverMedia(
       const gallery = doc as Gallery
       if (gallery.status !== 'published' || isDocScheduledForFuture(gallery)) return null
       const accessLevel = resolveAccessLevel(gallery)
-      const allowFallbackFirst = accessLevel === 'public' || Number(gallery.freePreviewCount ?? 2) > 0
-      const candidate =
-        (typeof gallery.coverImage === 'object' && gallery.coverImage ? (gallery.coverImage as Media) : null) ||
-        (allowFallbackFirst && typeof gallery.images?.[0]?.image === 'object' && gallery.images?.[0]?.image
-          ? (gallery.images[0].image as Media)
-          : null)
-      if (!candidate || isProtectedMediaDoc(candidate)) return null
       const total = gallery.images?.length ?? gallery.imageCount ?? 0
-      const label = total > 0 ? `${total}P PHOTOSET` : gallery.galleryType === 'portrait' ? 'PHOTOSET' : 'GALLERY'
-      return { media: candidate, badgeLabel: label }
+      const label = total > 0 ? `${total}P` : ''
+
+      const publicCover =
+        typeof gallery.coverImage === 'object' &&
+        gallery.coverImage &&
+        !isProtectedMediaDoc(gallery.coverImage as Media)
+          ? (gallery.coverImage as Media)
+          : null
+
+      // 仅公开写真允许取前 3 张非受保护正片拼贴；VIP/登录限制内容严禁读取内部正片，仅使用公开封面图
+      if (accessLevel === 'public') {
+        const publicImages: Media[] = []
+        const seenIds = new Set<number>()
+        for (const item of gallery.images || []) {
+          if (typeof item?.image === 'object' && item.image) {
+            const media = item.image as Media
+            if (!isProtectedMediaDoc(media) && !seenIds.has(media.id)) {
+              seenIds.add(media.id)
+              publicImages.push(media)
+              if (publicImages.length >= 3) break
+            }
+          }
+        }
+        if (publicImages.length >= 3) {
+          return {
+            mode: 'collage',
+            mediaList: publicImages.slice(0, 3),
+            fallbackCover: publicCover || publicImages[0],
+            badgeLabel: label,
+          }
+        }
+        const singleFallback = publicCover || publicImages[0] || null
+        if (!singleFallback) return null
+        return { mode: 'single', media: singleFallback, badgeLabel: label }
+      }
+
+      if (!publicCover) return null
+      return { mode: 'single', media: publicCover, badgeLabel: label }
     }
 
     if (contentType === 'videos') {
@@ -287,8 +359,8 @@ async function resolveContentCoverMedia(
       const candidate =
         typeof video.coverImage === 'object' && video.coverImage ? (video.coverImage as Media) : null
       if (!candidate || isProtectedMediaDoc(candidate)) return null
-      const label = video.duration ? `VIDEO ${video.duration}` : 'HD VIDEO'
-      return { media: candidate, badgeLabel: label }
+      const label = video.duration ? video.duration : 'VIDEO'
+      return { mode: 'single', media: candidate, badgeLabel: label }
     }
 
     const article = doc as Article
@@ -296,7 +368,7 @@ async function resolveContentCoverMedia(
     const candidate =
       typeof article.coverImage === 'object' && article.coverImage ? (article.coverImage as Media) : null
     if (!candidate || isProtectedMediaDoc(candidate)) return null
-    return { media: candidate, badgeLabel: 'ARTICLE' }
+    return { mode: 'single', media: candidate, badgeLabel: 'ARTICLE' }
   } catch {
     return null
   }
@@ -360,7 +432,7 @@ async function handleOgRequest(request: Request, headOnly: boolean) {
     const siteName = toSafeAscii(settings.siteName || 'DCLILI', 'DCLILI', 24)
 
     const cacheKey = isContentCard
-      ? `content-v1:${contentType}:${docId}:${siteName}`
+      ? `content-v2:${contentType}:${docId}:${siteName}`
       : `brand-v2:${logoText}:${siteName}:${sectionKey}`
     const now = Date.now()
 
@@ -379,13 +451,40 @@ async function handleOgRequest(request: Request, headOnly: boolean) {
       if (isContentCard && contentType) {
         const resolved = await resolveContentCoverMedia(contentType, docId)
         if (resolved) {
-          const srcBuf = await readLocalMediaBuffer(resolved.media)
-          if (srcBuf) {
-            const jpegBuf = await composeCoverOgCard(srcBuf, siteName, resolved.badgeLabel)
-            return {
-              buffer: jpegBuf,
-              contentType: 'image/jpeg',
-              expiresAt: Date.now() + CACHE_TTL_MS,
+          if (resolved.mode === 'collage') {
+            const buffers = await Promise.all(
+              resolved.mediaList.map((m) => readLocalMediaBuffer(m, true)),
+            )
+            const validBuffers = buffers.filter((b): b is Buffer => b !== null)
+            if (validBuffers.length === 3) {
+              const jpegBuf = await composeCollageOgCard(validBuffers, siteName, resolved.badgeLabel)
+              return {
+                buffer: jpegBuf,
+                contentType: 'image/jpeg',
+                expiresAt: Date.now() + CACHE_TTL_MS,
+              }
+            }
+            // 若部分缩略图读取失败，回退为单张公开封面满幅策略
+            const fallbackBuf =
+              validBuffers[0] ||
+              (resolved.fallbackCover ? await readLocalMediaBuffer(resolved.fallbackCover, false) : null)
+            if (fallbackBuf) {
+              const jpegBuf = await composeCoverOgCard(fallbackBuf, siteName, resolved.badgeLabel)
+              return {
+                buffer: jpegBuf,
+                contentType: 'image/jpeg',
+                expiresAt: Date.now() + CACHE_TTL_MS,
+              }
+            }
+          } else {
+            const srcBuf = await readLocalMediaBuffer(resolved.media, false)
+            if (srcBuf) {
+              const jpegBuf = await composeCoverOgCard(srcBuf, siteName, resolved.badgeLabel)
+              return {
+                buffer: jpegBuf,
+                contentType: 'image/jpeg',
+                expiresAt: Date.now() + CACHE_TTL_MS,
+              }
             }
           }
         }

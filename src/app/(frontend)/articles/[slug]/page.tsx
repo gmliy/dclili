@@ -190,7 +190,7 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
     typeof article.coverImage === 'object' && article.coverImage ? (article.coverImage as Media) : null
   const ogShareImage =
     coverMediaObj && !isProtectedMediaDoc(coverMediaObj)
-      ? `${getServerUrl()}/og?type=articles&id=${article.id}`
+      ? `${getServerUrl()}/og?type=articles&id=${article.id}&v=2`
       : article.coverImage
   return buildPageMetadata({
     title: seoTitle,

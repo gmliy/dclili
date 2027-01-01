@@ -160,7 +160,7 @@ export async function generateMetadata({ params }: VideoDetailProps): Promise<Me
     typeof video.coverImage === 'object' && video.coverImage ? video.coverImage : null
   const ogShareImage =
     coverMediaObj && !isProtectedMediaDoc(coverMediaObj)
-      ? `${getServerUrl()}/og?type=videos&id=${video.id}`
+      ? `${getServerUrl()}/og?type=videos&id=${video.id}&v=2`
       : video.coverImage
   return buildPageMetadata({
     title: seoTitle,

@@ -258,7 +258,7 @@ export async function generateMetadata({ params }: GalleryDetailProps): Promise<
   const coverMediaObj = typeof coverMedia === 'object' && coverMedia ? (coverMedia as Media) : null
   const ogShareImage =
     coverMediaObj && !isProtectedMediaDoc(coverMediaObj)
-      ? `${getServerUrl()}/og?type=galleries&id=${gallery.id}`
+      ? `${getServerUrl()}/og?type=galleries&id=${gallery.id}&v=2`
       : coverMedia
   const seoTitle = gallery.seoTitle?.trim() || gallery.title
   const seoDesc =
