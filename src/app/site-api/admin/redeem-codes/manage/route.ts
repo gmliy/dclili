@@ -161,6 +161,15 @@ export async function GET(request: Request) {
     }
 
     if (format === 'txt') {
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'redeem_manage',
+        targetType: 'redeem-codes',
+        targetCount: docs.length,
+        summary: `导出卡密 TXT（状态：${safeStatus}${exactBatch ? `，批次：${exactBatch}` : note ? `，备注含：${note}` : ''}，共 ${docs.length} 条）`,
+        details: { format: 'txt', status: safeStatus, batch: exactBatch || undefined, note: note || undefined, count: docs.length },
+      })
       const text = docs.map((d) => d.code).join('\n')
       return new NextResponse(text, {
         status: 200,
@@ -173,6 +182,15 @@ export async function GET(request: Request) {
     }
 
     if (format === 'csv') {
+      await recordAdminAudit({
+        payload,
+        operator: user,
+        action: 'redeem_manage',
+        targetType: 'redeem-codes',
+        targetCount: docs.length,
+        summary: `导出卡密 CSV（状态：${safeStatus}${exactBatch ? `，批次：${exactBatch}` : note ? `，备注含：${note}` : ''}，共 ${docs.length} 条）`,
+        details: { format: 'csv', status: safeStatus, batch: exactBatch || undefined, note: note || undefined, count: docs.length },
+      })
       const header = '兑换码,有效天数(0为永久),状态,备注,创建时间'
       const rows = docs.map((d) =>
         [

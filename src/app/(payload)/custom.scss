@@ -2773,18 +2773,22 @@
       }
     }
 
+    .collection-edit:has(> .collection-edit__form > .doc-controls) > .collection-edit__form {
+      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
     .collection-edit .document-fields__main {
       padding-top: 4px !important;
-      padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     .collection-edit .document-fields__sidebar-fields {
-      padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     .collection-edit .document-fields__edit {
       padding-top: 4px !important;
-      padding-bottom: 16px !important;
+      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     .field-type.row > .row__fields {

@@ -1501,6 +1501,34 @@ async function checkSiteSettingsRiskTabAndLayout(page, vpName, isMobile) {
     fail(`[${vpName}] /admin/globals/site-settings 注册与风控 tab presence`, 'tab not found')
   }
 
+  if (isMobile) {
+    const mobileBottomMetrics = await page.evaluate(async () => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+      await new Promise((r) => setTimeout(r, 120))
+      const controls = document.querySelector('.collection-edit > .collection-edit__form > .doc-controls')
+      const fields = Array.from(document.querySelectorAll('.document-fields__main .field-type')).filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.height > 0
+      })
+      const lastField = fields[fields.length - 1]
+      const ctrlRect = controls ? controls.getBoundingClientRect() : null
+      const lastRect = lastField ? lastField.getBoundingClientRect() : null
+      const hasVipZipLimitField = Boolean(document.querySelector('#field-vipDailyZipDownloadLimit'))
+      return {
+        hasControls: Boolean(ctrlRect && ctrlRect.height > 0),
+        hasVipZipLimitField,
+        lastBottom: lastRect ? Math.round(lastRect.bottom) : -1,
+        controlsTop: ctrlRect ? Math.round(ctrlRect.top) : -1,
+        notOccluded: Boolean(lastRect && ctrlRect && lastRect.bottom <= ctrlRect.top + 2),
+      }
+    })
+    if (mobileBottomMetrics.hasControls && mobileBottomMetrics.hasVipZipLimitField && mobileBottomMetrics.notOccluded) {
+      pass(`[${vpName}] /admin/globals/site-settings mobile bottom field not occluded by doc-controls`, JSON.stringify(mobileBottomMetrics))
+    } else {
+      fail(`[${vpName}] /admin/globals/site-settings mobile bottom field not occluded by doc-controls`, JSON.stringify(mobileBottomMetrics))
+    }
+  }
+
   if (!isMobile) {
     const announceTab = page.locator('.tabs-field__tab-button', { hasText: '公告与导航' }).first()
     if ((await announceTab.count()) > 0) {
@@ -1606,6 +1634,32 @@ async function checkSystemIntegrationsResponsive(page, vpName, isMobile) {
   }
   await toggleBtn.click()
   await page.waitForTimeout(120)
+
+  if (isMobile) {
+    const mobileIntBottom = await page.evaluate(async () => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+      await new Promise((r) => setTimeout(r, 120))
+      const controls = document.querySelector('.collection-edit > .collection-edit__form > .doc-controls')
+      const fields = Array.from(document.querySelectorAll('.document-fields__main .field-type')).filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.height > 0
+      })
+      const lastField = fields[fields.length - 1]
+      const ctrlRect = controls ? controls.getBoundingClientRect() : null
+      const lastRect = lastField ? lastField.getBoundingClientRect() : null
+      return {
+        hasControls: Boolean(ctrlRect && ctrlRect.height > 0),
+        lastBottom: lastRect ? Math.round(lastRect.bottom) : -1,
+        controlsTop: ctrlRect ? Math.round(ctrlRect.top) : -1,
+        notOccluded: Boolean(lastRect && ctrlRect && lastRect.bottom <= ctrlRect.top + 2),
+      }
+    })
+    if (mobileIntBottom.hasControls && mobileIntBottom.notOccluded) {
+      pass(`[${vpName}] /admin/globals/system-integrations mobile bottom field not occluded by doc-controls`, JSON.stringify(mobileIntBottom))
+    } else {
+      fail(`[${vpName}] /admin/globals/system-integrations mobile bottom field not occluded by doc-controls`, JSON.stringify(mobileIntBottom))
+    }
+  }
 
   if (!isMobile) {
     const emailTab = page.locator('.tabs-field__tab-button', { hasText: '邮件发信' }).first()
@@ -6469,12 +6523,171 @@ async function runOtpAuthAndFourViewportSuite(browser) {
   }
 }
 
+async function runAdminPolishAndGuardsSuite(_browser, token) {
+  const adminHeaders = {
+    Cookie: `payload-token=${token}`,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+  }
+
+  // 1. 卡密 CSV / TXT 导出鉴权、公式注入转义与审计日志
+  let tempRedeemId = null
+  const testBatchNote = `=EXPORT_TEST_${Date.now()}`
+  try {
+    const anonCsv = await fetch(`${BASE_URL}/site-api/admin/redeem-codes/manage?status=unused&format=csv`)
+    if (anonCsv.status === 401) {
+      pass('[RedeemExport] anonymous GET /site-api/admin/redeem-codes/manage rejected with 401')
+    } else {
+      fail('[RedeemExport] anonymous GET /site-api/admin/redeem-codes/manage rejected with 401', `status=${anonCsv.status}`)
+    }
+
+    const createRes = await fetch(`${BASE_URL}/api/redeem-codes`, {
+      method: 'POST',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ durationDays: 30, status: 'unused', note: testBatchNote }),
+    })
+    const createJson = await createRes.json().catch(() => ({}))
+    tempRedeemId = createJson?.doc?.id || null
+    const tempCode = createJson?.doc?.code || ''
+
+    if (tempRedeemId && tempCode) {
+      const csvRes = await fetch(
+        `${BASE_URL}/site-api/admin/redeem-codes/manage?status=unused&note=${encodeURIComponent(testBatchNote)}&format=csv`,
+        { headers: adminHeaders },
+      )
+      const csvText = await csvRes.text()
+      const csvOk = csvRes.status === 200 && csvText.includes(tempCode) && csvText.includes(`'${testBatchNote}`)
+      if (csvOk) {
+        pass('[RedeemExport] admin CSV export contains code and escapes formula injection')
+      } else {
+        fail('[RedeemExport] admin CSV export contains code and escapes formula injection', `status=${csvRes.status}`)
+      }
+
+      const txtRes = await fetch(
+        `${BASE_URL}/site-api/admin/redeem-codes/manage?status=unused&note=${encodeURIComponent(testBatchNote)}&format=txt`,
+        { headers: adminHeaders },
+      )
+      const txtText = (await txtRes.text()).trim()
+      const txtLines = txtText.split(/\r?\n/).filter(Boolean)
+      if (txtRes.status === 200 && txtLines.length === 1 && txtLines[0] === tempCode) {
+        pass('[RedeemExport] admin TXT export returns one pure code per line')
+      } else {
+        fail('[RedeemExport] admin TXT export returns one pure code per line', `status=${txtRes.status}, lines=${txtLines.length}`)
+      }
+
+      const auditRes = await fetch(
+        `${BASE_URL}/api/admin-audit-logs?where[action][equals]=redeem_manage&sort=-createdAt&limit=5`,
+        { headers: adminHeaders },
+      )
+      const auditJson = await auditRes.json().catch(() => ({}))
+      const summaries = Array.isArray(auditJson?.docs) ? auditJson.docs.map((d) => String(d.summary || '')) : []
+      const hasCsvAudit = summaries.some((s) => s.includes('导出卡密 CSV'))
+      const hasTxtAudit = summaries.some((s) => s.includes('导出卡密 TXT'))
+      if (hasCsvAudit && hasTxtAudit) {
+        pass('[RedeemExport] CSV & TXT exports recorded in AdminAuditLogs')
+      } else {
+        fail('[RedeemExport] CSV & TXT exports recorded in AdminAuditLogs', JSON.stringify(summaries.slice(0, 3)))
+      }
+    } else {
+      fail('[RedeemExport] seed temporary redeem code', `status=${createRes.status}`)
+    }
+  } finally {
+    if (tempRedeemId) {
+      await fetch(`${BASE_URL}/api/redeem-codes/${tempRedeemId}`, { method: 'DELETE', headers: adminHeaders }).catch(() => {})
+    }
+  }
+
+  // 2. VIP 每日图集打包下载上限（preflight 不扣额度，超限返回 429）
+  let origLimit = 20
+  let tempVipUserId = null
+  try {
+    const settingsRes = await fetch(`${BASE_URL}/api/globals/site-settings`, { headers: adminHeaders })
+    const settingsJson = await settingsRes.json().catch(() => ({}))
+    if (typeof settingsJson?.vipDailyZipDownloadLimit === 'number') {
+      origLimit = settingsJson.vipDailyZipDownloadLimit
+    }
+
+    const galleriesRes = await fetch(
+      `${BASE_URL}/api/galleries?where[status][equals]=published&limit=10&depth=0`,
+      { headers: adminHeaders },
+    )
+    const galleriesJson = await galleriesRes.json().catch(() => ({}))
+    const targetGallery = (galleriesJson?.docs || []).find(
+      (g) => g && g.allowDownload !== false && Array.isArray(g.images) && g.images.length > 0,
+    )
+
+    if (targetGallery) {
+      await fetch(`${BASE_URL}/api/globals/site-settings`, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vipDailyZipDownloadLimit: 1 }),
+      })
+
+      const vipEmail = `ci-vip-zip-${Date.now()}@example.com`
+      const vipPassword = `CiZip#${Date.now()}Aa`
+      const createVipRes = await fetch(`${BASE_URL}/api/users`, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: vipEmail,
+          password: vipPassword,
+          role: 'vip',
+          vipExpiresAt: new Date(Date.now() + 7 * 24 * 3600_000).toISOString(),
+        }),
+      })
+      const createVipJson = await createVipRes.json().catch(() => ({}))
+      tempVipUserId = createVipJson?.doc?.id || null
+
+      const loginVipRes = await fetch(`${BASE_URL}/api/users/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: BASE_URL },
+        body: JSON.stringify({ email: vipEmail, password: vipPassword }),
+      })
+      const loginVipJson = await loginVipRes.json().catch(() => ({}))
+      const vipToken = loginVipJson?.token || ''
+
+      if (vipToken) {
+        const vipHeaders = { Cookie: `payload-token=${vipToken}` }
+        const pre1 = await fetch(`${BASE_URL}/site-api/galleries/${targetGallery.id}/download?preflight=1`, { headers: vipHeaders })
+        const pre2 = await fetch(`${BASE_URL}/site-api/galleries/${targetGallery.id}/download?preflight=1`, { headers: vipHeaders })
+        const dl1 = await fetch(`${BASE_URL}/site-api/galleries/${targetGallery.id}/download`, { headers: vipHeaders })
+        await dl1.body?.cancel().catch(() => {})
+        const dl2 = await fetch(`${BASE_URL}/site-api/galleries/${targetGallery.id}/download`, { headers: vipHeaders })
+        const dl2Json = await dl2.json().catch(() => ({}))
+
+        if (pre1.status === 200 && pre2.status === 200 && dl1.status === 200 && dl2.status === 429 && String(dl2Json?.error || '').includes('上限')) {
+          pass('[VipZipLimit] preflight does not consume quota and exceeding daily limit returns 429')
+        } else {
+          fail(
+            '[VipZipLimit] preflight does not consume quota and exceeding daily limit returns 429',
+            JSON.stringify({ pre1: pre1.status, pre2: pre2.status, dl1: dl1.status, dl2: dl2.status, err: dl2Json?.error }),
+          )
+        }
+      } else {
+        fail('[VipZipLimit] login temporary VIP user', `status=${loginVipRes.status}`)
+      }
+    } else {
+      pass('[VipZipLimit] skipped (no downloadable published gallery with images in CI seed)')
+    }
+  } finally {
+    await fetch(`${BASE_URL}/api/globals/site-settings`, {
+      method: 'POST',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vipDailyZipDownloadLimit: origLimit }),
+    }).catch(() => {})
+    if (tempVipUserId) {
+      await fetch(`${BASE_URL}/api/users/${tempVipUserId}`, { method: 'DELETE', headers: adminHeaders }).catch(() => {})
+    }
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
     await runSecurityAndPerfRegressionSuite(browser, token)
     await runOtpAuthAndFourViewportSuite(browser)
     await runMaintenanceModeSuite(browser, token)
     await runAuthNavAndIntegrationsRegressionSuite(browser, token)
+    await runAdminPolishAndGuardsSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

@@ -288,6 +288,17 @@ export const SiteSettings: GlobalConfig = {
                 },
               ],
             },
+            {
+              name: 'vipDailyZipDownloadLimit',
+              label: 'VIP 每日图集打包下载上限',
+              type: 'number',
+              defaultValue: 20,
+              min: 0,
+              admin: {
+                description:
+                  '单个普通 VIP 账号每天（北京时间）可打包下载图集 ZIP 的最大次数；填 0 表示不限制，管理员不受此限制',
+              },
+            },
           ],
         },
         {

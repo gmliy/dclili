@@ -438,6 +438,7 @@ export interface SiteSetting {
   allowComments?: boolean | null
   blockedEmailDomains?: string | null
   commentBlockedWords?: string | null
+  vipDailyZipDownloadLimit?: number | null
   seoDefaultImage?: (number | null) | Media
   seoDefaultDescription?: string | null
   seoTitleSuffix?: string | null

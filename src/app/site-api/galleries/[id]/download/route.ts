@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import {
   getCurrentUser,
   getPayloadClient,
+  getSiteSettings,
   hasVipAccess,
   isDocScheduledForFuture,
 } from '@/lib/payload'
@@ -18,6 +19,46 @@ export const dynamic = 'force-dynamic'
 const LOCAL_MEDIA_DIR = path.resolve(process.cwd(), 'media')
 const MAX_DOWNLOAD_IMAGES = 300
 const REMOTE_FETCH_TIMEOUT_MS = 20_000
+const CN_OFFSET_MS = 8 * 3600_000
+
+type DailyZipCounterStore = Map<string, number>
+const globalForZipCounter = globalThis as typeof globalThis & {
+  __dcVipDailyZipCounter?: DailyZipCounterStore
+}
+const dailyZipCounter: DailyZipCounterStore =
+  globalForZipCounter.__dcVipDailyZipCounter ?? new Map<string, number>()
+globalForZipCounter.__dcVipDailyZipCounter = dailyZipCounter
+
+function getCnDateKey(nowMs: number = Date.now()): string {
+  return new Date(nowMs + CN_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+function getSecondsUntilNextCnMidnight(nowMs: number = Date.now()): number {
+  const todayKey = getCnDateKey(nowMs)
+  const nextMidnightMs = Date.parse(`${todayKey}T00:00:00+08:00`) + 24 * 3600_000
+  return Math.max(60, Math.ceil((nextMidnightMs - nowMs) / 1000))
+}
+
+function cleanupStaleDailyCounters(todayKey: string) {
+  if (dailyZipCounter.size < 200) return
+  for (const key of dailyZipCounter.keys()) {
+    if (!key.endsWith(`:${todayKey}`)) {
+      dailyZipCounter.delete(key)
+    }
+  }
+}
+
+function getDailyZipDownloadCount(userId: number | string, todayKey: string): number {
+  return dailyZipCounter.get(`${userId}:${todayKey}`) ?? 0
+}
+
+function incrementDailyZipDownloadCount(userId: number | string, todayKey: string): number {
+  cleanupStaleDailyCounters(todayKey)
+  const key = `${userId}:${todayKey}`
+  const next = (dailyZipCounter.get(key) ?? 0) + 1
+  dailyZipCounter.set(key, next)
+  return next
+}
 
 function sanitizeDownloadBasename(rawTitle: string, fallbackId: number): string {
   const cleaned = rawTitle
@@ -179,6 +220,37 @@ export async function GET(
       )
     }
 
+    // 每日 VIP 打包下载上限校验（管理员不受限；0 表示不限制；preflight 仅检查不扣减）
+    const isAdminUser = user.role === 'admin'
+    const siteSettings = await getSiteSettings()
+    const dailyLimit =
+      typeof siteSettings.vipDailyZipDownloadLimit === 'number' &&
+      Number.isFinite(siteSettings.vipDailyZipDownloadLimit) &&
+      siteSettings.vipDailyZipDownloadLimit >= 0
+        ? Math.floor(siteSettings.vipDailyZipDownloadLimit)
+        : 20
+    const todayKey = getCnDateKey()
+
+    if (!isAdminUser && dailyLimit > 0) {
+      const dailyUsed = getDailyZipDownloadCount(user.id, todayKey)
+      if (dailyUsed >= dailyLimit) {
+        return NextResponse.json(
+          {
+            error: `今日图集打包下载次数已达上限（${dailyLimit} 次/日），将于明日 00:00 重置`,
+            dailyLimit,
+            dailyUsed,
+          },
+          {
+            status: 429,
+            headers: {
+              ...privateHeaders,
+              'Retry-After': String(getSecondsUntilNextCnMidnight()),
+            },
+          },
+        )
+      }
+    }
+
     if (isPreflight) {
       return NextResponse.json(
         { ok: true, count: mediaList.length },
@@ -201,6 +273,9 @@ export async function GET(
     })
 
     const zipStream = createZipReadableStream(entries)
+    if (!isAdminUser && dailyLimit > 0) {
+      incrementDailyZipDownloadCount(user.id, todayKey)
+    }
     const baseName = sanitizeDownloadBasename(gallery.title, gallery.id)
     const asciiFallback = `gallery-${gallery.id}.zip`
     const encodedUtf8 = encodeURIComponent(`${baseName}.zip`)

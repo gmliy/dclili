@@ -8,6 +8,18 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { CopyButton, copyTextToClipboard } from '@/components/ui/CopyButton'
 
 function RedeemBatchesSkeleton() {
+  const buildExportUrl = useCallback(
+    (format: 'csv' | 'txt') => {
+      const params = new URLSearchParams()
+      params.set('status', exportOnlyUnused ? 'unused' : exportStatus)
+      const trimmedNote = exportNote.trim()
+      if (trimmedNote) params.set('note', trimmedNote)
+      params.set('format', format)
+      return `/site-api/admin/redeem-codes/manage?${params.toString()}`
+    },
+    [exportOnlyUnused, exportStatus, exportNote],
+  )
+
   return (
     <div className="space-y-3" aria-busy="true" aria-label="正在加载批次管理面板">
       <div className="flex items-center justify-between gap-2">
@@ -34,8 +46,13 @@ const AdminRedeemBatchesPanel = dynamic(
 export function RedeemListActions() {
   const { data, handlePageChange } = useListQuery()
   const [copiedCount, setCopiedCount] = useState<number | null>(null)
-  const [activePanel, setActivePanel] = useState<'none' | 'generate' | 'batches'>('none')
+  const [activePanel, setActivePanel] = useState<'none' | 'generate' | 'batches' | 'export'>('none')
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
+  // 批量导出筛选
+  const [exportOnlyUnused, setExportOnlyUnused] = useState(true)
+  const [exportStatus, setExportStatus] = useState<'all' | 'used' | 'disabled'>('all')
+  const [exportNote, setExportNote] = useState('')
 
   // 批量生成卡密表单
   const [count, setCount] = useState('10')
@@ -96,6 +113,18 @@ export function RedeemListActions() {
     }
   }
 
+  const buildExportUrl = useCallback(
+    (format: 'csv' | 'txt') => {
+      const params = new URLSearchParams()
+      params.set('status', exportOnlyUnused ? 'unused' : exportStatus)
+      const trimmedNote = exportNote.trim()
+      if (trimmedNote) params.set('note', trimmedNote)
+      params.set('format', format)
+      return `/site-api/admin/redeem-codes/manage?${params.toString()}`
+    },
+    [exportOnlyUnused, exportStatus, exportNote],
+  )
+
   return (
     <div className="dc-admin-embed dc-list-toolbar" data-testid="redeem-list-toolbar">
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
@@ -139,13 +168,20 @@ export function RedeemListActions() {
           </span>
         </button>
 
-        <a
-          href="/site-api/admin/redeem-codes/manage?status=unused&format=csv"
+        <button
+          type="button"
+          onClick={() => setActivePanel((p) => (p === 'export' ? 'none' : 'export'))}
           className="dc-list-toolbar__btn justify-center sm:justify-start"
+          aria-expanded={activePanel === 'export'}
+          data-testid="redeem-export-toggle"
         >
           <Download size={14} strokeWidth={1.8} />
-          <span>导出 CSV</span>
-        </a>
+          <span>导出卡密</span>
+          <ChevronDown
+            size={13}
+            className={`transition-transform ${activePanel === 'export' ? 'rotate-180' : ''}`}
+          />
+        </button>
       </div>
 
       {notice ? (
@@ -241,6 +277,76 @@ export function RedeemListActions() {
       {activePanel === 'batches' ? (
         <div className="dc-list-toolbar__panel">
           <AdminRedeemBatchesPanel onMessage={showMsg} refreshKey={refreshKey} />
+        </div>
+      ) : null}
+
+      {activePanel === 'export' ? (
+        <div className="dc-list-toolbar__panel space-y-3" data-testid="redeem-export-panel">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <label
+              className="inline-flex h-9 cursor-pointer items-center gap-2 text-xs font-medium select-none"
+              style={{ color: 'var(--text)' }}
+            >
+              <input
+                type="checkbox"
+                checked={exportOnlyUnused}
+                onChange={(e) => setExportOnlyUnused(e.target.checked)}
+                className="h-4 w-4 rounded border"
+              />
+              <span>仅导出未使用</span>
+            </label>
+
+            {!exportOnlyUnused ? (
+              <div className="w-full sm:w-36 sm:shrink-0">
+                <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  状态筛选
+                </label>
+                <select
+                  value={exportStatus}
+                  onChange={(e) => setExportStatus(e.target.value as 'all' | 'used' | 'disabled')}
+                  className="h-9 w-full rounded-[6px] border px-2.5 text-xs"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
+                >
+                  <option value="all">全部状态</option>
+                  <option value="used">已使用</option>
+                  <option value="disabled">已作废</option>
+                </select>
+              </div>
+            ) : null}
+
+            <div className="min-w-[180px] flex-1">
+              <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                批次备注关键字（选填）
+              </label>
+              <input
+                type="text"
+                value={exportNote}
+                onChange={(e) => setExportNote(e.target.value)}
+                placeholder="留空导出全部批次，如：4月渠道"
+                className="h-9 w-full rounded-[6px] border px-2.5 text-xs"
+                style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+              <a
+                href={buildExportUrl('csv')}
+                className="dc-list-toolbar__btn dc-list-toolbar__btn--primary h-9 justify-center whitespace-nowrap"
+                data-testid="redeem-export-csv-btn"
+              >
+                <Download size={14} strokeWidth={1.8} />
+                <span>导出 CSV</span>
+              </a>
+              <a
+                href={buildExportUrl('txt')}
+                className="dc-list-toolbar__btn h-9 justify-center whitespace-nowrap"
+                data-testid="redeem-export-txt-btn"
+              >
+                <Download size={14} strokeWidth={1.8} />
+                <span>导出 TXT</span>
+              </a>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

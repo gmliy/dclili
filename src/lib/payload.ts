@@ -101,6 +101,7 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   allowComments: true,
   blockedEmailDomains: '',
   commentBlockedWords: '',
+  vipDailyZipDownloadLimit: 20,
   seoDefaultImage: null,
   seoDefaultDescription: '',
   seoTitleSuffix: '',
@@ -322,6 +323,12 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
         typeof settings.blockedEmailDomains === 'string' ? settings.blockedEmailDomains : '',
       commentBlockedWords:
         typeof settings.commentBlockedWords === 'string' ? settings.commentBlockedWords : '',
+      vipDailyZipDownloadLimit:
+        typeof settings.vipDailyZipDownloadLimit === 'number' &&
+        Number.isFinite(settings.vipDailyZipDownloadLimit) &&
+        settings.vipDailyZipDownloadLimit >= 0
+          ? Math.floor(settings.vipDailyZipDownloadLimit)
+          : DEFAULT_SITE_SETTINGS.vipDailyZipDownloadLimit,
       seoDefaultDescription:
         typeof settings.seoDefaultDescription === 'string' ? settings.seoDefaultDescription : '',
       seoTitleSuffix:
