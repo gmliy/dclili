@@ -42,6 +42,8 @@ import { RedeemListActions as RedeemListActions_246db87a64c12f7e2ce841d1d73ef9dd
 import { RedeemListDescription as RedeemListDescription_4e8f254f880d06ba450c134f7292a651 } from '../../../components/payload/RedeemListDescription'
 import { EngagementTargetCell as EngagementTargetCell_5e4e1c7171a55c336bc5db76466cbee1 } from '../../../components/payload/EngagementTargetCell'
 import { CommentUserCell as CommentUserCell_332192af43a85721ead67ec0c44c3c43 } from '../../../components/payload/CommentUserCell'
+import { ReportDetailCard as ReportDetailCard_3c6fe6807dd606ebd7e6826641e81733 } from '../../../components/payload/ReportDetailCard'
+import { ReportReporterCell as ReportReporterCell_889bc902c1c37996cbd182dd4a5167e5 } from '../../../components/payload/ReportReporterCell'
 import { ReportTargetCell as ReportTargetCell_8ab333dec29101e29a20a0e6afe7dd29 } from '../../../components/payload/ReportTargetCell'
 import { ReportTargetLink as ReportTargetLink_b058a6940fbff23d518f54fe84c2fead } from '../../../components/payload/ReportTargetLink'
 import { AuditActionCell as AuditActionCell_a077cd18f129e95a5e4d0d41651eaa8c } from '../../../components/payload/AuditActionCell'
@@ -113,6 +115,8 @@ export const importMap = {
   "/components/payload/RedeemListDescription#RedeemListDescription": RedeemListDescription_4e8f254f880d06ba450c134f7292a651,
   "/components/payload/EngagementTargetCell#EngagementTargetCell": EngagementTargetCell_5e4e1c7171a55c336bc5db76466cbee1,
   "/components/payload/CommentUserCell#CommentUserCell": CommentUserCell_332192af43a85721ead67ec0c44c3c43,
+  "/components/payload/ReportDetailCard#ReportDetailCard": ReportDetailCard_3c6fe6807dd606ebd7e6826641e81733,
+  "/components/payload/ReportReporterCell#ReportReporterCell": ReportReporterCell_889bc902c1c37996cbd182dd4a5167e5,
   "/components/payload/ReportTargetCell#ReportTargetCell": ReportTargetCell_8ab333dec29101e29a20a0e6afe7dd29,
   "/components/payload/ReportTargetLink#ReportTargetLink": ReportTargetLink_b058a6940fbff23d518f54fe84c2fead,
   "/components/payload/AuditActionCell#AuditActionCell": AuditActionCell_a077cd18f129e95a5e4d0d41651eaa8c,

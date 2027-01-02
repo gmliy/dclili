@@ -3,40 +3,10 @@ import type { DefaultServerCellComponentProps } from 'payload'
 import React from 'react'
 
 import { parseContactMessageDetails } from '@/lib/reportLabels'
-
-type ContentCollection = 'videos' | 'galleries' | 'articles'
-
-const CONTENT_COLLECTIONS = new Set<ContentCollection>(['videos', 'galleries', 'articles'])
-
-const CHANNEL_LABELS: Record<ContentCollection, string> = {
-  videos: '视频',
-  galleries: '图集',
-  articles: '文章',
-}
-
-function getFrontHref(targetType: ContentCollection, slug?: string | null): string | null {
-  const cleanSlug = typeof slug === 'string' ? slug.trim() : ''
-  if (!cleanSlug) return null
-  const prefix = targetType === 'galleries' ? 'photos' : targetType
-  return `/${prefix}/${encodeURIComponent(cleanSlug)}`
-}
-
-function extractFirstCategoryName(categories: unknown): string {
-  if (!Array.isArray(categories)) return ''
-  for (const item of categories) {
-    if (item && typeof item === 'object' && 'name' in item) {
-      const name = (item as { name?: unknown }).name
-      if (typeof name === 'string' && name.trim()) {
-        return name.trim()
-      }
-    }
-  }
-  return ''
-}
+import { resolveReportSubmitter, resolveReportTarget } from '@/lib/reportSubmitter'
 
 export async function ReportTargetCell(props: DefaultServerCellComponentProps) {
   const { cellData, payload, rowData } = props
-  const idNum = Number(cellData)
   const rawType =
     rowData && typeof rowData === 'object' && 'targetType' in rowData
       ? String((rowData as { targetType?: unknown }).targetType ?? '')
@@ -46,36 +16,59 @@ export async function ReportTargetCell(props: DefaultServerCellComponentProps) {
     rowData && typeof rowData === 'object' && 'details' in rowData
       ? String((rowData as { details?: unknown }).details ?? '')
       : ''
+  const rawReporter =
+    rowData && typeof rowData === 'object' && 'reporter' in rowData
+      ? (rowData as { reporter?: unknown }).reporter
+      : null
   const reportId =
     rowData && typeof rowData === 'object' && 'id' in rowData
       ? Number((rowData as { id?: unknown }).id)
       : NaN
 
-  if (rawType === 'site' || idNum === 0) {
-    const parsed = parseContactMessageDetails(rawDetails)
+  const resolved = await resolveReportTarget(rawType, cellData, payload)
+
+  if (resolved.kind === 'site') {
+    const [{ isRegisteredUser, email }, parsed] = await Promise.all([
+      resolveReportSubmitter(rawReporter, rawDetails, payload),
+      Promise.resolve(parseContactMessageDetails(rawDetails)),
+    ])
+    const roleLabel = isRegisteredUser ? '用户' : '游客'
+    const emailLabel = email || '未留邮箱'
     const compactBody = parsed.body.replace(/\s+/g, ' ').trim()
-    const summary = compactBody.length > 20 ? `${compactBody.slice(0, 20)}…` : compactBody
-    const reportTag = Number.isInteger(reportId) && reportId > 0 ? `全站留言 #${reportId}` : '全站留言'
-    const prefix = parsed.name || reportTag
-    const suffix = summary || (parsed.name ? reportTag : '')
-    const tooltip = [parsed.name, compactBody].filter(Boolean).join(' · ') || reportTag
+    const summary = compactBody.length > 24 ? `${compactBody.slice(0, 24)}…` : compactBody
+    const fallbackTag = Number.isInteger(reportId) && reportId > 0 ? `留言 #${reportId}` : '在线留言'
+    const tooltip = `[${roleLabel}] ${emailLabel}${compactBody ? ` · ${compactBody}` : ''}`
     const adminHref =
       Number.isInteger(reportId) && reportId > 0 ? `/admin/collections/reports/${reportId}` : null
 
-    const inner = suffix ? (
+    const inner = (
       <>
-        <span className="dc-target-cell__cat">{prefix}</span>
+        <span
+          className={`dc-report-role-badge ${
+            isRegisteredUser ? 'dc-report-role-badge--user' : 'dc-report-role-badge--guest'
+          }`}
+        >
+          {roleLabel}
+        </span>
+        <span
+          className={`dc-target-cell__email ${!email ? 'dc-target-cell__email--empty' : ''}`}
+        >
+          {emailLabel}
+        </span>
         <span className="dc-target-cell__sep" aria-hidden="true">
           ·
         </span>
-        <span className="dc-target-cell__title">{suffix}</span>
+        <span className="dc-target-cell__title">{summary || fallbackTag}</span>
       </>
-    ) : (
-      <span className="dc-target-cell__title">{prefix}</span>
     )
 
     return (
-      <span className="dc-target-cell" data-report-target-site="true">
+      <span
+        className="dc-target-cell dc-target-cell--site"
+        data-report-target-site="true"
+        data-report-role={isRegisteredUser ? 'user' : 'guest'}
+        data-report-email={email || ''}
+      >
         {adminHref ? (
           <Link href={adminHref} prefetch={false} className="dc-target-cell__front" title={tooltip}>
             {inner}
@@ -89,7 +82,7 @@ export async function ReportTargetCell(props: DefaultServerCellComponentProps) {
     )
   }
 
-  if (!Number.isInteger(idNum) || idNum <= 0) {
+  if (resolved.kind === 'empty') {
     return (
       <span className="dc-cell-muted" data-report-target-empty="true">
         —
@@ -97,107 +90,55 @@ export async function ReportTargetCell(props: DefaultServerCellComponentProps) {
     )
   }
 
-  if (rawType === 'comments') {
-    let exists = false
-    let snippet = ''
-    if (payload) {
-      try {
-        const commentDoc = (await payload.findByID({
-          collection: 'comments',
-          id: idNum,
-          depth: 0,
-          select: { content: true } as never,
-          overrideAccess: true,
-        })) as { content?: string | null } | null
-        if (commentDoc) {
-          exists = true
-          snippet = typeof commentDoc.content === 'string' ? commentDoc.content.trim().slice(0, 24) : ''
-        }
-      } catch {
-        exists = false
-      }
-    }
-
-    if (!exists) {
+  if (resolved.kind === 'comment') {
+    if (!resolved.exists) {
       return (
         <span className="dc-cell-muted" data-report-target-deleted="true">
-          评论 #{idNum}（已删除）
+          评论 #{resolved.id}（已删除）
         </span>
       )
     }
 
-    const adminHref = `/admin/collections/comments/${idNum}`
+    const shortSnippet = resolved.snippet.slice(0, 24)
     return (
       <span className="dc-target-cell" data-report-target-content="true">
         <Link
-          href={adminHref}
+          href={resolved.adminHref}
           prefetch={false}
           className="dc-target-cell__front"
-          title={snippet ? `评论 · ${snippet} (#${idNum})` : `评论 #${idNum}`}
+          title={shortSnippet ? `评论 · ${shortSnippet} (#${resolved.id})` : `评论 #${resolved.id}`}
         >
           <span className="dc-target-cell__cat">评论</span>
           <span className="dc-target-cell__sep" aria-hidden="true">
             ·
           </span>
-          <span className="dc-target-cell__title">{snippet || `#${idNum}`}</span>
+          <span className="dc-target-cell__title">{shortSnippet || `#${resolved.id}`}</span>
         </Link>
       </span>
     )
   }
 
-  const targetType = CONTENT_COLLECTIONS.has(rawType as ContentCollection)
-    ? (rawType as ContentCollection)
-    : null
-
-  if (!targetType) {
-    return <span className="dc-cell-tabular">#{idNum}</span>
+  if (resolved.kind === 'unknown') {
+    return <span className="dc-cell-tabular">#{resolved.id}</span>
   }
 
-  const channelLabel = CHANNEL_LABELS[targetType]
-  let found = false
-  let title = ''
-  let slug = ''
-  let categoryName = ''
-
-  if (payload) {
-    try {
-      const doc = (await payload.findByID({
-        collection: targetType,
-        id: idNum,
-        depth: 1,
-        select: { title: true, slug: true, categories: true } as never,
-        overrideAccess: true,
-      })) as { title?: string | null; slug?: string | null; categories?: unknown } | null
-      if (doc) {
-        found = true
-        title = typeof doc.title === 'string' ? doc.title.trim() : ''
-        slug = typeof doc.slug === 'string' ? doc.slug.trim() : ''
-        categoryName = extractFirstCategoryName(doc.categories)
-      }
-    } catch {
-      found = false
-    }
-  }
-
-  if (!found) {
+  if (!resolved.exists) {
     return (
       <span className="dc-cell-muted" data-report-target-deleted="true">
-        {channelLabel} #{idNum}（内容已删除）
+        {resolved.channelLabel} #{resolved.id}（内容已删除）
       </span>
     )
   }
 
-  const prefix = categoryName || channelLabel
-  const displayTitle = title || `#${idNum}`
-  const frontHref = getFrontHref(targetType, slug)
-  const adminHref = `/admin/collections/${targetType}/${idNum}`
-  const tooltip = `${prefix} · ${displayTitle} (#${idNum})`
+  const prefix = resolved.categoryName || resolved.channelLabel
+  const displayTitle = resolved.title || `#${resolved.id}`
+  const tooltip = `${prefix} · ${displayTitle} (#${resolved.id})`
 
   return (
     <span className="dc-target-cell" data-report-target-content="true">
-      {frontHref ? (
+      {resolved.frontHref ? (
         <a
-          href={frontHref}
+          href={resolved.frontHref}
           target="_blank"
           rel="noopener noreferrer"
           className="dc-target-cell__front"
@@ -210,7 +151,7 @@ export async function ReportTargetCell(props: DefaultServerCellComponentProps) {
           <span className="dc-target-cell__title">{displayTitle}</span>
         </a>
       ) : (
-        <Link href={adminHref} prefetch={false} className="dc-target-cell__front" title={tooltip}>
+        <Link href={resolved.adminHref} prefetch={false} className="dc-target-cell__front" title={tooltip}>
           <span className="dc-target-cell__cat">{prefix}</span>
           <span className="dc-target-cell__sep" aria-hidden="true">
             ·
@@ -219,11 +160,11 @@ export async function ReportTargetCell(props: DefaultServerCellComponentProps) {
         </Link>
       )}
       <Link
-        href={adminHref}
+        href={resolved.adminHref}
         prefetch={false}
         className="dc-target-cell__edit"
         title="在后台编辑"
-        aria-label={`在后台编辑 #${idNum}`}
+        aria-label={`在后台编辑 #${resolved.id}`}
       >
         <svg
           width="13"

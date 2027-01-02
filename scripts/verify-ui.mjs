@@ -2327,106 +2327,11 @@ async function runReportsAndContactRegressionSuite(browser, token) {
       }
     }
 
-    // 4. Inspect /admin/collections/reports list UI
-    await page.goto(`${BASE_URL}/admin/collections/reports`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-    await page.waitForSelector('.table tbody tr', { timeout: 15000 }).catch(() => null)
-    const tableCheck = await page.evaluate((expectedTitle) => {
-      const headers = Array.from(document.querySelectorAll('.table thead th')).map((th) =>
-        (th.textContent || '').replace(/\s+/g, ' ').trim(),
-      )
-      const rows = Array.from(document.querySelectorAll('.table tbody tr'))
-      const rowSummaries = rows.map((tr) => ({
-        text: (tr.textContent || '').replace(/\s+/g, ' ').trim(),
-        hasEmptyDash: Boolean(tr.querySelector('[data-report-target-empty="true"]')),
-        hasSiteCell: Boolean(tr.querySelector('[data-report-target-site="true"]')),
-        siteText: (tr.querySelector('[data-report-target-site="true"]')?.textContent || '')
-          .replace(/\s+/g, ' ')
-          .trim(),
-        hasContentCell: Boolean(tr.querySelector('[data-report-target-content="true"]')),
-        catText: (tr.querySelector('.dc-target-cell__cat')?.textContent || '').trim(),
-        titleText: (tr.querySelector('.dc-target-cell__title')?.textContent || '').trim(),
-        hasFrontLink: Boolean(tr.querySelector('.dc-target-cell__front')),
-        hasEditLink: Boolean(tr.querySelector('.dc-target-cell__edit')),
-      }))
-      const coopRow = rowSummaries.find((r) => r.text.includes('在线留言') && r.text.includes('合作咨询'))
-      const suggRow = rowSummaries.find((r) => r.text.includes('在线留言') && r.text.includes('内容建议'))
-      const contentRow = expectedTitle
-        ? rowSummaries.find((r) => r.hasContentCell && r.titleText.includes(expectedTitle))
-        : rowSummaries.find((r) => r.hasContentCell)
-      return {
-        headers,
-        hasTargetHeader: headers.some((h) => h.includes('关联目标')) && !headers.some((h) => h.includes('对象 ID')),
-        rowCount: rows.length,
-        coopOk: Boolean(
-          coopRow &&
-            !coopRow.hasEmptyDash &&
-            coopRow.hasSiteCell &&
-            coopRow.siteText.includes('CI测试') &&
-            coopRow.siteText !== '—',
-        ),
-        suggOk: Boolean(
-          suggRow &&
-            !suggRow.hasEmptyDash &&
-            suggRow.hasSiteCell &&
-            suggRow.siteText.includes('CI测试') &&
-            suggRow.siteText !== '—',
-        ),
-        coopSample: coopRow?.siteText || null,
-        contentOk: Boolean(
-          contentRow &&
-            contentRow.catText.length > 0 &&
-            contentRow.titleText.length > 0 &&
-            contentRow.hasFrontLink &&
-            contentRow.hasEditLink,
-        ),
-        contentSample: contentRow ? { cat: contentRow.catText, title: contentRow.titleText } : null,
-      }
-    }, targetDoc?.title || '')
-
-    if (tableCheck.hasTargetHeader && tableCheck.coopOk && tableCheck.suggOk) {
-      pass('[Regression] /admin/collections/reports displays 关联目标 & readable online message summary (no bare —)', JSON.stringify(tableCheck))
-    } else {
-      fail('[Regression] /admin/collections/reports displays 关联目标 & readable online message summary (no bare —)', JSON.stringify(tableCheck))
-    }
-
-    if (!targetDoc || tableCheck.contentOk) {
-      pass('[Regression] /admin/collections/reports displays category · title for content reports', JSON.stringify(tableCheck.contentSample))
-    } else {
-      fail('[Regression] /admin/collections/reports displays category · title for content reports', JSON.stringify(tableCheck))
-    }
-
-    // 5. Inspect online message edit page: targetId input must be hidden when targetType === 'site'
-    const firstSiteReportId = createdReportIds[0]
-    if (firstSiteReportId) {
-      await page.goto(`${BASE_URL}/admin/collections/reports/${firstSiteReportId}`, {
-        waitUntil: 'domcontentloaded',
-        timeout: 30000,
-      })
-      await page.waitForSelector('#field-details', { timeout: 15000 }).catch(() => null)
-      const editCheck = await page.evaluate(() => {
-        const targetIdInput = document.querySelector('#field-targetId')
-        const targetIdVisible = Boolean(
-          targetIdInput &&
-            window.getComputedStyle(targetIdInput).display !== 'none' &&
-            targetIdInput.getBoundingClientRect().height > 0,
-        )
-        const labels = Array.from(document.querySelectorAll('label')).map((el) =>
-          (el.textContent || '').replace(/\s+/g, ' ').trim(),
-        )
-        return {
-          targetIdVisible,
-          hasLegacyTargetIdLabel: labels.some((l) => l.includes('对象 ID')),
-          hasDetailsField: Boolean(document.querySelector('#field-details')),
-        }
-      })
-      if (!editCheck.targetIdVisible && !editCheck.hasLegacyTargetIdLabel && editCheck.hasDetailsField) {
-        pass('[Regression] /admin/collections/reports/:id hides targetId=0 for online messages', JSON.stringify(editCheck))
-      } else {
-        fail('[Regression] /admin/collections/reports/:id hides targetId=0 for online messages', JSON.stringify(editCheck))
-      }
-    }
-
-    // 6. Verify /admin/moderation email notification checkbox & API payload for guest (with/without email) & registered user
+    // 3b. Seed guest online messages (with long body + email, and without email) before list & detail checks
+    const longGuestParagraph =
+      `第一段：希望洽谈商务合作 ${Date.now()}，这是一段用于验证后台工单详情卡正文完整展开的长文本内容。` +
+      `\n第二段：请确保长正文自然撑开，不截断、不出现内部滚动条，且剥离【在线留言·合作咨询】称呼与邮箱拼接前缀。` +
+      `\n第三段：感谢团队支持，期待回复！`
     const guestWithEmailRes = await fetch(`${BASE_URL}/api/reports`, {
       method: 'POST',
       headers: adminHeaders,
@@ -2434,7 +2339,7 @@ async function runReportsAndContactRegressionSuite(browser, token) {
         targetType: 'site',
         targetId: 0,
         reason: 'cooperation',
-        details: `【在线留言·合作咨询】 称呼：访客测试｜邮箱：guest-ci@example.com\n希望洽谈商务合作 ${Date.now()}`,
+        details: `【在线留言·合作咨询】 称呼：访客测试｜邮箱：guest-ci@example.com\n${longGuestParagraph}`,
         status: 'pending',
       }),
     })
@@ -2457,6 +2362,322 @@ async function runReportsAndContactRegressionSuite(browser, token) {
     const guestNoEmailId = guestNoEmailJson?.doc?.id
     if (guestNoEmailId) createdReportIds.push(guestNoEmailId)
 
+    const firstSiteReportId = createdReportIds[0]
+
+    // 4 & 5. Verify Reports list & read-only ticket detail card at both 1440px and 375px
+    const reportViewports = [
+      { name: '1440x900', width: 1440, height: 900 },
+      { name: '375x812', width: 375, height: 812 },
+    ]
+
+    for (const vp of reportViewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+
+      // 4. Inspect /admin/collections/reports list UI
+      await page.goto(`${BASE_URL}/admin/collections/reports`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+      })
+      await page.waitForSelector('.table tbody tr', { timeout: 15000 }).catch(() => null)
+      const tableCheck = await page.evaluate(
+        ({ expectedTitle, adminEmail }) => {
+          const headers = Array.from(document.querySelectorAll('.table thead th')).map((th) =>
+            (th.textContent || '').replace(/\s+/g, ' ').trim(),
+          )
+          const rows = Array.from(document.querySelectorAll('.table tbody tr'))
+          const rowSummaries = rows.map((tr) => {
+            const siteEl = tr.querySelector('[data-report-target-site="true"]')
+            const submitterEl = tr.querySelector('[data-report-submitter-cell="true"]')
+            return {
+              text: (tr.textContent || '').replace(/\s+/g, ' ').trim(),
+              hasEmptyDash: Boolean(tr.querySelector('[data-report-target-empty="true"]')),
+              hasSiteCell: Boolean(siteEl),
+              siteRole: siteEl?.getAttribute('data-report-role') || '',
+              siteEmail: siteEl?.getAttribute('data-report-email') || '',
+              siteText: (siteEl?.textContent || '').replace(/\s+/g, ' ').trim(),
+              hasSubmitterCell: Boolean(submitterEl),
+              submitterRole: submitterEl?.getAttribute('data-report-role') || '',
+              submitterEmail: submitterEl?.getAttribute('data-report-email') || '',
+              submitterText: (submitterEl?.textContent || '').replace(/\s+/g, ' ').trim(),
+              hasContentCell: Boolean(tr.querySelector('[data-report-target-content="true"]')),
+              catText: (tr.querySelector('.dc-target-cell__cat')?.textContent || '').trim(),
+              titleText: (tr.querySelector('.dc-target-cell__title')?.textContent || '').trim(),
+              hasFrontLink: Boolean(tr.querySelector('.dc-target-cell__front')),
+              hasEditLink: Boolean(tr.querySelector('.dc-target-cell__edit')),
+            }
+          })
+
+          const userOnlineRow = rowSummaries.find(
+            (r) => r.hasSiteCell && r.siteRole === 'user' && r.siteEmail === adminEmail,
+          )
+          const guestEmailRow = rowSummaries.find(
+            (r) => r.hasSiteCell && r.siteRole === 'guest' && r.siteEmail === 'guest-ci@example.com',
+          )
+          const guestNoEmailRow = rowSummaries.find(
+            (r) =>
+              r.hasSiteCell &&
+              r.siteRole === 'guest' &&
+              r.siteEmail === '' &&
+              r.siteText.includes('未留邮箱'),
+          )
+          const contentRow = expectedTitle
+            ? rowSummaries.find((r) => r.hasContentCell && r.titleText.includes(expectedTitle))
+            : rowSummaries.find((r) => r.hasContentCell)
+
+          return {
+            headers,
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            hasTargetHeader:
+              headers.some((h) => h.includes('关联目标')) && !headers.some((h) => h.includes('对象 ID')),
+            hasSubmitterHeader: headers.some((h) => h.includes('提交人')),
+            rowCount: rows.length,
+            userOnlineOk: Boolean(
+              userOnlineRow &&
+                !userOnlineRow.hasEmptyDash &&
+                userOnlineRow.siteText.includes('用户') &&
+                userOnlineRow.siteText.includes(adminEmail) &&
+                !userOnlineRow.siteText.includes('CI测试') &&
+                userOnlineRow.hasSubmitterCell &&
+                userOnlineRow.submitterRole === 'user' &&
+                userOnlineRow.submitterEmail === adminEmail,
+            ),
+            guestEmailOk: Boolean(
+              guestEmailRow &&
+                guestEmailRow.siteText.includes('游客') &&
+                guestEmailRow.siteText.includes('guest-ci@example.com') &&
+                !guestEmailRow.siteText.includes('访客测试') &&
+                guestEmailRow.hasSubmitterCell &&
+                guestEmailRow.submitterRole === 'guest' &&
+                guestEmailRow.submitterEmail === 'guest-ci@example.com',
+            ),
+            guestNoEmailOk: Boolean(
+              guestNoEmailRow &&
+                guestNoEmailRow.siteText.includes('游客') &&
+                guestNoEmailRow.siteText.includes('未留邮箱') &&
+                !guestNoEmailRow.siteText.includes('匿名访客'),
+            ),
+            contentOk: Boolean(
+              contentRow &&
+                contentRow.catText.length > 0 &&
+                contentRow.titleText.length > 0 &&
+                contentRow.hasFrontLink &&
+                contentRow.hasEditLink &&
+                contentRow.hasSubmitterCell &&
+                Boolean(contentRow.submitterRole),
+            ),
+            samples: {
+              userOnline: userOnlineRow?.siteText || null,
+              guestEmail: guestEmailRow?.siteText || null,
+              guestNoEmail: guestNoEmailRow?.siteText || null,
+              content: contentRow
+                ? { cat: contentRow.catText, title: contentRow.titleText, submitter: contentRow.submitterText }
+                : null,
+            },
+          }
+        },
+        { expectedTitle: targetDoc?.title || '', adminEmail: ADMIN_EMAIL },
+      )
+
+      if (
+        tableCheck.hasTargetHeader &&
+        tableCheck.hasSubmitterHeader &&
+        tableCheck.userOnlineOk &&
+        tableCheck.guestEmailOk &&
+        tableCheck.guestNoEmailOk &&
+        tableCheck.overflow <= 1
+      ) {
+        pass(
+          `[Regression][${vp.name}] /admin/collections/reports list shows 用户/游客 badges & emails (no nickname)`,
+          JSON.stringify(tableCheck.samples),
+        )
+      } else {
+        fail(
+          `[Regression][${vp.name}] /admin/collections/reports list shows 用户/游客 badges & emails (no nickname)`,
+          JSON.stringify(tableCheck),
+        )
+      }
+
+      if (!targetDoc || tableCheck.contentOk) {
+        pass(
+          `[Regression][${vp.name}] /admin/collections/reports content report shows category · title & submitter`,
+          JSON.stringify(tableCheck.samples.content),
+        )
+      } else {
+        fail(
+          `[Regression][${vp.name}] /admin/collections/reports content report shows category · title & submitter`,
+          JSON.stringify(tableCheck),
+        )
+      }
+
+      // 5. Inspect existing Report detail page: read-only ticket card + hidden raw inputs
+      if (guestWithEmailId) {
+        await page.goto(`${BASE_URL}/admin/collections/reports/${guestWithEmailId}`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 30000,
+        })
+        await page
+          .locator('[data-report-detail-card="true"]')
+          .waitFor({ state: 'visible', timeout: 15000 })
+          .catch(() => null)
+
+        const detailCheck = await page.evaluate(() => {
+          const isVisible = (sel) => {
+            const el = document.querySelector(sel)
+            if (!el) return false
+            const st = window.getComputedStyle(el)
+            const rect = el.getBoundingClientRect()
+            return st.display !== 'none' && st.visibility !== 'hidden' && rect.height > 0
+          }
+          const card = document.querySelector('[data-report-detail-card="true"]')
+          const roleEl = document.querySelector('[data-report-detail-role]')
+          const emailEl = document.querySelector('[data-report-detail-email]')
+          const copyBtn = document.querySelector('[data-report-copy-email="true"]')
+          const bodyEl = document.querySelector('[data-report-detail-body="true"]')
+          const modLink = document.querySelector('[data-report-moderation-link="true"]')
+          const bodyStyle = bodyEl ? window.getComputedStyle(bodyEl) : null
+          const bodyText = (bodyEl?.textContent || '').trim()
+
+          return {
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            hasCard: Boolean(card),
+            roleAttr: roleEl?.getAttribute('data-report-detail-role') || '',
+            roleText: (roleEl?.textContent || '').trim(),
+            emailAttr: emailEl?.getAttribute('data-report-detail-email') || '',
+            emailText: (emailEl?.textContent || '').trim(),
+            hasCopyBtn: Boolean(copyBtn),
+            bodyText,
+            hasRawHeaderPrefix: bodyText.includes('【在线留言'),
+            hasFullLongBody:
+              bodyText.includes('第一段：希望洽谈商务合作') &&
+              bodyText.includes('第二段：请确保长正文自然撑开') &&
+              bodyText.includes('第三段：感谢团队支持，期待回复！'),
+            bodyWhiteSpace: bodyStyle?.whiteSpace || '',
+            bodyExpanded: Boolean(bodyEl && bodyEl.scrollHeight <= bodyEl.clientHeight + 2),
+            moderationHref: modLink?.getAttribute('href') || '',
+            rawDetailsVisible: isVisible('#field-details'),
+            rawTargetIdVisible: isVisible('#field-targetId'),
+            rawTargetTypeVisible: isVisible('#field-targetType'),
+            rawReasonVisible: isVisible('#field-reason'),
+            rawReporterVisible: isVisible('#field-reporter'),
+            statusVisible: isVisible('#field-status'),
+          }
+        })
+
+        const detailOk =
+          detailCheck.hasCard &&
+          detailCheck.overflow <= 1 &&
+          detailCheck.roleAttr === 'guest' &&
+          detailCheck.roleText === '游客' &&
+          detailCheck.emailAttr === 'guest-ci@example.com' &&
+          detailCheck.emailText === 'guest-ci@example.com' &&
+          detailCheck.hasCopyBtn &&
+          !detailCheck.hasRawHeaderPrefix &&
+          detailCheck.hasFullLongBody &&
+          detailCheck.bodyWhiteSpace === 'pre-wrap' &&
+          detailCheck.bodyExpanded &&
+          detailCheck.moderationHref === '/admin/moderation' &&
+          !detailCheck.rawDetailsVisible &&
+          !detailCheck.rawTargetIdVisible &&
+          !detailCheck.rawTargetTypeVisible &&
+          !detailCheck.rawReasonVisible &&
+          !detailCheck.rawReporterVisible &&
+          detailCheck.statusVisible
+
+        if (detailOk) {
+          pass(
+            `[Regression][${vp.name}] /admin/collections/reports/:id read-only ticket card & hidden raw inputs`,
+            JSON.stringify({
+              role: detailCheck.roleText,
+              email: detailCheck.emailText,
+              bodyWhiteSpace: detailCheck.bodyWhiteSpace,
+              bodyExpanded: detailCheck.bodyExpanded,
+              overflow: detailCheck.overflow,
+            }),
+          )
+        } else {
+          fail(
+            `[Regression][${vp.name}] /admin/collections/reports/:id read-only ticket card & hidden raw inputs`,
+            JSON.stringify(detailCheck),
+          )
+        }
+      }
+    }
+
+    // 5b. Verify status field can be updated & saved cleanly without mutating hidden original fields
+    await page.setViewportSize({ width: 1440, height: 900 })
+    if (firstSiteReportId) {
+      await page.goto(`${BASE_URL}/admin/collections/reports/${firstSiteReportId}`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+      })
+      await page
+        .locator('[data-report-detail-card="true"]')
+        .waitFor({ state: 'visible', timeout: 15000 })
+        .catch(() => null)
+
+      const userCardRole = await page
+        .locator('[data-report-detail-role]')
+        .getAttribute('data-report-detail-role')
+        .catch(() => '')
+      const userCardEmail = await page
+        .locator('[data-report-detail-email]')
+        .getAttribute('data-report-detail-email')
+        .catch(() => '')
+
+      // Change status select to "已处理" (resolved) and save
+      await page.locator('#field-status .rs__control').click()
+      await page.locator('.rs__option', { hasText: '已处理' }).first().click()
+      const [saveRes] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/reports/${firstSiteReportId}`) &&
+            res.request().method() === 'PATCH',
+          { timeout: 15000 },
+        ),
+        page.locator('#action-save').click(),
+      ])
+
+      const verifyRes = await fetch(`${BASE_URL}/api/reports/${firstSiteReportId}`, {
+        headers: adminHeaders,
+      })
+      const verifyDoc = await verifyRes.json().catch(() => ({}))
+      const statusSaveOk =
+        userCardRole === 'user' &&
+        userCardEmail === ADMIN_EMAIL &&
+        saveRes.ok() &&
+        verifyDoc?.status === 'resolved' &&
+        verifyDoc?.targetType === 'site' &&
+        typeof verifyDoc?.details === 'string' &&
+        verifyDoc.details.includes('自动化验证留言')
+
+      if (statusSaveOk) {
+        pass(
+          '[Regression] /admin/collections/reports/:id status update saves while preserving read-only fields',
+          JSON.stringify({ id: firstSiteReportId, status: verifyDoc.status, role: userCardRole, email: userCardEmail }),
+        )
+      } else {
+        fail(
+          '[Regression] /admin/collections/reports/:id status update saves while preserving read-only fields',
+          JSON.stringify({
+            id: firstSiteReportId,
+            saveStatus: saveRes.status(),
+            userCardRole,
+            userCardEmail,
+            verifyStatus: verifyDoc?.status,
+            verifyTargetType: verifyDoc?.targetType,
+          }),
+        )
+      }
+
+      // Restore status to pending so moderation queue check below finds this registered-user report
+      await fetch(`${BASE_URL}/api/reports/${firstSiteReportId}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ status: 'pending' }),
+      }).catch(() => {})
+    }
+
+    // 6. Verify /admin/moderation email notification checkbox & API payload for guest (with/without email) & registered user
     await page.goto(`${BASE_URL}/admin/moderation`, { waitUntil: 'domcontentloaded', timeout: 30000 })
     if (guestWithEmailId) {
       await page.locator(`[data-report-card="${guestWithEmailId}"]`).waitFor({ state: 'visible', timeout: 15000 }).catch(() => null)

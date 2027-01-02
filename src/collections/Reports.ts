@@ -11,7 +11,7 @@ export const Reports: CollectionConfig = {
   },
   admin: {
     group: '互动与会员',
-    defaultColumns: ['targetType', 'targetId', 'reason', 'status', 'createdAt'],
+    defaultColumns: ['targetType', 'reporter', 'targetId', 'reason', 'status', 'createdAt'],
   },
   access: {
     read: isAdmin,
@@ -36,10 +36,26 @@ export const Reports: CollectionConfig = {
   ],
   fields: [
     {
+      name: 'ticketSummary',
+      type: 'ui',
+      admin: {
+        condition: (_data, _siblingData, { operation }) => operation === 'update',
+        components: {
+          Field: '/components/payload/ReportDetailCard#ReportDetailCard',
+        },
+      },
+    },
+    {
       name: 'reporter',
-      label: '提交用户（游客留空）',
+      label: '提交人',
       type: 'relationship',
       relationTo: 'users',
+      admin: {
+        condition: (_data, _siblingData, { operation }) => operation === 'create',
+        components: {
+          Cell: '/components/payload/ReportReporterCell#ReportReporterCell',
+        },
+      },
     },
     {
       name: 'targetType',
@@ -53,6 +69,9 @@ export const Reports: CollectionConfig = {
         { label: '评论', value: 'comments' },
         { label: '在线留言', value: 'site' },
       ],
+      admin: {
+        condition: (_data, _siblingData, { operation }) => operation === 'create',
+      },
     },
     {
       name: 'targetId',
@@ -62,7 +81,8 @@ export const Reports: CollectionConfig = {
       defaultValue: 0,
       index: true,
       admin: {
-        condition: (data) => data?.targetType !== 'site',
+        condition: (data, _siblingData, { operation }) =>
+          operation === 'create' && data?.targetType !== 'site',
         components: {
           Cell: '/components/payload/ReportTargetCell#ReportTargetCell',
           afterInput: ['/components/payload/ReportTargetLink#ReportTargetLink'],
@@ -84,12 +104,18 @@ export const Reports: CollectionConfig = {
         { label: '垃圾广告', value: 'spam' },
         { label: '其他问题', value: 'other' },
       ],
+      admin: {
+        condition: (_data, _siblingData, { operation }) => operation === 'create',
+      },
     },
     {
       name: 'details',
       label: '补充说明',
       type: 'textarea',
       maxLength: 500,
+      admin: {
+        condition: (_data, _siblingData, { operation }) => operation === 'create',
+      },
     },
     {
       name: 'status',
@@ -103,9 +129,6 @@ export const Reports: CollectionConfig = {
         { label: '已处理', value: 'resolved' },
         { label: '已忽略', value: 'dismissed' },
       ],
-      admin: {
-        position: 'sidebar',
-      },
     },
   ],
 }
