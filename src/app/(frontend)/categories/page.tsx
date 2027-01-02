@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings()
   return buildPageMetadata({
     title: '全部栏目分类',
-    description: '按栏目分类探索全站视频、高清图集、写真套图与深度专栏文章。',
+    description: '按栏目分类探索全站视频、高清图集、写真套图与深度精选文章。',
     path: '/categories',
     settings,
   })
@@ -29,7 +29,7 @@ export default async function CategoriesPage() {
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: '全部栏目分类',
-    description: '按栏目分类浏览全站视频、图集、写真与专栏文章',
+    description: '按栏目分类浏览全站视频、图集、写真与精选文章',
     path: '/categories',
     items: categories.map((c) => ({ name: c.name, path: `/${encodeURIComponent(c.slug)}` })),
     baseUrl,

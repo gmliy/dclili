@@ -2892,8 +2892,8 @@ async function runFrontendPolishSuite(browser, token) {
       }
     }
 
-    // Seed 10 portrait galleries in this category; first has 36 images + explicit modelName, others have tag fallback (fills 2 full rows on xl:grid-cols-5)
-    while (gallerySlugs.length < 10 && createdMediaId) {
+    // Seed 20 portrait galleries in this category; first has 36 images + explicit modelName, others have tag fallback (after 2 hero + 5 hot dedupe -> 13 candidates, homepage strictly slices to 12)
+    while (gallerySlugs.length < 20 && createdMediaId) {
       const idx = gallerySlugs.length + 1
       const slug = `ci-verify-gallery-${Date.now()}-${idx}`
       const imageCount = idx === 1 ? 36 : 1
@@ -3033,7 +3033,7 @@ async function runFrontendPolishSuite(browser, token) {
     }
 
     // Record view history for the seeded/existing galleries so /account?tab=activity renders the history grid
-    for (const g of gallerySlugs) {
+    for (const g of gallerySlugs.slice(0, 6)) {
       await fetch(`${BASE_URL}/site-api/engage/view`, {
         method: 'POST',
         headers: {
@@ -3266,7 +3266,7 @@ async function runFrontendPolishSuite(browser, token) {
           const hasLeftArrow = Boolean(a.querySelector('svg.lucide-arrow-left')) || txt.includes('←')
           return (
             a.getBoundingClientRect().width > 0 &&
-            (hasLeftArrow || /^(←\s*)?(专栏文章|返回文章|返回视频|返回写真)$/.test(txt))
+            (hasLeftArrow || /^(←\s*)?(精选文章|专栏文章|返回文章|返回视频|返回写真)$/.test(txt))
           )
         })
         const bcOnlyHomeAndCat =
@@ -3932,8 +3932,8 @@ async function runFrontendPolishSuite(browser, token) {
 
     // Assert unified 3-channel pure-text editorial headers (/photos, /videos, /articles): no icons, conditional breadcrumb, unit counts & dynamic category/tag linkage
     for (const ch of [
-      { path: '/photos', title: '写真', unit: '套', expectAction: '模特专栏' },
-      { path: '/videos', title: '视频', unit: '部', expectAction: '模特专栏' },
+      { path: '/photos', title: '写真', unit: '套', expectAction: '出镜模特' },
+      { path: '/videos', title: '视频', unit: '部', expectAction: '出镜模特' },
       { path: '/articles', title: '文章', unit: '篇', expectAction: null },
     ]) {
       await page.goto(`${BASE_URL}${ch.path}`, { waitUntil: 'networkidle' })
@@ -4436,6 +4436,87 @@ async function runFrontendPolishSuite(browser, token) {
         fail(`[Frontend ${vp.name}px] / ContinueViewing shows category name & object-top`, JSON.stringify(homeHistoryCheck))
       }
 
+      // 4-viewport verification: Home 1+2 Hero Plan A (no text overlay on companion images, simplified lead), Latest Photos 12 cards (zero orphan), unified copy
+      const homeVisualCheck = await vpPage.evaluate((vw) => {
+        const overflow = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+        const headings = Array.from(document.querySelectorAll('main h2')).map((h) => (h.textContent || '').trim())
+        const hasNewCopy = headings.includes('最新写真') && headings.includes('精选文章')
+        const hasOldCopy = headings.includes('最新画廊') || headings.includes('专栏文章')
+
+        const lead = document.querySelector('[data-testid="home-hero-lead"]')
+        const leadText = (lead?.textContent || '').trim()
+        const leadNoRedundantMeta = Boolean(lead) && !leadText.includes('播放') && !/\d{4}[-/年]\d{1,2}/.test(leadText)
+
+        const companions = Array.from(document.querySelectorAll('[data-testid="home-hero-companion"]'))
+        const companionChecks = companions.map((card) => {
+          const media = card.querySelector('[data-testid="home-hero-companion-media"]')
+          const body = card.querySelector('[data-testid="home-hero-companion-body"]')
+          const badge = card.querySelector('[data-testid="home-hero-companion-badge"]')
+          const img = media?.querySelector('img')
+          const mediaRect = media ? media.getBoundingClientRect() : null
+          const bodyRect = body ? body.getBoundingClientRect() : null
+          const hasOverlayText = Boolean(media && media.querySelector('h1, h2, h3, p'))
+          const hasGradient = Boolean(media && media.querySelector('[class*="bg-gradient"]'))
+          const objPos = img ? getComputedStyle(img).objectPosition || '' : ''
+          const objectTop = !img || objPos.includes('0%') || objPos.includes('top') || objPos.includes('50% 0%')
+          const bodyBelowMedia = Boolean(mediaRect && bodyRect && bodyRect.top >= mediaRect.bottom - 1)
+          return {
+            ok: !hasOverlayText && !hasGradient && Boolean(badge) && objectTop && bodyBelowMedia,
+            hasOverlayText,
+            hasGradient,
+            hasBadge: Boolean(badge),
+            objectTop,
+            bodyBelowMedia,
+          }
+        })
+
+        const latestGrid = document.querySelector('[data-testid="home-latest-photos-grid"]')
+        const latestCards = latestGrid ? Array.from(latestGrid.children) : []
+        const cardCount = latestCards.length
+        const cardTops = latestCards.map((el) => Math.round(el.getBoundingClientRect().top))
+        const maxTop = cardTops.length > 0 ? Math.max(...cardTops) : 0
+        const lastRowCount = cardTops.filter((t) => Math.abs(t - maxTop) <= 4).length
+        const expectedCols = vw < 640 ? 2 : vw < 1024 ? 3 : 4
+        const noOrphan = cardCount === 12 && cardCount % 2 === 0 && lastRowCount === expectedCols
+
+        return {
+          ok:
+            overflow <= 2 &&
+            hasNewCopy &&
+            !hasOldCopy &&
+            leadNoRedundantMeta &&
+            companions.length === 2 &&
+            companionChecks.every((c) => c.ok) &&
+            noOrphan,
+          overflow,
+          hasNewCopy,
+          hasOldCopy,
+          leadNoRedundantMeta,
+          companionCount: companions.length,
+          companionChecks,
+          cardCount,
+          lastRowCount,
+          expectedCols,
+          noOrphan,
+        }
+      }, vp.width)
+      if (homeVisualCheck.ok) {
+        pass(
+          `[Frontend ${vp.name}px] / hero Plan-A separation, 12 latest photos (0 orphan) & unified copy`,
+          JSON.stringify({
+            overflow: homeVisualCheck.overflow,
+            cardCount: homeVisualCheck.cardCount,
+            lastRowCount: homeVisualCheck.lastRowCount,
+            expectedCols: homeVisualCheck.expectedCols,
+          }),
+        )
+      } else {
+        fail(
+          `[Frontend ${vp.name}px] / hero Plan-A separation, 12 latest photos (0 orphan) & unified copy`,
+          JSON.stringify(homeVisualCheck),
+        )
+      }
+
       // 4-viewport verification: /[categorySlug] open header (no gray box), 3:4 cover & switcher
       if (categorySlug) {
         await vpPage.goto(`${BASE_URL}/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
@@ -4743,7 +4824,7 @@ async function runFrontendPolishSuite(browser, token) {
                   if (a.closest('[aria-label="文章标签"]') || (mbc && mbc.contains(a))) return false
                   const txt = (a.textContent || '').trim()
                   const hasLeftArrow = Boolean(a.querySelector('svg.lucide-arrow-left')) || txt.includes('←')
-                  return a.getBoundingClientRect().width > 0 && (hasLeftArrow || /^(←\s*)?专栏文章$/.test(txt))
+                  return a.getBoundingClientRect().width > 0 && (hasLeftArrow || /^(←\s*)?(精选文章|专栏文章)$/.test(txt))
                 })
               : false
             const bcOk =
@@ -4863,7 +4944,7 @@ async function runFrontendPolishSuite(browser, token) {
             const hasExpectedLower = ['关注', '收藏', '消息'].every((lbl) => linkTexts.includes(lbl))
             const hasNoGroupTitles =
               navHeadings.length === 0 &&
-              !linkTexts.some((t) => t === '全站栏目' || t === '热门标签' || t === '模特专栏')
+              !linkTexts.some((t) => t === '全站栏目' || t === '热门标签' || t === '模特专栏' || t === '出镜模特')
             const hasFooterSetting = footerText.includes('设置') && !footerText.includes('账号设置')
             return {
               ok:
@@ -7765,7 +7846,27 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
             () => !document.querySelector('[data-dc-inline-model-popover="1"]'),
             { timeout: 10000 },
           ).catch(() => null)
-          await page.waitForTimeout(300)
+          await page.waitForTimeout(200)
+
+          // Verify immediate cell update WITHOUT refreshing the page
+          const immediateText = (
+            await page
+              .locator(`[data-dc-inline-model-trigger="1"][data-doc-id="${target.docId}"]`)
+              .first()
+              .innerText()
+              .catch(() => '')
+          ).trim()
+          if (immediateText === target.expectedModel) {
+            pass(
+              `[${vp.label}] ${target.slug} inline modelName updates immediately without reload ("${immediateText}")`,
+              `modelName="${immediateText}"`,
+            )
+          } else {
+            fail(
+              `[${vp.label}] ${target.slug} inline modelName updates immediately without reload`,
+              `expected="${target.expectedModel}", got="${immediateText}"`,
+            )
+          }
 
           // Reload page and verify persistence
           await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 })

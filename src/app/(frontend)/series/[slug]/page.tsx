@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: SeriesDetailProps): Promise<M
     description:
       data.series.description?.trim() ||
       settings.seoDefaultDescription?.trim() ||
-      `浏览专题合集「${data.series.title}」收录的全部精选视频、图集与专栏文章。`,
+      `浏览专题合集「${data.series.title}」收录的全部精选视频、图集与精选文章。`,
     path: `/series/${encodeURIComponent(data.series.slug)}`,
     image: data.series.coverImage,
     settings,

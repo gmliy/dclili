@@ -165,17 +165,28 @@ export function InlineModelNameCell(props: InlineModelNameCellProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const openRef = useRef(open)
+  openRef.current = open
+  const lastSyncedPropRef = useRef<{ docId: number | string | undefined; initialText: string }>({
+    docId,
+    initialText,
+  })
 
   const aliasRegistry = useMemo(() => buildModelAliasRegistry(modelTags), [modelTags])
 
   useEffect(() => {
+    const prev = lastSyncedPropRef.current
+    if (prev.docId === docId && prev.initialText === initialText) {
+      return
+    }
+    lastSyncedPropRef.current = { docId, initialText }
     setSavedValue(initialText)
-    if (!open) {
+    if (!openRef.current) {
       setSelectedModels(splitModelNames(initialText))
       setQuery('')
       setDropdownOpen(false)
     }
-  }, [initialText, open])
+  }, [docId, initialText])
 
   const updatePopoverPosition = useCallback(() => {
     const trigger = triggerRef.current
@@ -375,8 +386,26 @@ export function InlineModelNameCell(props: InlineModelNameCellProps) {
           setErrorMsg(detail)
           return
         }
-        setSavedValue(formatted)
-        setSelectedModels(splitModelNames(formatted))
+        let committed = formatted
+        try {
+          const resJson = (await res.json()) as {
+            doc?: { modelName?: unknown }
+            modelName?: unknown
+          }
+          const serverVal =
+            typeof resJson?.doc?.modelName === 'string'
+              ? resJson.doc.modelName.trim()
+              : typeof resJson?.modelName === 'string'
+                ? resJson.modelName.trim()
+                : null
+          if (serverVal !== null) {
+            committed = serverVal
+          }
+        } catch {
+          // ignore json parse error and use local formatted value
+        }
+        setSavedValue(committed)
+        setSelectedModels(splitModelNames(committed))
         setQuery('')
         setDropdownOpen(false)
         setOpen(false)

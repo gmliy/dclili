@@ -191,7 +191,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         activeModel={activeModel}
         activeSort={activeSort}
         activeAccess={activeAccess}
-        actionLink={{ href: '/videos/models', label: '模特专栏' }}
+        actionLink={{ href: '/videos/models', label: '出镜模特' }}
       />
 
       {videos.length > 0 ? (

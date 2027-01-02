@@ -108,7 +108,7 @@ export function VideoFilterHeader({
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
           >
             <Users className="h-3.5 w-3.5" />
-            <span>模特专栏</span>
+            <span>出镜模特</span>
           </Link>
         </nav>
       </header>

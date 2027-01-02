@@ -29,7 +29,7 @@ export default async function SeriesListPage() {
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: '专题合集',
-    description: '精心策划的主题合集，串联相关视频、图集与专栏文章',
+    description: '精心策划的主题合集，串联相关视频、图集与精选文章',
     path: '/series',
     items: seriesList.map((item) => ({ name: item.title, path: `/series/${encodeURIComponent(item.slug)}` })),
     baseUrl,

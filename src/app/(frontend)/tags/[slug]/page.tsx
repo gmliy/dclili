@@ -67,7 +67,7 @@ export async function generateMetadata({ params, searchParams }: TagDetailPagePr
       description:
         tag.description?.trim() ||
         settings.seoDefaultDescription?.trim() ||
-        `浏览标签「${tag.name}」下的全部视频、写真图集与专栏文章`,
+        `浏览标签「${tag.name}」下的全部视频、写真图集与精选文章`,
       path: `/tags/${encodeURIComponent(tag.slug)}`,
       noindex: hasFilterParams || isEmptyTag,
       follow: true,
@@ -387,7 +387,7 @@ export default async function TagDetailPage({ params, searchParams }: TagDetailP
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <h2 className="section-title">专栏文章</h2>
+                  <h2 className="section-title">精选文章</h2>
                   <span
                     className="tabular-nums inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium"
                     style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}

@@ -128,7 +128,7 @@ export default async function NotificationsPage() {
   }
   for (const a of articlesRes.docs as Article[]) {
     resolvedMap.set(`articles#${a.id}`, {
-      label: a.title ? `《${a.title}》` : '专栏文章',
+      label: a.title ? `《${a.title}》` : '精选文章',
       href: a.slug ? `/articles/${encodeURIComponent(a.slug)}` : null,
     })
   }
@@ -143,7 +143,7 @@ export default async function NotificationsPage() {
   const FALLBACK_TYPE_LABEL: Record<string, string> = {
     videos: '相关视频作品',
     galleries: '相关写真/图集作品',
-    articles: '相关专栏文章',
+    articles: '相关精选文章',
     comments: '相关评论',
   }
 

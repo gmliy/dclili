@@ -176,7 +176,7 @@ export default async function ExplorePage() {
       {!hasAny ? (
         <EmptyState
           title="暂无可探索的公开内容"
-          description="发布视频、高清写真或专栏文章后，系统将自动在此聚合热门内容与专题推荐。"
+          description="发布视频、高清写真或精选文章后，系统将自动在此聚合热门内容与专题推荐。"
         />
       ) : (
         <>
@@ -339,7 +339,7 @@ export default async function ExplorePage() {
               {latestArticles.length > 0 && (
                 <div className={`space-y-5 ${hotTags.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
                   <SectionHeader
-                    title="最新专栏文章"
+                    title="最新精选文章"
                     href="/articles"
                     actionLabel="阅读全部"
                   />

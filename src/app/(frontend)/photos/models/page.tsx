@@ -65,7 +65,7 @@ export default async function PhotoModelsPage({ searchParams }: PhotoModelsPageP
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
       />
       <PageHeader
-        title="模特专栏"
+        title="出镜模特"
         description={`${models.length} 位出镜模特 · ${totalSets} 套写真 · ${totalPhotos} 张图片`}
         actions={
           <div className="flex flex-wrap items-center gap-2">

@@ -177,6 +177,7 @@ export function HomeHeroSection({
           <Link
             prefetch={false}
             href={`/videos/${encodeURIComponent(leadVideo.slug)}`}
+            data-testid="home-hero-lead"
             className="group relative block aspect-[16/10] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[16/9] lg:aspect-auto lg:h-[480px] xl:h-[510px]"
             style={{ backgroundColor: 'var(--surface-muted)' }}
           >
@@ -209,7 +210,7 @@ export function HomeHeroSection({
               )
             })()}
 
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 via-black/25 to-transparent sm:h-28" />
 
             <div className="absolute left-3 top-3 flex items-center gap-1.5">
               <AccessBadge doc={leadVideo} />
@@ -220,25 +221,12 @@ export function HomeHeroSection({
               )}
             </div>
 
-            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5 sm:p-5 lg:p-6">
-              <div className="min-w-0 space-y-1">
-                <p className="flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-white/80">
-                  <span>{extractCategories(leadVideo.categories)[0]?.name || '精选视频'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{formatDate(leadVideo.publishedAt || leadVideo.createdAt)}</span>
-                  {(leadVideo.viewCount ?? 0) > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{formatCompactCount(leadVideo.viewCount ?? 0)} 播放</span>
-                    </>
-                  )}
-                </p>
-                <h1 className="line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.015em] text-white sm:text-[21px] lg:text-[23px]">
-                  {leadVideo.title}
-                </h1>
-              </div>
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
+              <h1 className="min-w-0 truncate text-[16px] font-semibold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:text-[20px] lg:text-[22px]">
+                {leadVideo.title}
+              </h1>
 
-              <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-black/75 px-2 py-1 text-[11px] font-medium text-white">
+              <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-black/75 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-[2px]">
                 <Play className="h-2.5 w-2.5 fill-current" />
                 <span>{leadVideo.duration || '视频'}</span>
               </span>
@@ -248,6 +236,7 @@ export function HomeHeroSection({
           <Link
             prefetch={false}
             href={`/photos/${encodeURIComponent(fallbackLeadGallery.slug)}`}
+            data-testid="home-hero-lead"
             className="group relative block aspect-[4/5] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[16/10] lg:aspect-auto lg:h-[480px] xl:h-[510px]"
             style={{ backgroundColor: 'var(--surface-muted)' }}
           >
@@ -280,23 +269,17 @@ export function HomeHeroSection({
               )
             })()}
 
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 via-black/25 to-transparent sm:h-28" />
 
             <div className="absolute left-3 top-3">
               <AccessBadge doc={fallbackLeadGallery} />
             </div>
 
-            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3.5 sm:p-5 lg:p-6">
-              <div className="min-w-0 space-y-1">
-                <p className="text-[11.5px] text-white/80">
-                  {extractCategories(fallbackLeadGallery.categories)[0]?.name ||
-                    (fallbackLeadGallery.galleryType === 'portrait' ? '高清写真' : '精选图集')}
-                </p>
-                <h1 className="line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.015em] text-white sm:text-[21px] lg:text-[23px]">
-                  {fallbackLeadGallery.title}
-                </h1>
-              </div>
-              <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-black/75 px-2 py-1 text-[11px] font-medium text-white">
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
+              <h1 className="min-w-0 truncate text-[16px] font-semibold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:text-[20px] lg:text-[22px]">
+                {fallbackLeadGallery.title}
+              </h1>
+              <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-black/75 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-[2px]">
                 <Images className="h-2.5 w-2.5" />
                 <span>{fallbackLeadGallery.imageCount ?? fallbackLeadGallery.images?.length ?? 0}P</span>
               </span>
@@ -305,10 +288,10 @@ export function HomeHeroSection({
         ) : null}
       </div>
 
-      {/* 右侧双联精选：桌面右 5 列高度与左侧齐平；平板/手机双列 3:4/4:5 自然铺排不被压窄 */}
+      {/* 右侧双联精选（方案 A 图文分离）：桌面右 5 列总高度与左侧主推齐平，图片仅保留右下角极简张数角标 */}
       {hasCompanions && (
         <div
-          className={`grid gap-2.5 sm:gap-3.5 lg:col-span-5 lg:gap-3 ${
+          className={`grid gap-2.5 sm:gap-3.5 lg:col-span-5 lg:h-[480px] lg:gap-3 xl:h-[510px] ${
             companions.length >= 2 ? 'grid-cols-2' : 'grid-cols-1'
           }`}
         >
@@ -317,52 +300,56 @@ export function HomeHeroSection({
               key={item.key}
               prefetch={false}
               href={item.href}
-              className="group relative block aspect-[3/4] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[4/5] lg:aspect-auto lg:h-[480px] xl:h-[510px]"
-              style={{ backgroundColor: 'var(--surface-muted)' }}
+              data-testid="home-hero-companion"
+              className="group flex min-h-0 flex-col cursor-pointer transition-opacity active:opacity-80"
             >
-              {item.imageUrl ? (
-                <img
-                  src={item.imageUrl}
-                  srcSet={
-                    item.imageLargeUrl && item.imageLargeUrl !== item.imageUrl
-                      ? `${item.imageUrl} 720w, ${item.imageLargeUrl} 1440w`
-                      : undefined
-                  }
-                  sizes="(max-width: 1024px) 50vw, 280px"
-                  alt={item.imageAlt}
-                  loading="eager"
-                  decoding="async"
-                  className="media-zoom h-full w-full object-cover object-top"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
-                  {item.kind === 'video' ? (
-                    <Film className="h-7 w-7 opacity-30" />
-                  ) : (
-                    <Images className="h-7 w-7 opacity-30" />
-                  )}
-                </div>
-              )}
-
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-
-              <div className="absolute inset-x-0 bottom-0 space-y-1 p-2.5 sm:p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[10.5px] text-white/75">
-                    {item.categoryName || (item.kind === 'video' ? '视频' : '写真')}
-                  </span>
-                  <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white">
+              <div
+                data-testid="home-hero-companion-media"
+                className="relative aspect-[3/4] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-[4/5] lg:aspect-auto lg:min-h-0 lg:flex-1"
+                style={{ backgroundColor: 'var(--surface-muted)' }}
+              >
+                {item.imageUrl ? (
+                  <img
+                    src={item.imageUrl}
+                    srcSet={
+                      item.imageLargeUrl && item.imageLargeUrl !== item.imageUrl
+                        ? `${item.imageUrl} 720w, ${item.imageLargeUrl} 1440w`
+                        : undefined
+                    }
+                    sizes="(max-width: 1024px) 50vw, 280px"
+                    alt={item.imageAlt}
+                    loading="eager"
+                    decoding="async"
+                    className="media-zoom h-full w-full object-cover object-top"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
                     {item.kind === 'video' ? (
-                      <Play className="h-2.5 w-2.5 fill-current" />
+                      <Film className="h-7 w-7 opacity-30" />
                     ) : (
-                      <Images className="h-2.5 w-2.5" />
+                      <Images className="h-7 w-7 opacity-30" />
                     )}
-                    <span>{item.badge}</span>
-                  </span>
-                </div>
-                <h2 className="line-clamp-2 text-[12.5px] font-medium leading-snug text-white sm:text-[13.5px]">
+                  </div>
+                )}
+
+                <span
+                  data-testid="home-hero-companion-badge"
+                  className="tabular-nums absolute bottom-2 right-2 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white"
+                >
+                  {item.badge}
+                </span>
+              </div>
+
+              <div data-testid="home-hero-companion-body" className="shrink-0 space-y-0.5 pt-2">
+                <h2
+                  className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-75 sm:text-[13.5px]"
+                  style={{ color: 'var(--text)' }}
+                >
                   {item.title}
                 </h2>
+                <p className="truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  {item.categoryName || (item.kind === 'video' ? '视频' : '写真')}
+                </p>
               </div>
             </Link>
           ))}

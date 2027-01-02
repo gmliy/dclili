@@ -36,7 +36,7 @@ const SHORT_CODE_MAP: Record<ShareTargetType, string> = {
 const CHANNEL_LABEL: Record<ShareTargetType, string> = {
   videos: '视频',
   galleries: '高清图集',
-  articles: '专栏文章',
+  articles: '精选文章',
   series: '专题合集',
   creator: '创作者主页',
   site: '平台首页',

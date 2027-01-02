@@ -108,7 +108,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   ].join('|')
 
   const fetchHomeData = (matchedCatId: number | null) => {
-    const homeCacheKey = `content:home:v7:${matchedCatId ?? 'all'}:${curationSig}`
+    const homeCacheKey = `content:home:v8:${matchedCatId ?? 'all'}:${curationSig}`
     return getCachedOrCompute(homeCacheKey, 45_000, async () => {
       const matchedCategory = matchedCatId ? { id: matchedCatId } : undefined
       const baseWhere: Where = matchedCategory
@@ -422,14 +422,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     usedGalleryIds.add(g.id)
   }
 
-  // 7. 最新画廊（1440px 宽屏 5 列：15/10 套满行，避免孤立缺口）
+  // 7. 最新写真（严格 12 套：手机 2 列 6 行、平板 3 列 4 行、桌面 4 列 3 行，全视口满行零孤卡）
   const latestGalleryCandidates = latestGalleries.filter((g) => !usedGalleryIds.has(g.id))
   const latestGalleryGrid =
-    latestGalleryCandidates.length >= 15
-      ? latestGalleryCandidates.slice(0, 15)
-      : latestGalleryCandidates.length >= 10
-        ? latestGalleryCandidates.slice(0, 10)
-        : trimToEvenRow(latestGalleryCandidates, 10)
+    latestGalleryCandidates.length >= 12
+      ? latestGalleryCandidates.slice(0, 12)
+      : trimToEvenRow(latestGalleryCandidates, 12)
 
   const leadArticle = curatedArticles[0] ?? null
   const sideArticles = curatedArticles.slice(1, 5)
@@ -487,7 +485,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           {!leadVideo && !fallbackLeadGallery && (
             <h1 className="sr-only">
               {settings.siteName || 'DCLILI'} ·{' '}
-              {settings.heroTitle || settings.siteTagline || '深度专栏文章'}
+              {settings.heroTitle || settings.siteTagline || '精选文章'}
             </h1>
           )}
 
@@ -567,15 +565,18 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </section>
           )}
 
-          {/* 最新画廊：1440px 宽屏支持 xl:grid-cols-5 */}
+          {/* 最新写真：严格 12 套，手机 2 列 / 平板 3 列 / 桌面 4 列，全视口满行零孤卡 */}
           {latestGalleryGrid.length > 0 && (
-            <section className="space-y-4 sm:space-y-5">
+            <section data-testid="home-latest-photos" className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
-                title="最新画廊"
+                title="最新写真"
                 href={`/photos${categoryQuery}`}
                 actionLabel="全部图集"
               />
-              <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4 xl:grid-cols-5">
+              <div
+                data-testid="home-latest-photos-grid"
+                className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4"
+              >
                 {latestGalleryGrid.map((gallery) => (
                   <HomePortraitTile key={`lat-g-${gallery.id}`} gallery={gallery} />
                 ))}
@@ -657,11 +658,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </section>
           )}
 
-          {/* 专栏文章：左主推 + 右细线列表 */}
+          {/* 精选文章：左主推 + 右细线列表 */}
           {leadArticle && (
             <section className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
-                title="专栏文章"
+                title="精选文章"
                 href={`/articles${categoryQuery}`}
                 actionLabel="全部文章"
               />

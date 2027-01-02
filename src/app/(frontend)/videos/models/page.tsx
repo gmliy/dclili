@@ -65,7 +65,7 @@ export default async function VideoModelsPage({ searchParams }: VideoModelsPageP
         dangerouslySetInnerHTML={{ __html: JSON.stringify([breadcrumbJsonLd, collectionJsonLd]).replace(/</g, '\\u003c') }}
       />
       <PageHeader
-        title="模特专栏"
+        title="出镜模特"
         description={`${models.length} 位出镜模特 · ${totalVideos} 部视频作品`}
         actions={
           <div className="flex flex-wrap items-center gap-2">

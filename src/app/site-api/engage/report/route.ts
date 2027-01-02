@@ -159,7 +159,7 @@ export async function POST(request: Request) {
             ? '视频作品'
             : targetType === 'galleries'
               ? '写真/图集作品'
-              : '专栏文章'
+              : '精选文章'
 
     const targetLink =
       targetType !== 'comments' && targetDoc?.slug?.trim()

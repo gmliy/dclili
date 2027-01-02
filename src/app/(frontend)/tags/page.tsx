@@ -13,7 +13,7 @@ export async function generateMetadata({ searchParams }: TagsPageProps): Promise
   const hasChannel = Boolean(channel && channel !== 'all')
   return buildPageMetadata({
     title: '标签',
-    description: '通过标签快速发现感兴趣的高清视频、人像写真、图集与专栏文章。',
+    description: '通过标签快速发现感兴趣的高清视频、人像写真、图集与精选文章。',
     path: '/tags',
     noindex: hasChannel,
     follow: true,
@@ -34,7 +34,7 @@ export default async function TagsPage({ searchParams }: TagsPageProps) {
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: '标签',
-    description: '通过标签快速发现感兴趣的高清视频、人像写真、图集与专栏文章',
+    description: '通过标签快速发现感兴趣的高清视频、人像写真、图集与精选文章',
     path: '/tags',
     items: tags.map((t) => ({ name: t.name, path: `/tags/${encodeURIComponent(t.slug)}` })),
     baseUrl,

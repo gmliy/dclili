@@ -483,7 +483,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
                 tags,
                 seoKeywords: article.seoKeywords,
                 title: article.title,
-                channelLabel: '专栏文章',
+                channelLabel: '精选文章',
                 channelHref: '/articles',
               })
               if (articleTags.length === 0) return null

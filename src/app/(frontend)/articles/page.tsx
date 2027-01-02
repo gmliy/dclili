@@ -20,7 +20,7 @@ export async function generateMetadata({ searchParams }: ArticlesPageProps): Pro
   const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1)
   const hasFilterParams = Boolean(category || tag || (sort && sort !== 'latest') || (access && access !== 'all'))
   return buildPageMetadata({
-    title: currentPage > 1 ? `专栏文章 - 第 ${currentPage} 页` : '专栏文章',
+    title: currentPage > 1 ? `精选文章 - 第 ${currentPage} 页` : '精选文章',
     description: '阅读深度图文专栏、摄影心得与独家内容解析，支持移动端舒适阅读体验。',
     path: currentPage > 1 ? `/articles?page=${currentPage}` : '/articles',
     noindex: hasFilterParams,
@@ -138,7 +138,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
 
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
-    name: currentPage > 1 ? `专栏文章 - 第 ${currentPage} 页` : '专栏文章',
+    name: currentPage > 1 ? `精选文章 - 第 ${currentPage} 页` : '精选文章',
     description: '高级数字杂志风深度专栏、人物访谈与视觉文化观察',
     path: currentPage > 1 ? `/articles?page=${currentPage}` : '/articles',
     items: articles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
@@ -222,8 +222,8 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
           title="暂无符合条件的文章"
           description={
             hasFilters
-              ? '当前筛选条件下暂无内容，可清除筛选条件浏览全部专栏文章。'
-              : '专栏文章正在更新中，敬请期待。'
+              ? '当前筛选条件下暂无内容，可清除筛选条件浏览全部精选文章。'
+              : '精选文章正在更新中，敬请期待。'
           }
           actionLabel={hasFilters ? '清除筛选条件' : '返回首页'}
           actionHref={hasFilters ? '/articles' : '/'}

@@ -246,7 +246,7 @@ export default async function CreatorProfilePage({ params, searchParams }: Autho
     { key: 'all', label: '全部作品', count: totalAll },
     { key: 'videos', label: '视频', count: videosRes.totalDocs },
     { key: 'galleries', label: '高清写真', count: galleriesRes.totalDocs },
-    { key: 'articles', label: '专栏文章', count: articlesRes.totalDocs },
+    { key: 'articles', label: '精选文章', count: articlesRes.totalDocs },
   ]
 
   preloadChannelFirstLcp({
@@ -491,7 +491,7 @@ export default async function CreatorProfilePage({ params, searchParams }: Autho
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="flex items-center gap-2 text-lg font-semibold" style={{ color: 'var(--text)' }}>
                   <FileText className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
-                  <span>专栏文章</span>
+                  <span>精选文章</span>
                   <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
                     ({articlesRes.totalDocs})
                   </span>

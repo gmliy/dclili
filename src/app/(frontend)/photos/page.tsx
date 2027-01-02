@@ -200,7 +200,7 @@ export default async function PhotosPage({ searchParams }: PhotosPageProps) {
         activeModel={activeModel}
         activeSort={activeSort}
         activeAccess={activeAccess}
-        actionLink={{ href: '/photos/models', label: '模特专栏' }}
+        actionLink={{ href: '/photos/models', label: '出镜模特' }}
       />
 
       {galleries.length > 0 ? (

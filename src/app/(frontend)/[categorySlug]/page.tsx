@@ -85,7 +85,7 @@ export async function generateMetadata({ params, searchParams }: CategoryDetailP
       description:
         cat.description?.trim() ||
         settings.seoDefaultDescription?.trim() ||
-        `浏览「${cat.name}」栏目下的全部视频、写真图集与专栏文章`,
+        `浏览「${cat.name}」栏目下的全部视频、写真图集与精选文章`,
       path: `/${encodeURIComponent(cat.slug)}`,
       ogSection: 'categories',
       noindex: hasFilterParams || isEmptyCategory,

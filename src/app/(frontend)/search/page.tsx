@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings()
   return buildPageMetadata({
     title: '站内搜索',
-    description: '搜索全站视频、高清写真与专栏文章',
+    description: '搜索全站视频、高清写真与精选文章',
     path: '/search',
     noindex: true,
     follow: false,

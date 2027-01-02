@@ -44,7 +44,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const siteName = settings.siteName || 'DCLILI'
   return buildPageMetadata({
     title: `${siteName} 会员`,
-    description: `开通或续费 ${siteName} 会员，全站高清视频、原图写真与专栏文章无限制浏览`,
+    description: `开通或续费 ${siteName} 会员，全站高清视频、原图写真与精选文章无限制浏览`,
     path: '/vip',
     settings,
   })
@@ -63,7 +63,7 @@ const VIP_PERKS = [
   },
   {
     icon: BookOpen,
-    title: '专栏文章',
+    title: '精选文章',
     description: '无限制阅读全站深度专栏与专题长文。',
   },
   {
@@ -341,7 +341,7 @@ export default async function VipPage({
                       : isExpired
                         ? `${getDisplayName(user)} · 会员已到期，兑换或续费立即恢复权益`
                         : `${getDisplayName(user)} · 开通或兑换卡密，畅享全站视频、写真与专栏`
-                  : '登录后开通或兑换卡密，畅享全站高清视频、原图写真与专栏文章'}
+                  : '登录后开通或兑换卡密，畅享全站高清视频、原图写真与精选文章'}
               </p>
             </div>
           </div>
