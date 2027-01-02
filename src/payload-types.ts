@@ -69,6 +69,9 @@ export interface Category {
   isFeatured?: boolean | null
   sortOrder?: number | null
   featuredContents?: CategoryFeaturedContentItem[] | null
+  seoTitle?: string | null
+  seoDescription?: string | null
+  noIndex?: boolean | null
   updatedAt: string
   createdAt: string
 }
@@ -80,6 +83,9 @@ export interface Tag {
   description?: string | null
   isModel?: boolean | null
   aliases?: string | null
+  seoTitle?: string | null
+  seoDescription?: string | null
+  noIndex?: boolean | null
   updatedAt: string
   createdAt: string
 }
@@ -106,6 +112,7 @@ export interface Article {
   seoTitle?: string | null
   seoDescription?: string | null
   seoKeywords?: string | null
+  noIndex?: boolean | null
   updatedAt: string
   createdAt: string
 }
@@ -143,6 +150,7 @@ export interface Gallery {
   seoTitle?: string | null
   seoDescription?: string | null
   seoKeywords?: string | null
+  noIndex?: boolean | null
   updatedAt: string
   createdAt: string
 }
@@ -180,6 +188,7 @@ export interface Video {
   seoTitle?: string | null
   seoDescription?: string | null
   seoKeywords?: string | null
+  noIndex?: boolean | null
   updatedAt: string
   createdAt: string
 }
@@ -404,6 +413,9 @@ export interface Series {
   videos?: (number | Video)[] | null
   galleries?: (number | Gallery)[] | null
   articles?: (number | Article)[] | null
+  seoTitle?: string | null
+  seoDescription?: string | null
+  noIndex?: boolean | null
   updatedAt: string
   createdAt: string
 }
@@ -440,6 +452,7 @@ export interface SiteSetting {
   blockedEmailDomains?: string | null
   commentBlockedWords?: string | null
   vipDailyZipDownloadLimit?: number | null
+  seoHomeTitle?: string | null
   seoDefaultImage?: (number | null) | Media
   seoDefaultDescription?: string | null
   seoTitleSuffix?: string | null

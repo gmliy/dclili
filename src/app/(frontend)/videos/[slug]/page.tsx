@@ -168,6 +168,8 @@ export async function generateMetadata({ params }: VideoDetailProps): Promise<Me
     path: `/videos/${encodeURIComponent(video.slug)}`,
     keywords: video.seoKeywords?.trim() ? video.seoKeywords : autoKeywords.length > 0 ? autoKeywords : undefined,
     image: ogShareImage,
+    noindex: video.noIndex === true,
+    follow: true,
     type: 'video.other',
     settings,
   })

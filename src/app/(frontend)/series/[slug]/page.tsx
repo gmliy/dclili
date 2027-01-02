@@ -30,13 +30,16 @@ export async function generateMetadata({ params }: SeriesDetailProps): Promise<M
   const [data, settings] = await Promise.all([getCachedSeriesDetail(slug), getSiteSettings()])
   if (!data) notFound()
   return buildPageMetadata({
-    title: `${data.series.title} · 专题合集`,
+    title: data.series.seoTitle?.trim() || `${data.series.title} · 专题合集`,
     description:
+      data.series.seoDescription?.trim() ||
       data.series.description?.trim() ||
       settings.seoDefaultDescription?.trim() ||
       `浏览专题合集「${data.series.title}」收录的全部精选视频、图集与精选文章。`,
     path: `/series/${encodeURIComponent(data.series.slug)}`,
     image: data.series.coverImage,
+    noindex: data.series.noIndex === true,
+    follow: true,
     settings,
   })
 }

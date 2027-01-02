@@ -61,7 +61,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const baseUrl = getServerUrl()
   const siteName = settings.siteName || 'DCLILI'
   const tagline = settings.siteTagline || '视频、高清写真与深度文章综合数字媒体平台'
-  const defaultTitle = `${siteName} · ${tagline}`
+  const defaultTitle = settings.seoHomeTitle?.trim() || `${siteName} · ${tagline}`
   const defaultDescription = resolveSeoDefaultDescription(settings)
   const titleTemplate = resolveSeoTitleTemplate(settings)
   const siteNoindex = settings.seoNoindex === true

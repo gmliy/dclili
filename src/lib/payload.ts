@@ -102,6 +102,7 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   blockedEmailDomains: '',
   commentBlockedWords: '',
   vipDailyZipDownloadLimit: 20,
+  seoHomeTitle: '',
   seoDefaultImage: null,
   seoDefaultDescription: '',
   seoTitleSuffix: '',
@@ -329,6 +330,8 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
         settings.vipDailyZipDownloadLimit >= 0
           ? Math.floor(settings.vipDailyZipDownloadLimit)
           : DEFAULT_SITE_SETTINGS.vipDailyZipDownloadLimit,
+      seoHomeTitle:
+        typeof settings.seoHomeTitle === 'string' ? settings.seoHomeTitle : '',
       seoDefaultDescription:
         typeof settings.seoDefaultDescription === 'string' ? settings.seoDefaultDescription : '',
       seoTitleSuffix:
@@ -1129,6 +1132,9 @@ export const getCachedCategories = cache(async (): Promise<Category[]> => {
         isFeatured: true,
         sortOrder: true,
         featuredContents: true,
+        seoTitle: true,
+        seoDescription: true,
+        noIndex: true,
       } as never,
     })
     const docs = res.docs as Category[]
@@ -1153,7 +1159,16 @@ export const getCachedTags = cache(async (): Promise<Tag[]> => {
       pagination: false,
       sort: 'name',
       depth: 0,
-      select: { name: true, slug: true, description: true, isModel: true, aliases: true } as never,
+      select: {
+        name: true,
+        slug: true,
+        description: true,
+        isModel: true,
+        aliases: true,
+        seoTitle: true,
+        seoDescription: true,
+        noIndex: true,
+      } as never,
     })
     return res.docs as Tag[]
   }, { staleWhileRevalidateMs: 300_000 })

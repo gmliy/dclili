@@ -30,7 +30,7 @@ export const Series: CollectionConfig = {
     afterChange: [
       ({ doc, req }) => {
         invalidateSeriesCache()
-        if (!req.context?.skipIndexNow && doc?.status === 'published' && doc?.slug) {
+        if (!req.context?.skipIndexNow && doc?.status === 'published' && doc?.slug && doc?.noIndex !== true) {
           void notifyIndexNow([`/series/${encodeURIComponent(String(doc.slug))}`], req.payload)
         }
       },
@@ -129,6 +129,40 @@ export const Series: CollectionConfig = {
       type: 'relationship',
       relationTo: 'articles',
       hasMany: true,
+    },
+    {
+      type: 'collapsible',
+      label: 'SEO 设置（选填）',
+      admin: {
+        initCollapsed: true,
+      },
+      fields: [
+        {
+          name: 'seoTitle',
+          label: '自定义 SEO 标题',
+          type: 'text',
+          admin: {
+            description: '留空则自动使用「专题名称 · 专题合集」',
+          },
+        },
+        {
+          name: 'seoDescription',
+          label: '自定义 SEO 描述',
+          type: 'textarea',
+          admin: {
+            description: '建议 60~150 字，留空则自动回退专题简介或站点默认描述',
+          },
+        },
+        {
+          name: 'noIndex',
+          label: '禁止搜索引擎收录（noindex）',
+          type: 'checkbox',
+          defaultValue: false,
+          admin: {
+            description: '勾选后该合集页输出 robots: noindex, follow，并自动从 /sitemap.xml 排除',
+          },
+        },
+      ],
     },
   ],
 }

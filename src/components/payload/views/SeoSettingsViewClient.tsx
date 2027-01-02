@@ -30,6 +30,7 @@ type SeoMediaPreview = {
 }
 
 type SeoFormState = {
+  seoHomeTitle: string
   seoDefaultImage: number | null
   seoDefaultDescription: string
   seoTitleSuffix: string
@@ -56,6 +57,7 @@ type SeoFormState = {
 }
 
 const EMPTY_FORM: SeoFormState = {
+  seoHomeTitle: '',
   seoDefaultImage: null,
   seoDefaultDescription: '',
   seoTitleSuffix: '',
@@ -95,6 +97,7 @@ function generateIndexNowKey(): string {
 
 function toFormState(data: Partial<SeoFormState>): SeoFormState {
   return {
+    seoHomeTitle: data.seoHomeTitle || '',
     seoDefaultImage: typeof data.seoDefaultImage === 'number' ? data.seoDefaultImage : null,
     seoDefaultDescription: data.seoDefaultDescription || '',
     seoTitleSuffix: data.seoTitleSuffix || '',
@@ -385,6 +388,24 @@ export function SeoSettingsViewClient() {
 
         {openSections.core ? (
           <div className="dc-seo-card__body">
+            {/* 首页专属 SEO 标题 */}
+            <div className="dc-seo-field">
+              <label htmlFor="seo-home-title" className="dc-seo-label">
+                首页专属 SEO 标题（选填）
+              </label>
+              <input
+                id="seo-home-title"
+                type="text"
+                value={form.seoHomeTitle}
+                onChange={(e) => updateField('seoHomeTitle', e.target.value)}
+                placeholder="留空时自动回退为「站点名称 · 站点副标题」"
+                className="dc-seo-input"
+              />
+              <p className="dc-seo-desc">
+                仅作用于前台首页 &lt;title&gt;（直接使用绝对标题，不再拼接页面标题后缀）；留空自动回退现有规则。
+              </p>
+            </div>
+
             {/* 全站默认社交分享封面图 */}
             <div className="dc-seo-field">
               <label className="dc-seo-label">全站默认社交分享封面图</label>

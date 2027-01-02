@@ -198,6 +198,8 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
     path: `/articles/${encodeURIComponent(article.slug)}`,
     keywords: article.seoKeywords?.trim() ? article.seoKeywords : autoKeywords.length > 0 ? autoKeywords : undefined,
     image: ogShareImage,
+    noindex: article.noIndex === true,
+    follow: true,
     type: 'article',
     publishedTime: article.publishedAt || article.createdAt,
     modifiedTime: article.updatedAt,

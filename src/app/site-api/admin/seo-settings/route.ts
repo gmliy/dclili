@@ -49,6 +49,7 @@ function extractSeoPayload(doc: Partial<SiteSetting>) {
         : null
 
   return {
+    seoHomeTitle: doc.seoHomeTitle || '',
     seoDefaultImage: seoDefaultImageId,
     seoDefaultImagePreview: serializeMedia(rawImg),
     seoDefaultDescription: doc.seoDefaultDescription || '',
@@ -156,6 +157,7 @@ export async function POST(request: Request) {
       seoDefaultImage = parsedId
     }
 
+    const seoHomeTitle = cleanStr(body.seoHomeTitle, 160)
     const seoDefaultDescription = cleanStr(body.seoDefaultDescription, 500)
     // 保留标题后缀前导空格（例如 " - DCLILI"），仅当全为空白时置空
     const rawTitleSuffix = typeof body.seoTitleSuffix === 'string' ? body.seoTitleSuffix.slice(0, 80) : ''
@@ -249,8 +251,9 @@ export async function POST(request: Request) {
       overrideAccess: true,
     })) as Partial<SiteSetting>
 
-    // 仅更新 23 个 SEO / 社媒 / 统计 / 自定义代码字段，绝不触碰站点基础信息、维护模式或导航配置
+    // 仅更新 24 个 SEO / 社媒 / 统计 / 自定义代码字段，绝不触碰站点基础信息、维护模式或导航配置
     const nextSeoOnlyData = {
+      seoHomeTitle,
       seoDefaultImage,
       seoDefaultDescription,
       seoTitleSuffix,

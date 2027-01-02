@@ -47,8 +47,9 @@ export async function generateMetadata({ searchParams }: HomePageProps): Promise
   const [{ category }, settings] = await Promise.all([searchParams, getSiteSettings()])
   const siteName = settings.siteName || 'DCLILI'
   const tagline = settings.siteTagline || '视频、高清图集与深度文章综合内容平台'
+  const homeTitle = settings.seoHomeTitle?.trim() || `${siteName} · ${tagline}`
   return buildPageMetadata({
-    title: `${siteName} · ${tagline}`,
+    title: homeTitle,
     absoluteTitle: true,
     description: settings.seoDefaultDescription?.trim() || settings.heroDescription || tagline,
     path: '/',

@@ -1,4 +1,5 @@
 export const SEO_SETTING_FIELDS = [
+  'seoHomeTitle',
   'seoDefaultImage',
   'seoDefaultDescription',
   'seoTitleSuffix',

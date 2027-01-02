@@ -276,6 +276,8 @@ export async function generateMetadata({ params }: GalleryDetailProps): Promise<
     path: `/photos/${encodeURIComponent(gallery.slug)}`,
     keywords: gallery.seoKeywords?.trim() ? gallery.seoKeywords : autoKeywords.length > 0 ? autoKeywords : undefined,
     image: ogShareImage,
+    noindex: gallery.noIndex === true,
+    follow: true,
     ogSection: gallery.galleryType === 'portrait' ? 'photosets' : 'galleries',
     settings,
   })

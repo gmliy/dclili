@@ -141,5 +141,39 @@ export const Categories: CollectionConfig = {
           '可选关联该分类下的写真/图集、视频或文章；访问 /<slug> 时将按选择顺序置顶展示在对应区块最前（自动去重且仅展示已发布项，留空则走默认置顶 + 最新排序）',
       },
     },
+    {
+      type: 'collapsible',
+      label: 'SEO 设置（选填）',
+      admin: {
+        initCollapsed: true,
+      },
+      fields: [
+        {
+          name: 'seoTitle',
+          label: '自定义 SEO 标题',
+          type: 'text',
+          admin: {
+            description: '留空则自动使用分类名称',
+          },
+        },
+        {
+          name: 'seoDescription',
+          label: '自定义 SEO 描述',
+          type: 'textarea',
+          admin: {
+            description: '建议 60~150 字，留空则自动回退分类简介或站点默认描述',
+          },
+        },
+        {
+          name: 'noIndex',
+          label: '禁止搜索引擎收录（noindex）',
+          type: 'checkbox',
+          defaultValue: false,
+          admin: {
+            description: '勾选后该分类页输出 robots: noindex, follow，并自动从 /sitemap.xml 排除',
+          },
+        },
+      ],
+    },
   ],
 }

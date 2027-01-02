@@ -1033,8 +1033,14 @@ export const SiteSettings: GlobalConfig = {
         },
       ],
     },
-    // 以下 23 个 SEO / 社媒 / 统计 / 自定义代码字段保留在 site_settings 全局表 Schema 中（零改库），
+    // 以下 24 个 SEO / 社媒 / 统计 / 自定义代码字段保留在 site_settings 全局表 Schema 中，
     // 但在「站点设置」后台编辑页中隐藏，统一交由独立视图 /admin/seo 管理。
+    {
+      name: 'seoHomeTitle',
+      label: '首页专属 SEO 标题（选填）',
+      type: 'text',
+      admin: { hidden: true },
+    },
     {
       name: 'seoDefaultImage',
       label: '全站默认社交分享封面图',

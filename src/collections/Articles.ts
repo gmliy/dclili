@@ -183,7 +183,7 @@ export const Articles: CollectionConfig = {
       },
       async ({ doc, req }) => {
         if (req.context?.skipIndexNow) return
-        if (doc?.status !== 'published' || !doc?.slug) return
+        if (doc?.status !== 'published' || !doc?.slug || doc?.noIndex === true) return
         if (doc.publishedAt && new Date(doc.publishedAt).getTime() > Date.now()) return
         void notifyIndexNow([`/articles/${encodeURIComponent(String(doc.slug))}`], req.payload)
       },
@@ -448,6 +448,15 @@ export const Articles: CollectionConfig = {
           type: 'text',
           admin: {
             placeholder: '例如：高清写真, 人像, 4K',
+          },
+        },
+        {
+          name: 'noIndex',
+          label: '禁止搜索引擎收录（noindex）',
+          type: 'checkbox',
+          defaultValue: false,
+          admin: {
+            description: '勾选后该文章页输出 robots: noindex, follow，并自动从 /sitemap.xml 排除',
           },
         },
       ],

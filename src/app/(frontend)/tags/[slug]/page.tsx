@@ -63,13 +63,14 @@ export async function generateMetadata({ params, searchParams }: TagDetailPagePr
     const matchedStat = tagStats?.find((t) => t.id === tag.id)
     const isEmptyTag = tagStats !== null ? (!matchedStat || matchedStat.total === 0) : false
     return buildPageMetadata({
-      title: `# ${tag.name}`,
+      title: tag.seoTitle?.trim() || `# ${tag.name}`,
       description:
+        tag.seoDescription?.trim() ||
         tag.description?.trim() ||
         settings.seoDefaultDescription?.trim() ||
         `浏览标签「${tag.name}」下的全部视频、写真图集与精选文章`,
       path: `/tags/${encodeURIComponent(tag.slug)}`,
-      noindex: hasFilterParams || isEmptyTag,
+      noindex: tag.noIndex === true || hasFilterParams || isEmptyTag,
       follow: true,
       settings,
     })

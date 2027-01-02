@@ -15,6 +15,7 @@ type SitemapDoc = {
   slug: string
   updatedAt?: string | null
   author?: number | { id?: number } | null
+  noIndex?: boolean | null
 }
 
 let lastKnownSitemap: { baseUrl: string; data: MetadataRoute.Sitemap } | null = null
@@ -39,8 +40,8 @@ async function forEachSitemapPage(
       page,
       depth: 0,
       select: (onlyPublished
-        ? { slug: true, updatedAt: true, author: true }
-        : { slug: true, updatedAt: true }) as never,
+        ? { slug: true, updatedAt: true, author: true, noIndex: true }
+        : { slug: true, updatedAt: true, noIndex: true }) as never,
       overrideAccess: true,
     })
     if (res.docs.length > 0) {
@@ -120,7 +121,7 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
       const bucket: MetadataRoute.Sitemap = []
       await forEachSitemapPage(collection, true, 15000, (docs) => {
         for (const doc of docs) {
-          if (!doc.slug) continue
+          if (!doc.slug || doc.noIndex === true) continue
           recordCreator(doc)
           trackChannelLatest(collection, doc.updatedAt)
           bucket.push({
@@ -171,12 +172,12 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
             limit: 500,
             pagination: false,
             depth: 0,
-            select: { slug: true, updatedAt: true } as never,
+            select: { slug: true, updatedAt: true, noIndex: true } as never,
             overrideAccess: true,
           })
           .then((seriesRes) => {
             for (const doc of seriesRes.docs as SitemapDoc[]) {
-              if (!doc.slug) continue
+              if (!doc.slug || doc.noIndex === true) continue
               trackChannelLatest('series', doc.updatedAt)
               seriesEntries.push({
                 url: `${baseUrl}/series/${encodeURIComponent(doc.slug)}`,
@@ -188,7 +189,7 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
           }),
         forEachSitemapPage('categories', false, 1000, (docs) => {
           for (const doc of docs) {
-            if (!doc.slug || isReservedCategorySlug(doc.slug)) continue
+            if (!doc.slug || doc.noIndex === true || isReservedCategorySlug(doc.slug)) continue
             if (activeCatSlugs && !activeCatSlugs.has(doc.slug)) continue
             categoryEntries.push({
               url: `${baseUrl}/${encodeURIComponent(doc.slug)}`,
@@ -200,7 +201,7 @@ async function buildSitemap(baseUrl: string): Promise<MetadataRoute.Sitemap> {
         }),
         forEachSitemapPage('tags', false, 3000, (docs) => {
           for (const doc of docs) {
-            if (!doc.slug) continue
+            if (!doc.slug || doc.noIndex === true) continue
             if (activeTagSlugs && !activeTagSlugs.has(doc.slug)) continue
             tagEntries.push({
               url: `${baseUrl}/tags/${encodeURIComponent(doc.slug)}`,

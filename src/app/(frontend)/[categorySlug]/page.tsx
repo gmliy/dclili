@@ -81,14 +81,15 @@ export async function generateMetadata({ params, searchParams }: CategoryDetailP
     const matchedStat = catStats?.find((c) => c.id === cat.id)
     const isEmptyCategory = catStats !== null ? (!matchedStat || matchedStat.total === 0) : false
     return buildPageMetadata({
-      title: cat.name,
+      title: cat.seoTitle?.trim() || cat.name,
       description:
+        cat.seoDescription?.trim() ||
         cat.description?.trim() ||
         settings.seoDefaultDescription?.trim() ||
         `浏览「${cat.name}」栏目下的全部视频、写真图集与精选文章`,
       path: `/${encodeURIComponent(cat.slug)}`,
       ogSection: 'categories',
-      noindex: hasFilterParams || isEmptyCategory,
+      noindex: cat.noIndex === true || hasFilterParams || isEmptyCategory,
       follow: true,
       settings,
     })
