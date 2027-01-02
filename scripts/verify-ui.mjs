@@ -2934,8 +2934,42 @@ async function runCommentsAndAdminAvatarRegressionSuite(browser, token) {
         body: JSON.stringify({
           title: `CI评论关联作品 ${Date.now()}`,
           slug: `ci-comment-target-${Date.now()}`,
+          ...(adminId ? { author: adminId } : {}),
+          summary: 'CI 评论列表关联内容回归测试作品',
           status: 'published',
+          accessLevel: 'public',
           coverImage: createdAvatarMediaId,
+          content: {
+            root: {
+              type: 'root',
+              version: 1,
+              direction: 'ltr',
+              format: '',
+              indent: 0,
+              children: [
+                {
+                  type: 'paragraph',
+                  version: 1,
+                  direction: 'ltr',
+                  format: '',
+                  indent: 0,
+                  textFormat: 0,
+                  textStyle: '',
+                  children: [
+                    {
+                      type: 'text',
+                      version: 1,
+                      detail: 0,
+                      format: 0,
+                      mode: 'normal',
+                      style: '',
+                      text: 'CI 评论关联内容回归测试正文',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
         }),
       })
       if (artRes.ok) {
