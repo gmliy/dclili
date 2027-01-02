@@ -2022,7 +2022,7 @@ async function checkRedeemCodesAdminRefactor(page, vpName) {
       toolbarText.includes('生成卡密') &&
       toolbarText.includes('批次管理') &&
       toolbarText.includes('复制未用') &&
-      toolbarText.includes('导出 CSV')
+      toolbarText.includes('导出卡密')
     const codeEls = Array.from(document.querySelectorAll('.dc-redeem-code-cell code'))
     const codeNowrap =
       codeEls.length > 0 &&
