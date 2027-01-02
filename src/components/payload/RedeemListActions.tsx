@@ -8,18 +8,6 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { CopyButton, copyTextToClipboard } from '@/components/ui/CopyButton'
 
 function RedeemBatchesSkeleton() {
-  const buildExportUrl = useCallback(
-    (format: 'csv' | 'txt') => {
-      const params = new URLSearchParams()
-      params.set('status', exportOnlyUnused ? 'unused' : exportStatus)
-      const trimmedNote = exportNote.trim()
-      if (trimmedNote) params.set('note', trimmedNote)
-      params.set('format', format)
-      return `/site-api/admin/redeem-codes/manage?${params.toString()}`
-    },
-    [exportOnlyUnused, exportStatus, exportNote],
-  )
-
   return (
     <div className="space-y-3" aria-busy="true" aria-label="正在加载批次管理面板">
       <div className="flex items-center justify-between gap-2">
