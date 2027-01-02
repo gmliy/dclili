@@ -7,6 +7,7 @@ import { getCurrentUser, getPayloadClient, getPublishedWhere, getServerUrl, getS
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { invalidateContentListCache } from '@/lib/runtimeCache'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
+import { buildSitemap } from '@/lib/sitemap'
 import type { Article, Gallery, Video } from '@/payload-types'
 
 export const dynamic = 'force-dynamic'
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
     const body = (((raw: unknown) =>
       raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {})(
       await request.json().catch(() => null),
-    )) as { action?: 'refresh_sitemap' | 'push_indexnow' }
+    )) as { action?: 'refresh_sitemap' | 'push_indexnow'; scope?: 'latest' | 'all' }
 
     const payload = await getPayloadClient()
 
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
       )
     }
 
-    if (body.action === 'push_indexnow') {
+    if (body.action === 'push_indexnow' || (!body.action && body.scope === 'all')) {
       const settings = await getSiteSettings()
       if (settings.seoNoindex === true) {
         return NextResponse.json(
@@ -114,48 +115,61 @@ export async function POST(request: Request) {
         )
       }
 
-      const publishedWhere = getPublishedWhere()
-      const [videosRes, galleriesRes, articlesRes] = await Promise.all([
-        payload.find({
-          collection: 'videos',
-          where: publishedWhere,
-          sort: '-publishedAt',
-          limit: 10,
-          depth: 0,
-          select: { slug: true } as never,
-          overrideAccess: true,
-        }),
-        payload.find({
-          collection: 'galleries',
-          where: publishedWhere,
-          sort: '-publishedAt',
-          limit: 10,
-          depth: 0,
-          select: { slug: true } as never,
-          overrideAccess: true,
-        }),
-        payload.find({
-          collection: 'articles',
-          where: publishedWhere,
-          sort: '-publishedAt',
-          limit: 10,
-          depth: 0,
-          select: { slug: true } as never,
-          overrideAccess: true,
-        }),
-      ])
+      const isAllScope = body.scope === 'all'
+      let urlsToPush: string[]
 
-      const paths: string[] = [
-        '/',
-        '/videos',
-        '/photos',
-        '/articles',
-        ...(videosRes.docs as Video[]).map((v) => `/videos/${encodeURIComponent(v.slug)}`),
-        ...(galleriesRes.docs as Gallery[]).map((g) => `/photos/${encodeURIComponent(g.slug)}`),
-        ...(articlesRes.docs as Article[]).map((a) => `/articles/${encodeURIComponent(a.slug)}`),
-      ]
+      if (isAllScope) {
+        const sitemapEntries = await buildSitemap(getServerUrl())
+        urlsToPush = Array.from(
+          new Set(sitemapEntries.map((entry) => entry.url.trim()).filter(Boolean)),
+        ).slice(0, 10_000)
+      } else {
+        const publishedWhere = getPublishedWhere()
+        const [videosRes, galleriesRes, articlesRes] = await Promise.all([
+          payload.find({
+            collection: 'videos',
+            where: publishedWhere,
+            sort: '-publishedAt',
+            limit: 10,
+            depth: 0,
+            select: { slug: true } as never,
+            overrideAccess: true,
+          }),
+          payload.find({
+            collection: 'galleries',
+            where: publishedWhere,
+            sort: '-publishedAt',
+            limit: 10,
+            depth: 0,
+            select: { slug: true } as never,
+            overrideAccess: true,
+          }),
+          payload.find({
+            collection: 'articles',
+            where: publishedWhere,
+            sort: '-publishedAt',
+            limit: 10,
+            depth: 0,
+            select: { slug: true } as never,
+            overrideAccess: true,
+          }),
+        ])
 
-      const result = await notifyIndexNow(paths, payload)
+        urlsToPush = [
+          '/',
+          '/videos',
+          '/photos',
+          '/articles',
+          ...(videosRes.docs as Video[]).map((v) => `/videos/${encodeURIComponent(v.slug)}`),
+          ...(galleriesRes.docs as Gallery[]).map((g) => `/photos/${encodeURIComponent(g.slug)}`),
+          ...(articlesRes.docs as Article[]).map((a) => `/articles/${encodeURIComponent(a.slug)}`),
+        ]
+      }
+
+      const result = isAllScope
+        ? await notifyIndexNow(urlsToPush, payload, { maxUrls: 10_000, timeoutMs: 15_000 })
+        : await notifyIndexNow(urlsToPush, payload)
+
       if (result.pushed > 0) {
         await recordAdminAudit({
           payload,
@@ -163,10 +177,19 @@ export async function POST(request: Request) {
           action: 'indexnow_push',
           targetType: 'site-settings',
           targetCount: result.pushed,
-          summary: `手动推送 ${result.pushed} 条最新内容至 IndexNow`,
+          summary: isAllScope
+            ? `手动全站推送 ${result.pushed} 条有效 Sitemap URL 至 IndexNow`
+            : `手动推送 ${result.pushed} 条最新内容至 IndexNow`,
         })
         return NextResponse.json(
-          { ok: true, pushed: result.pushed, message: `已成功推送 ${result.pushed} 条最新 URL 至 IndexNow` },
+          {
+            ok: true,
+            scope: isAllScope ? 'all' : 'latest',
+            pushed: result.pushed,
+            message: isAllScope
+              ? `已成功推送全站 ${result.pushed} 条有效链接至 IndexNow`
+              : `已成功推送 ${result.pushed} 条最新 URL 至 IndexNow`,
+          },
           { headers: PRIVATE_NO_STORE },
         )
       }

@@ -17,6 +17,7 @@ function resolveServerUrl(): string {
 export async function notifyIndexNow(
   pathsOrUrls: string[],
   _payloadInstance?: Payload,
+  options?: { maxUrls?: number; timeoutMs?: number },
 ): Promise<{ pushed: number; skipped?: string }> {
   if (!pathsOrUrls.length) return { pushed: 0, skipped: 'empty' }
 
@@ -49,6 +50,9 @@ export async function notifyIndexNow(
       return { pushed: 0, skipped: 'no_key' }
     }
 
+    const maxUrls = Math.min(Math.max(Math.floor(options?.maxUrls ?? 100), 1), 10_000)
+    const timeoutMs = Math.min(Math.max(Math.floor(options?.timeoutMs ?? 5000), 1000), 30_000)
+
     const urlList = Array.from(
       new Set(
         pathsOrUrls
@@ -60,12 +64,12 @@ export async function notifyIndexNow(
           })
           .filter((u): u is string => Boolean(u)),
       ),
-    ).slice(0, 100)
+    ).slice(0, maxUrls)
 
     if (urlList.length === 0) return { pushed: 0, skipped: 'empty' }
 
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 5000)
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
 
     try {
       const res = await fetch('https://api.indexnow.org/indexnow', {

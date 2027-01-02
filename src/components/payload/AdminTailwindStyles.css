@@ -256,6 +256,111 @@ html[data-theme='dark'] .dc-admin-embed {
   }
 }
 
+.dc-seo-tools__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dc-seo-tools__btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .dc-seo-tools__btn {
+    min-height: 44px;
+    padding: 10px 14px;
+    justify-content: center;
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .dc-seo-tools__btn--full-mobile {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+.dc-seo-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(9, 9, 11, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.dc-seo-confirm-dialog {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dc-seo-confirm-dialog__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dc-seo-confirm-dialog__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  flex-shrink: 0;
+}
+
+.dc-seo-confirm-dialog__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.dc-seo-confirm-dialog__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.dc-seo-confirm-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 639px) {
+  .dc-seo-confirm-dialog__actions {
+    flex-direction: column-reverse;
+  }
+
+  .dc-seo-confirm-dialog__actions .dc-seo-tools__btn {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
 .dc-no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;

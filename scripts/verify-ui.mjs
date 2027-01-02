@@ -9374,6 +9374,169 @@ async function runTurnstileLoginAndAuthRegressionSuite(browser, token) {
   }
 }
 
+async function runIndexNowAllScopeFourViewportSuite(browser, token) {
+  console.log('\n=== Running IndexNow Full-Site Push 4-Viewport & Auth Regression (375/768/1024/1440) ===')
+  const adminHeaders = {
+    Cookie: `payload-token=${token}`,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+    'Content-Type': 'application/json',
+  }
+
+  // 1. Unauthenticated POST with scope: 'all' must return 401 or 403
+  const unauthRes = await fetch(`${BASE_URL}/site-api/admin/seo-tools`, {
+    method: 'POST',
+    headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'push_indexnow', scope: 'all' }),
+  })
+  if (unauthRes.status === 401 || unauthRes.status === 403) {
+    pass('[Regression][IndexNow] Unauthenticated POST /site-api/admin/seo-tools {scope:"all"} rejected', `status=${unauthRes.status}`)
+  } else {
+    fail('[Regression][IndexNow] Unauthenticated POST /site-api/admin/seo-tools {scope:"all"} rejected', `status=${unauthRes.status}`)
+  }
+
+  // Save original SEO settings and ensure a valid indexNowKey is configured for UI button interaction
+  const origSeoRes = await fetch(`${BASE_URL}/site-api/admin/seo-settings`, { headers: adminHeaders }).catch(() => null)
+  const origSeoJson = origSeoRes && origSeoRes.ok ? await origSeoRes.json().catch(() => null) : null
+  const origIndexNowKey = origSeoJson?.data?.indexNowKey ?? ''
+  const origSeoNoindex = origSeoJson?.data?.seoNoindex === true
+
+  try {
+    if (origSeoJson?.data) {
+      await fetch(`${BASE_URL}/site-api/admin/seo-settings`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          ...origSeoJson.data,
+          indexNowKey: origIndexNowKey || 'ci-indexnow-test-key-20260102',
+          seoNoindex: false,
+        }),
+      })
+    }
+
+    const viewports = [
+      { label: '375x812', width: 375, height: 812, isMobile: true },
+      { label: '768x1024', width: 768, height: 1024, isMobile: false },
+      { label: '1024x768', width: 1024, height: 768, isMobile: false },
+      { label: '1440x900', width: 1440, height: 900, isMobile: false },
+    ]
+
+    for (const vp of viewports) {
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } })
+      await ctx.addCookies([{ name: 'payload-token', value: token, url: BASE_URL }])
+      const page = await ctx.newPage()
+      try {
+        await page.goto(`${BASE_URL}/admin/seo`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForSelector('[data-testid="seo-push-latest-btn"]', { timeout: 15000 })
+        await page.waitForSelector('[data-testid="seo-push-all-btn"]', { timeout: 15000 })
+        await page.waitForTimeout(300)
+
+        const metrics = await page.evaluate(() => {
+          const overflow = document.documentElement.scrollWidth - window.innerWidth
+          const latestBtn = document.querySelector('[data-testid="seo-push-latest-btn"]')
+          const allBtn = document.querySelector('[data-testid="seo-push-all-btn"]')
+          const allToolBtns = Array.from(document.querySelectorAll('[data-testid="seo-tools-bar"] .dc-seo-tools__btn'))
+          const btnMetrics = allToolBtns.map((el) => {
+            const r = el.getBoundingClientRect()
+            return {
+              text: (el.textContent || '').trim(),
+              h: Math.round(r.height),
+              w: Math.round(r.width),
+              left: Math.round(r.left),
+              right: Math.round(r.right),
+            }
+          })
+          return {
+            overflow,
+            vw: window.innerWidth,
+            latestText: (latestBtn?.textContent || '').trim(),
+            allText: (allBtn?.textContent || '').trim(),
+            allDisabled: allBtn?.hasAttribute('disabled') ?? true,
+            minBtnHeight: btnMetrics.length ? Math.min(...btnMetrics.map((b) => b.h)) : 0,
+            maxBtnRight: btnMetrics.length ? Math.max(...btnMetrics.map((b) => b.right)) : 0,
+            btnCount: btnMetrics.length,
+          }
+        })
+
+        const heightOk = vp.isMobile ? metrics.minBtnHeight >= 44 : metrics.minBtnHeight >= 34
+        const layoutOk =
+          metrics.overflow <= 1 &&
+          metrics.maxBtnRight <= metrics.vw + 1 &&
+          !metrics.allDisabled &&
+          metrics.latestText.includes('推送最新内容至 IndexNow') &&
+          metrics.allText.includes('推送全站链接至 IndexNow') &&
+          heightOk
+
+        if (layoutOk) {
+          pass(`[IndexNow][${vp.label}] /admin/seo Sitemap & IndexNow buttons layout & touch height`, JSON.stringify(metrics))
+        } else {
+          fail(`[IndexNow][${vp.label}] /admin/seo Sitemap & IndexNow buttons layout & touch height`, JSON.stringify(metrics))
+        }
+
+        // Open confirmation dialog
+        await page.locator('[data-testid="seo-push-all-btn"]').click()
+        await page.waitForSelector('[data-testid="seo-push-all-confirm-dialog"]', { timeout: 5000 })
+        const dialogCheck = await page.evaluate(() => {
+          const dialog = document.querySelector('[data-testid="seo-push-all-confirm-dialog"]')
+          const cancelBtn = document.querySelector('[data-testid="seo-push-all-cancel-btn"]')
+          const confirmBtn = document.querySelector('[data-testid="seo-push-all-confirm-btn"]')
+          const text = (dialog?.textContent || '').trim()
+          return {
+            hasHint: text.includes('仅建议在全站批量改版或导入后使用，将自动跳过 noIndex 页面'),
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            cancelH: Math.round(cancelBtn?.getBoundingClientRect().height || 0),
+            confirmH: Math.round(confirmBtn?.getBoundingClientRect().height || 0),
+          }
+        })
+        const dialogHeightOk = vp.isMobile ? dialogCheck.cancelH >= 44 && dialogCheck.confirmH >= 44 : true
+        if (dialogCheck.hasHint && dialogCheck.overflow <= 1 && dialogHeightOk) {
+          pass(`[IndexNow][${vp.label}] Full-site push confirm dialog renders cleanly`, JSON.stringify(dialogCheck))
+        } else {
+          fail(`[IndexNow][${vp.label}] Full-site push confirm dialog renders cleanly`, JSON.stringify(dialogCheck))
+        }
+
+        if (vp.label === '1440x900') {
+          let capturedPayload = null
+          page.on('request', (req) => {
+            if (req.url().includes('/site-api/admin/seo-tools') && req.method() === 'POST') {
+              try {
+                capturedPayload = JSON.parse(req.postData() || '{}')
+              } catch {
+                // ignore
+              }
+            }
+          })
+          await page.locator('[data-testid="seo-push-all-confirm-btn"]').click()
+          await page.waitForSelector('[data-testid="seo-tools-notice"]', { timeout: 15000 })
+          const noticeText = (await page.locator('[data-testid="seo-tools-notice"]').textContent()) || ''
+          if (capturedPayload && capturedPayload.scope === 'all' && noticeText.length > 0) {
+            pass('[IndexNow][1440x900] Confirm sends {action:"push_indexnow",scope:"all"} & displays result', JSON.stringify({ capturedPayload, noticeText: noticeText.trim() }))
+          } else {
+            fail('[IndexNow][1440x900] Confirm sends {action:"push_indexnow",scope:"all"} & displays result', JSON.stringify({ capturedPayload, noticeText: noticeText.trim() }))
+          }
+        } else {
+          await page.locator('[data-testid="seo-push-all-cancel-btn"]').click()
+          await page.waitForSelector('[data-testid="seo-push-all-confirm-dialog"]', { state: 'detached', timeout: 5000 })
+        }
+      } finally {
+        await ctx.close()
+      }
+    }
+  } finally {
+    if (origSeoJson?.data) {
+      await fetch(`${BASE_URL}/site-api/admin/seo-settings`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          ...origSeoJson.data,
+          indexNowKey: origIndexNowKey,
+          seoNoindex: origSeoNoindex,
+        }),
+      }).catch(() => {})
+    }
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runMobileScrollResetRegressionSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
@@ -9388,6 +9551,7 @@ async function runTurnstileLoginAndAuthRegressionSuite(browser, token) {
     await runAdminEditDrawerAndInlineModelSuite(browser, token)
     await runSeoSeparationAndBidirectionalSaveSuite(browser, token)
     await runTurnstileLoginAndAuthRegressionSuite(browser, token)
+    await runIndexNowAllScopeFourViewportSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {
