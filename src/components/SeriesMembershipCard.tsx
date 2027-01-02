@@ -4,12 +4,6 @@ import Link from 'next/link'
 import type { RelatedSeriesBlock } from '@/lib/series'
 import type { TargetCollection } from '@/payload-types'
 
-const TYPE_TAG: Record<TargetCollection, string> = {
-  videos: '视频',
-  galleries: '图集',
-  articles: '文章',
-}
-
 export function SeriesMembershipCard({
   seriesList,
   currentType,
@@ -28,8 +22,6 @@ export function SeriesMembershipCard({
       style={{ borderColor: 'var(--border)' }}
     >
       {seriesList.map((series) => {
-        const distinctTypes = new Set(series.items.map((entry) => entry.type))
-        const isMixedTypes = distinctTypes.size > 1
         const headingText = /专题|合集/.test(series.title)
           ? series.title
           : `专题合集 · ${series.title}`
@@ -112,18 +104,6 @@ export function SeriesMembershipCard({
                     >
                       {displayIndex}.
                     </span>
-                    {isMixedTypes && (
-                      <span
-                        data-testid="series-item-type-pill"
-                        className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-normal"
-                        style={{
-                          backgroundColor: 'var(--surface-muted)',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        {TYPE_TAG[entry.type]}
-                      </span>
-                    )}
                     <span className="min-w-0 flex-1 truncate tabular-nums leading-[1.4]">
                       {entry.title}
                     </span>

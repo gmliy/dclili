@@ -12,10 +12,9 @@ import {
   isDocScheduledForFuture,
   resolveMediaUrl,
 } from '@/lib/payload'
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { invalidateCommentsCache } from '@/lib/runtimeCache'
 import { findMatchedBlockedWord, forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
-import { verifyTurnstileToken } from '@/lib/turnstile'
 import { formatCommentBanError, getCommentRestrictionStatus } from '@/lib/userRestrictions'
 import type { Comment, TargetCollection } from '@/payload-types'
 
@@ -136,12 +135,6 @@ export async function POST(request: Request) {
       targetId?: number
       parentId?: number | null
       content?: string
-      turnstileToken?: string
-    }
-
-    const check = await verifyTurnstileToken(body.turnstileToken, getClientIp(request))
-    if (!check.ok) {
-      return NextResponse.json({ error: check.error || '人机验证失败' }, { status: 400, headers: privateHeaders })
     }
 
     const targetType = body.targetType

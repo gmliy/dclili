@@ -111,7 +111,7 @@ export default buildConfig({
         seo: {
           Component: '/components/payload/views/SeoSettingsView#SeoSettingsView',
           path: '/seo',
-          meta: { title: 'SEO 设置' },
+          meta: { title: 'SEO设置' },
         },
       },
     },

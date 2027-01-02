@@ -9086,19 +9086,19 @@ async function runSeoSeparationAndBidirectionalSaveSuite(browser, token) {
             siteIdx,
             seoIdx,
             seoRightBelowSite: siteIdx !== -1 && seoIdx === siteIdx + 1,
-            seoLabelOk: items[seoIdx]?.label === 'SEO 设置',
+            seoLabelOk: items[seoIdx]?.label === 'SEO设置',
             siteSettingsHasSeoTab: tabLabels.some((l) => l.includes('SEO')),
           }
         })
 
         if (sidebarCheck.seoRightBelowSite && sidebarCheck.seoLabelOk && !sidebarCheck.siteSettingsHasSeoTab) {
           pass(
-            `[Regression][${vp.name}] Sidebar 系统 group shows SEO 设置 below 站点设置 & SiteSettings hides SEO tab`,
+            `[Regression][${vp.name}] Sidebar 系统 group shows SEO设置 below 站点设置 & SiteSettings hides SEO tab`,
             JSON.stringify({ items: sidebarCheck.items.map((i) => i.label) }),
           )
         } else {
           fail(
-            `[Regression][${vp.name}] Sidebar 系统 group shows SEO 设置 below 站点设置 & SiteSettings hides SEO tab`,
+            `[Regression][${vp.name}] Sidebar 系统 group shows SEO设置 below 站点设置 & SiteSettings hides SEO tab`,
             JSON.stringify(sidebarCheck),
           )
         }

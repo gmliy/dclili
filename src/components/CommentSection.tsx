@@ -3,7 +3,7 @@
 import { CornerDownRight, Crown, Loader2, MessageSquare, Send, ShieldCheck, Trash2, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 
 import { ReportButton } from '@/components/ReportButton'
 import { Button } from '@/components/ui/Button'
@@ -11,10 +11,6 @@ import { FormAlert, Textarea } from '@/components/ui/FormControls'
 
 import type { TargetCollection } from '@/payload-types'
 
-const TurnstileWidget = dynamic(
-  () => import('@/components/TurnstileWidget').then((m) => m.TurnstileWidget),
-  { ssr: false },
-)
 const AuthPromptModal = dynamic(
   () => import('@/components/AuthPromptModal').then((m) => m.AuthPromptModal),
   { ssr: false },
@@ -79,17 +75,13 @@ export function CommentSection({
   const [loadingMore, setLoadingMore] = useState(false)
   const [content, setContent] = useState('')
   const [replyTarget, setReplyTarget] = useState<{ id: number; authorName: string } | null>(null)
-  const [turnstileToken, setTurnstileToken] = useState('')
-  const [resetSignal, setResetSignal] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [mountTurnstile, setMountTurnstile] = useState(false)
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [inputFocused, setInputFocused] = useState(false)
-  const sectionRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     setComments(initialComments)
@@ -103,26 +95,6 @@ export function CommentSection({
     setError(null)
     setNotice(null)
   }, [targetType, targetId, initialComments, initialHasMore, initialTotalCount])
-
-  useEffect(() => {
-    if (!isLoggedIn || mountTurnstile) return
-    const el = sectionRef.current
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setMountTurnstile(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setMountTurnstile(true)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '250px' },
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [isLoggedIn, mountTurnstile])
 
   const handleDeleteComment = async (id: number) => {
     if (deletingId !== null) return
@@ -270,7 +242,6 @@ export function CommentSection({
           targetId,
           parentId: submittedParent?.id ?? null,
           content: trimmed,
-          turnstileToken,
         }),
       })
       const data = (await res.json().catch(() => ({}))) as {
@@ -286,14 +257,12 @@ export function CommentSection({
         setContent(trimmed)
         setReplyTarget(submittedParent)
         setError(data.error || '发表失败，请稍后重试')
-        setResetSignal((n) => n + 1)
         return
       }
       if (data.pendingApproval) {
         setComments(prevComments)
         setTotalCount(prevTotal)
         setNotice(data.message || '评论已提交，将在管理员审核通过后公开展示。')
-        setResetSignal((n) => n + 1)
         return
       }
       if (!data.comment) {
@@ -302,18 +271,15 @@ export function CommentSection({
         setContent(trimmed)
         setReplyTarget(submittedParent)
         setError('发表失败，请稍后重试')
-        setResetSignal((n) => n + 1)
         return
       }
       setComments((prev) => prev.map((c) => (c.id === tempId ? data.comment! : c)))
-      setResetSignal((n) => n + 1)
     } catch {
       setComments(prevComments)
       setTotalCount(prevTotal)
       setContent(trimmed)
       setReplyTarget(submittedParent)
       setError('网络异常，请稍后重试')
-      setResetSignal((n) => n + 1)
     } finally {
       setSubmitting(false)
     }
@@ -441,7 +407,6 @@ export function CommentSection({
 
   return (
     <section
-      ref={sectionRef}
       className={compact ? 'border-t pt-5' : 'border-t pt-7'}
       style={{ borderColor: 'var(--border)' }}
     >
@@ -475,7 +440,6 @@ export function CommentSection({
           <button
             type="button"
             onClick={() => {
-              setMountTurnstile(true)
               setInputFocused(true)
             }}
             className="mt-3 flex h-10 w-full items-center rounded-full border px-4 text-left text-[13px] transition-colors hover:border-[var(--border-strong)]"
@@ -516,7 +480,6 @@ export function CommentSection({
             autoFocus={compact && inputFocused}
             value={content}
             onFocus={() => {
-              setMountTurnstile(true)
               setInputFocused(true)
             }}
             onChange={(e) => setContent(e.target.value)}
@@ -531,9 +494,6 @@ export function CommentSection({
                   : '写下你的想法，友善交流...'
             }
           />
-          {mountTurnstile && (!compact || inputFocused || content.length > 0) && (
-            <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
-          )}
           {error && <FormAlert tone="error">{error}</FormAlert>}
           {notice && <FormAlert tone="success">{notice}</FormAlert>}
           <div className="flex items-center justify-between gap-2">

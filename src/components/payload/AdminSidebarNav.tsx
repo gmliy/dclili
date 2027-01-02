@@ -132,7 +132,7 @@ export async function AdminSidebarNav(props: CustomNavProps) {
       defaultCollapsed: true,
       items: [
         ...pickGlobals(['site-settings']),
-        { key: 'view-seo', label: 'SEO 设置', href: '/admin/seo', iconKey: 'seo' },
+        { key: 'view-seo', label: 'SEO设置', href: '/admin/seo', iconKey: 'seo' },
         ...pickGlobals(['system-integrations']),
         { key: 'view-analytics', label: '运营数据', href: '/admin/analytics', iconKey: 'analytics' },
         { key: 'view-maintenance', label: '维护巡检', href: '/admin/maintenance', iconKey: 'maintenance' },

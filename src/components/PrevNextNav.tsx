@@ -93,7 +93,7 @@ export function PrevNextNav({
     >
       {data.scopeLabel && (
         <p className="text-[11px] font-medium tracking-[0.06em] uppercase" style={{ color: 'var(--text-muted)' }}>
-          同分类连看 · {data.scopeLabel}
+          继续浏览 · {data.scopeLabel}
         </p>
       )}
       <div className={hasBoth ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3' : 'grid grid-cols-1'}>
