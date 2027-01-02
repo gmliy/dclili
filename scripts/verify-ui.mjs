@@ -7448,11 +7448,13 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
         await page.waitForSelector('form[data-form-ready="true"]', { timeout: 15000 }).catch(() => null)
         await page.waitForTimeout(700)
 
-        // Click breadcrumb or header link to /admin/collections/galleries
-        const leaveLink = page.locator('a[href="/admin/collections/galleries"]').first()
+        // Click visible breadcrumb link in .step-nav to leave /admin/collections/galleries/create
+        const leaveLink = page
+          .locator('.step-nav a[href="/admin/collections/galleries"], .app-header a[href="/admin/collections/galleries"]')
+          .first()
         if ((await leaveLink.count()) > 0) {
-          await leaveLink.click({ force: true })
-          await page.waitForTimeout(800)
+          await leaveLink.click()
+          await page.waitForTimeout(900)
           const leaveModalVisible = await page
             .locator('.confirmation-modal__wrapper, [id="leave-without-saving"]')
             .isVisible()
@@ -7470,7 +7472,7 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
             )
           }
         } else {
-          fail(`[${vp.label}] Find galleries list link on galleries/create`, 'a[href="/admin/collections/galleries"] not found')
+          fail(`[${vp.label}] Find galleries list link on galleries/create`, '.step-nav a[href="/admin/collections/galleries"] not found')
         }
 
         // --- B. Media ListDrawer selection on videos/create (and Upload Drawer close button check) ---
