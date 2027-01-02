@@ -7323,6 +7323,9 @@ async function runAdminContentRowClickAndNavRenameSuite(browser, token) {
     if (seededArticleId) {
       await fetch(`${BASE_URL}/api/articles/${seededArticleId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
     }
+    if (seededArticleId) {
+      await fetch(`${BASE_URL}/api/articles/${seededArticleId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
     if (seededMediaId) {
       await fetch(`${BASE_URL}/api/media/${seededMediaId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
     }
@@ -7346,6 +7349,7 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
   let seededGalleryId = null
   let seededAliasGalleryId = null
   let seededVideoId = null
+  let seededArticleId = null
   const ts = Date.now()
   const suffix = String(ts).slice(-4)
   const modelTagName = `CI王馨瑶_${suffix}`
@@ -7457,6 +7461,41 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
     if (vRes.ok) {
       const vj = await vRes.json().catch(() => ({}))
       seededVideoId = vj?.doc?.id ?? vj?.id ?? null
+    }
+
+    const aRes = await fetch(`${BASE_URL}/api/articles`, {
+      method: 'POST',
+      headers: adminJsonHeaders,
+      body: JSON.stringify({
+        title: `CI Checkbox Verify Article ${ts}`,
+        slug: `ci-checkbox-article-${ts}`,
+        summary: 'Seeded for admin list first-column checkbox regression check.',
+        status: 'published',
+        accessLevel: 'public',
+        content: {
+          root: {
+            type: 'root',
+            version: 1,
+            direction: 'ltr',
+            format: '',
+            indent: 0,
+            children: [
+              {
+                type: 'paragraph',
+                version: 1,
+                direction: 'ltr',
+                format: '',
+                indent: 0,
+                children: [{ type: 'text', version: 1, text: 'CI checkbox verification body.', detail: 0, format: 0, mode: 'normal', style: '' }],
+              },
+            ],
+          },
+        },
+      }),
+    })
+    if (aRes.ok) {
+      const aj = await aRes.json().catch(() => ({}))
+      seededArticleId = aj?.doc?.id ?? aj?.id ?? null
     }
 
     const viewports = [
@@ -7830,6 +7869,9 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
     }
     if (seededVideoId) {
       await fetch(`${BASE_URL}/api/videos/${seededVideoId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
+    if (seededArticleId) {
+      await fetch(`${BASE_URL}/api/articles/${seededArticleId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
     }
     if (seededTagId) {
       await fetch(`${BASE_URL}/api/tags/${seededTagId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
