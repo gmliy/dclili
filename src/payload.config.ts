@@ -71,7 +71,9 @@ export default buildConfig({
   csrf: csrfOrigins,
   admin: {
     user: Users.slug,
-    avatar: 'default',
+    avatar: {
+      Component: '/components/payload/AdminUserAvatar#AdminUserAvatar',
+    },
     dateFormat: 'yyyy-MM-dd HH:mm',
     importMap: {
       baseDir: path.resolve(dirname),

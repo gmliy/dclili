@@ -2424,9 +2424,25 @@ async function runReportsAndContactRegressionSuite(browser, token) {
             ? rowSummaries.find((r) => r.hasContentCell && r.titleText.includes(expectedTitle))
             : rowSummaries.find((r) => r.hasContentCell)
 
+          const idIndex = headers.findIndex((h) => h.toUpperCase() === 'ID' || h.includes('ID'))
+          const reasonIndex = headers.findIndex((h) => h.includes('反馈原因'))
+          const targetTypeIndex = headers.findIndex((h) => h.includes('对象类型'))
+          const firstRow = rows[0] || null
+          const idLinkHref = firstRow?.querySelector('.cell-id a')?.getAttribute('href') || ''
+          const reasonLinkHref =
+            firstRow?.querySelector('a[data-report-reason-cell="true"]')?.getAttribute('href') || ''
+
           return {
             headers,
             overflow: document.documentElement.scrollWidth - window.innerWidth,
+            hasIdHeader: idIndex !== -1,
+            reasonBeforeTargetType:
+              reasonIndex !== -1 && targetTypeIndex !== -1 && reasonIndex < targetTypeIndex,
+            idLinkOk: /\/admin\/collections\/reports\/\d+/.test(idLinkHref),
+            reasonLinkOk: /\/admin\/collections\/reports\/\d+/.test(reasonLinkHref),
+            idIndex,
+            reasonIndex,
+            targetTypeIndex,
             hasTargetHeader:
               headers.some((h) => h.includes('关联目标')) && !headers.some((h) => h.includes('对象 ID')),
             hasSubmitterHeader: headers.some((h) => h.includes('提交人')),
@@ -2477,6 +2493,36 @@ async function runReportsAndContactRegressionSuite(browser, token) {
         },
         { expectedTitle: targetDoc?.title || '', adminEmail: ADMIN_EMAIL },
       )
+
+      if (
+        tableCheck.hasIdHeader &&
+        tableCheck.reasonBeforeTargetType &&
+        tableCheck.idLinkOk &&
+        tableCheck.reasonLinkOk &&
+        tableCheck.overflow <= 1
+      ) {
+        pass(
+          `[Regression][${vp.name}] /admin/collections/reports has ID column, reason before targetType, and clickable links`,
+          JSON.stringify({
+            headers: tableCheck.headers,
+            idIndex: tableCheck.idIndex,
+            reasonIndex: tableCheck.reasonIndex,
+            targetTypeIndex: tableCheck.targetTypeIndex,
+          }),
+        )
+      } else {
+        fail(
+          `[Regression][${vp.name}] /admin/collections/reports has ID column, reason before targetType, and clickable links`,
+          JSON.stringify({
+            headers: tableCheck.headers,
+            hasIdHeader: tableCheck.hasIdHeader,
+            reasonBeforeTargetType: tableCheck.reasonBeforeTargetType,
+            idLinkOk: tableCheck.idLinkOk,
+            reasonLinkOk: tableCheck.reasonLinkOk,
+            overflow: tableCheck.overflow,
+          }),
+        )
+      }
 
       if (
         tableCheck.hasTargetHeader &&
@@ -2790,6 +2836,291 @@ async function runReportsAndContactRegressionSuite(browser, token) {
       await fetch(`${BASE_URL}/api/reports/${rid}`, {
         method: 'DELETE',
         headers: adminHeaders,
+      }).catch(() => {})
+    }
+  }
+}
+
+async function runCommentsAndAdminAvatarRegressionSuite(browser, token) {
+  const cookieHeader = `payload-token=${token}`
+  const adminHeaders = {
+    Cookie: cookieHeader,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+    'Content-Type': 'application/json',
+  }
+  const authOnlyHeaders = {
+    Cookie: cookieHeader,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+  }
+
+  let adminId = null
+  let originalAvatarId = null
+  let createdAvatarMediaId = null
+  let createdCommentId = null
+  let createdArticleId = null
+  let targetType = null
+  let targetId = null
+  let targetTitle = ''
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  try {
+    await context.addCookies([
+      {
+        name: 'payload-token',
+        value: token,
+        url: BASE_URL,
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ])
+
+    // 1. Fetch current admin user so we can safely set and restore avatar
+    const meRes = await fetch(`${BASE_URL}/api/users/me?depth=0`, { headers: authOnlyHeaders })
+    const meJson = await meRes.json().catch(() => ({}))
+    const meUser = meJson?.user || null
+    adminId = meUser?.id ?? null
+    originalAvatarId =
+      typeof meUser?.avatar === 'object' && meUser?.avatar
+        ? (meUser.avatar.id ?? null)
+        : (meUser?.avatar ?? null)
+
+    // 2. Upload a small valid 1x1 PNG for admin avatar
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const formData = new FormData()
+    formData.append('file', new Blob([pngBytes], { type: 'image/png' }), 'ci-admin-avatar-1x1.png')
+    formData.append('_payload', JSON.stringify({ alt: 'CI admin avatar test' }))
+    const mediaRes = await fetch(`${BASE_URL}/api/media`, {
+      method: 'POST',
+      headers: authOnlyHeaders,
+      body: formData,
+    })
+    if (mediaRes.ok) {
+      const mediaJson = await mediaRes.json().catch(() => ({}))
+      createdAvatarMediaId = mediaJson?.doc?.id ?? mediaJson?.id ?? null
+    }
+
+    if (adminId && createdAvatarMediaId) {
+      await fetch(`${BASE_URL}/api/users/${adminId}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ avatar: createdAvatarMediaId }),
+      })
+    }
+
+    // 3. Find an existing content item (or seed a temporary article) and create a test comment
+    for (const col of ['videos', 'galleries', 'articles']) {
+      const listRes = await fetch(`${BASE_URL}/api/${col}?limit=1&depth=0`, {
+        headers: authOnlyHeaders,
+      })
+      const listJson = await listRes.json().catch(() => ({}))
+      const doc = listJson?.docs?.[0]
+      if (doc?.id && doc?.title) {
+        targetType = col
+        targetId = Number(doc.id)
+        targetTitle = String(doc.title)
+        break
+      }
+    }
+
+    if (!targetId && createdAvatarMediaId) {
+      const artRes = await fetch(`${BASE_URL}/api/articles`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          title: `CI评论关联作品 ${Date.now()}`,
+          slug: `ci-comment-target-${Date.now()}`,
+          status: 'published',
+          coverImage: createdAvatarMediaId,
+        }),
+      })
+      if (artRes.ok) {
+        const artJson = await artRes.json().catch(() => ({}))
+        const doc = artJson?.doc || artJson
+        if (doc?.id) {
+          createdArticleId = Number(doc.id)
+          targetType = 'articles'
+          targetId = Number(doc.id)
+          targetTitle = String(doc.title || '')
+        }
+      }
+    }
+
+    if (adminId && targetType && targetId) {
+      const commentRes = await fetch(`${BASE_URL}/api/comments`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          user: adminId,
+          targetType,
+          targetId,
+          content: `CI 评论列表关联内容回归测试 ${Date.now()}`,
+          approved: true,
+        }),
+      })
+      if (commentRes.ok) {
+        const commentJson = await commentRes.json().catch(() => ({}))
+        createdCommentId = commentJson?.doc?.id ?? commentJson?.id ?? null
+      }
+    }
+
+    const page = await context.newPage()
+    const viewports = [
+      { name: '1440x900', width: 1440, height: 900 },
+      { name: '375x812', width: 375, height: 812 },
+    ]
+
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+      await page.goto(`${BASE_URL}/admin/collections/comments`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+      })
+      await page.waitForSelector('.table tbody tr', { timeout: 15000 }).catch(() => null)
+      await page
+        .waitForSelector('.app-header__account img.dc-admin-user-avatar__img', { timeout: 12000 })
+        .catch(() => null)
+      await page
+        .waitForFunction(
+          () => {
+            const img = document.querySelector('.app-header__account img.dc-admin-user-avatar__img')
+            return Boolean(img && img.complete && img.naturalWidth > 0)
+          },
+          { timeout: 10000 },
+        )
+        .catch(() => null)
+
+      const check = await page.evaluate(
+        ({ expectedCommentId, expectedTargetId, expectedTitle }) => {
+          const headers = Array.from(document.querySelectorAll('.table thead th')).map((th) =>
+            (th.textContent || '').replace(/\s+/g, ' ').trim(),
+          )
+          const rows = Array.from(document.querySelectorAll('.table tbody tr'))
+          const matchedRow =
+            rows.find((tr) => {
+              const idText = (tr.querySelector('.cell-id')?.textContent || '').trim()
+              return expectedCommentId ? idText.includes(String(expectedCommentId)) : false
+            }) || rows[0] || null
+
+          const idCellText = (matchedRow?.querySelector('.cell-id')?.textContent || '').trim()
+          const idLinkHref = matchedRow?.querySelector('.cell-id a')?.getAttribute('href') || ''
+          const targetCell = matchedRow?.querySelector('[data-comment-target-cell="true"]')
+          const targetCellTitle = (
+            targetCell?.querySelector('.dc-target-cell__title')?.textContent || ''
+          ).trim()
+          const targetCellId = (targetCell?.querySelector('.dc-target-cell__id')?.textContent || '').trim()
+          const hasTargetFrontLink = Boolean(targetCell?.querySelector('.dc-target-cell__front'))
+          const hasTargetEditLink = Boolean(targetCell?.querySelector('.dc-target-cell__edit'))
+
+          const avatarImg = document.querySelector('.app-header__account img.dc-admin-user-avatar__img')
+          const avatarRect = avatarImg ? avatarImg.getBoundingClientRect() : null
+
+          return {
+            headers,
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+            hasIdHeader: headers.some((h) => h.toUpperCase() === 'ID' || h.includes('ID')),
+            hasTargetHeader: headers.some((h) => h.includes('关联内容')),
+            idCellText,
+            idLinkOk: /\/admin\/collections\/comments\/\d+/.test(idLinkHref),
+            hasTargetCell: Boolean(targetCell),
+            targetCellTitle,
+            targetCellId,
+            titleMatches: expectedTitle ? targetCellTitle.includes(expectedTitle) : targetCellTitle.length > 0,
+            targetIdMatches: expectedTargetId ? targetCellId.includes(`#${expectedTargetId}`) : true,
+            hasTargetFrontLink,
+            hasTargetEditLink,
+            avatar: {
+              exists: Boolean(avatarImg),
+              src: avatarImg?.getAttribute('src') || '',
+              complete: Boolean(avatarImg?.complete),
+              naturalWidth: avatarImg?.naturalWidth || 0,
+              naturalHeight: avatarImg?.naturalHeight || 0,
+              width: avatarRect?.width || 0,
+              height: avatarRect?.height || 0,
+            },
+          }
+        },
+        {
+          expectedCommentId: createdCommentId,
+          expectedTargetId: targetId,
+          expectedTitle: targetTitle,
+        },
+      )
+
+      if (
+        check.hasIdHeader &&
+        check.hasTargetHeader &&
+        check.idLinkOk &&
+        check.hasTargetCell &&
+        check.titleMatches &&
+        check.targetIdMatches &&
+        check.hasTargetFrontLink &&
+        check.hasTargetEditLink &&
+        check.overflow <= 1
+      ) {
+        pass(
+          `[Regression][${vp.name}] /admin/collections/comments shows comment ID & linked target title`,
+          JSON.stringify({
+            headers: check.headers,
+            idCellText: check.idCellText,
+            targetCellTitle: check.targetCellTitle,
+            targetCellId: check.targetCellId,
+          }),
+        )
+      } else {
+        fail(
+          `[Regression][${vp.name}] /admin/collections/comments shows comment ID & linked target title`,
+          JSON.stringify(check),
+        )
+      }
+
+      if (
+        check.avatar.exists &&
+        check.avatar.complete &&
+        check.avatar.naturalWidth > 0 &&
+        check.avatar.width >= 16 &&
+        check.avatar.height >= 16
+      ) {
+        pass(
+          `[Regression][${vp.name}] Admin header renders real admin avatar <img> with naturalWidth > 0`,
+          JSON.stringify(check.avatar),
+        )
+      } else {
+        fail(
+          `[Regression][${vp.name}] Admin header renders real admin avatar <img> with naturalWidth > 0`,
+          JSON.stringify(check.avatar),
+        )
+      }
+    }
+  } finally {
+    await context.close()
+    if (adminId) {
+      await fetch(`${BASE_URL}/api/users/${adminId}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ avatar: originalAvatarId ?? null }),
+      }).catch(() => {})
+    }
+    if (createdCommentId) {
+      await fetch(`${BASE_URL}/api/comments/${createdCommentId}`, {
+        method: 'DELETE',
+        headers: authOnlyHeaders,
+      }).catch(() => {})
+    }
+    if (createdArticleId) {
+      await fetch(`${BASE_URL}/api/articles/${createdArticleId}`, {
+        method: 'DELETE',
+        headers: authOnlyHeaders,
+      }).catch(() => {})
+    }
+    if (createdAvatarMediaId) {
+      await fetch(`${BASE_URL}/api/media/${createdAvatarMediaId}`, {
+        method: 'DELETE',
+        headers: authOnlyHeaders,
       }).catch(() => {})
     }
   }
@@ -8215,6 +8546,7 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
     await runAuthNavAndIntegrationsRegressionSuite(browser, token)
     await runAdminPolishAndGuardsSuite(browser, token)
     await runReportsAndContactRegressionSuite(browser, token)
+    await runCommentsAndAdminAvatarRegressionSuite(browser, token)
     await runAdminContentRowClickAndNavRenameSuite(browser, token)
     await runAdminEditDrawerAndInlineModelSuite(browser, token)
   } finally {

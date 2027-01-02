@@ -11,7 +11,7 @@ export const Reports: CollectionConfig = {
   },
   admin: {
     group: '互动与会员',
-    defaultColumns: ['targetType', 'reporter', 'targetId', 'reason', 'status', 'createdAt'],
+    defaultColumns: ['id', 'reason', 'reporter', 'targetId', 'targetType', 'status', 'createdAt'],
   },
   access: {
     read: isAdmin,
@@ -106,6 +106,9 @@ export const Reports: CollectionConfig = {
       ],
       admin: {
         condition: (_data, _siblingData, { operation }) => operation === 'create',
+        components: {
+          Cell: '/components/payload/ReportReasonCell#ReportReasonCell',
+        },
       },
     },
     {
