@@ -2330,7 +2330,7 @@ async function runReportsAndContactRegressionSuite(browser, token) {
     // 3b. Seed guest online messages (with long body + email, and without email) before list & detail checks
     const longGuestParagraph =
       `第一段：希望洽谈商务合作 ${Date.now()}，这是一段用于验证后台工单详情卡正文完整展开的长文本内容。` +
-      `\n第二段：请确保长正文自然撑开，不截断、不出现内部滚动条，且剥离【在线留言·合作咨询】称呼与邮箱拼接前缀。` +
+      `\n第二段：请确保长正文自然撑开，不截断、不出现内部滚动条，且头部拼接前缀已被剥离。` +
       `\n第三段：感谢团队支持，期待回复！`
     const guestWithEmailRes = await fetch(`${BASE_URL}/api/reports`, {
       method: 'POST',
@@ -2546,7 +2546,7 @@ async function runReportsAndContactRegressionSuite(browser, token) {
             emailText: (emailEl?.textContent || '').trim(),
             hasCopyBtn: Boolean(copyBtn),
             bodyText,
-            hasRawHeaderPrefix: bodyText.includes('【在线留言'),
+            hasRawHeaderPrefix: bodyText.includes('【在线留言') || bodyText.includes('称呼：访客测试'),
             hasFullLongBody:
               bodyText.includes('第一段：希望洽谈商务合作') &&
               bodyText.includes('第二段：请确保长正文自然撑开') &&
