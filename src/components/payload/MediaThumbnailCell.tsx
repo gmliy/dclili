@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import type { DefaultServerCellComponentProps } from 'payload'
 import React from 'react'
 
@@ -6,6 +5,7 @@ import { getMediaUrl } from '@/lib/payload'
 import type { Media } from '@/payload-types'
 
 import { LazyAdminThumb } from './LazyAdminThumb'
+import { MediaCellAction } from './MediaCellAction'
 
 function resolveMediaThumbUrl(doc: Partial<Media> | null | undefined): string | null {
   if (!doc) return null
@@ -25,8 +25,9 @@ function resolveMediaThumbUrl(doc: Partial<Media> | null | undefined): string | 
 }
 
 export async function MediaThumbnailCell(props: DefaultServerCellComponentProps) {
-  const { rowData } = props
-  const doc = (rowData && typeof rowData === 'object' ? rowData : null) as Partial<Media> | null
+  const { collectionSlug, rowData } = props
+  const rowRecord = rowData && typeof rowData === 'object' ? (rowData as Record<string, unknown>) : null
+  const doc = rowRecord as Partial<Media> | null
   const src = resolveMediaThumbUrl(doc)
   const alt =
     (typeof doc?.alt === 'string' && doc.alt.trim()) ||
@@ -36,18 +37,16 @@ export async function MediaThumbnailCell(props: DefaultServerCellComponentProps)
 
   const thumb = <LazyAdminThumb src={src} alt={alt} width={52} height={38} />
 
-  if (id !== undefined && id !== null) {
-    return (
-      <Link
-        href={`/admin/collections/media/${id}`}
-        prefetch={false}
-        className="dc-cell-thumb-link"
-        aria-label={`编辑 ${alt}`}
-      >
-        {thumb}
-      </Link>
-    )
-  }
-
-  return thumb
+  return (
+    <MediaCellAction
+      ariaLabel={alt}
+      className="dc-cell-thumb-link"
+      collectionSlug={collectionSlug || 'media'}
+      docId={id}
+      rowData={rowRecord}
+      title={alt}
+    >
+      {thumb}
+    </MediaCellAction>
+  )
 }

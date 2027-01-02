@@ -1393,6 +1393,20 @@
       &:hover {
         opacity: 0.9;
       }
+
+      .pill {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        color: inherit !important;
+        font-size: inherit !important;
+        font-weight: inherit !important;
+        line-height: inherit !important;
+      }
     }
   }
 
@@ -1414,6 +1428,20 @@
 
       &:hover {
         opacity: 0.9;
+      }
+
+      .pill {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        color: inherit !important;
+        font-size: inherit !important;
+        font-weight: inherit !important;
+        line-height: inherit !important;
       }
     }
   }
@@ -2057,6 +2085,273 @@
     max-width: 100%;
   }
 
+  button.dc-cell-drawer-select {
+    appearance: none;
+    background: transparent;
+    border: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /* 列表页「出镜模特」行内快捷设置 */
+  .dc-inline-model-cell {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .dc-inline-model-trigger {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 180px;
+    min-height: 30px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--dc-border);
+    background-color: var(--dc-surface);
+    color: var(--dc-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: background-color 140ms var(--dc-ease), border-color 140ms var(--dc-ease), color 140ms var(--dc-ease);
+
+    &.is-empty {
+      border-style: dashed;
+      background-color: transparent;
+      color: var(--dc-text-muted);
+      font-weight: 400;
+    }
+
+    &:hover:not(:disabled) {
+      border-style: solid;
+      border-color: var(--dc-border-strong);
+      background-color: var(--dc-surface-subtle);
+      color: var(--dc-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dc-text);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.7;
+    }
+  }
+
+  .dc-inline-model-trigger__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dc-inline-model-trigger__icon {
+    flex-shrink: 0;
+    opacity: 0.55;
+  }
+
+  .dc-inline-model-popover {
+    position: fixed;
+    z-index: 1200;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--dc-border-strong);
+    background-color: var(--dc-surface);
+    color: var(--dc-text);
+    box-shadow: var(--dc-shadow-md);
+    animation: dc-admin-fade-pop 140ms var(--dc-ease);
+    box-sizing: border-box;
+    max-width: calc(100vw - 24px);
+  }
+
+  .dc-inline-model-popover__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .dc-inline-model-popover__title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dc-text);
+  }
+
+  .dc-inline-model-popover__close {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--dc-text-muted);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--dc-border);
+      background-color: var(--dc-surface-subtle);
+      color: var(--dc-text);
+    }
+  }
+
+  .dc-inline-model-popover__input-row {
+    margin-bottom: 8px;
+  }
+
+  .dc-inline-model-popover__input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--dc-border-strong);
+    background-color: var(--dc-surface);
+    color: var(--dc-text);
+    font-size: 13.5px;
+    outline: none;
+
+    &:focus {
+      border-color: var(--dc-accent);
+      box-shadow: 0 0 0 2px rgba(128, 128, 128, 0.16);
+    }
+
+    @media (max-width: 767px) {
+      height: 40px;
+      font-size: 16px;
+    }
+  }
+
+  .dc-inline-model-popover__tags {
+    margin-bottom: 10px;
+    max-height: 112px;
+    overflow-y: auto;
+  }
+
+  .dc-inline-model-popover__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .dc-inline-model-chip {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--dc-border);
+    background-color: var(--dc-surface-subtle);
+    color: var(--dc-text);
+    font-size: 12px;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 120ms var(--dc-ease), border-color 120ms var(--dc-ease), color 120ms var(--dc-ease);
+
+    &:hover:not(:disabled) {
+      border-color: var(--dc-border-strong);
+    }
+
+    &.is-active {
+      border-color: var(--dc-accent);
+      background-color: var(--dc-accent);
+      color: var(--dc-accent-ink);
+    }
+  }
+
+  .dc-inline-model-popover__hint {
+    display: block;
+    font-size: 12px;
+    color: var(--dc-text-muted);
+    line-height: 1.4;
+  }
+
+  .dc-inline-model-popover__error {
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--theme-error-400, #dc2626);
+    background-color: var(--theme-error-100, rgba(220, 38, 38, 0.08));
+    color: var(--theme-error-600, #dc2626);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .dc-inline-model-popover__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--dc-border);
+  }
+
+  .dc-inline-model-popover__footer-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dc-inline-model-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 120ms var(--dc-ease), background-color 120ms var(--dc-ease);
+
+    &:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    &--primary {
+      border: 1px solid var(--dc-accent);
+      background-color: var(--dc-accent);
+      color: var(--dc-accent-ink);
+
+      &:hover:not(:disabled) {
+        opacity: 0.9;
+      }
+    }
+
+    &--secondary {
+      border: 1px solid var(--dc-border-strong);
+      background-color: var(--dc-surface);
+      color: var(--dc-text);
+
+      &:hover:not(:disabled) {
+        background-color: var(--dc-surface-subtle);
+      }
+    }
+
+    &--ghost {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--dc-text-muted);
+      padding: 0 6px;
+
+      &:hover:not(:disabled) {
+        color: var(--dc-text);
+        background-color: var(--dc-surface-subtle);
+      }
+    }
+  }
+
   /* 支付订单列表隐藏冗余的「新建支付订单」主按钮（订单由用户下单产生，管理员使用对账与补单） */
   body[data-admin-collection='orders'] .list-header__create-new-button {
     display: none !important;
@@ -2505,6 +2800,105 @@
     background-color: var(--dc-overlay-bg);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
+  }
+
+  /* Drawer 顶部栏与返回/关闭按钮、内部 doc-controls 吸顶与移动端适配 */
+  .drawer {
+    .doc-drawer__header,
+    .drawer__header {
+      position: sticky !important;
+      top: 0 !important;
+      z-index: 35 !important;
+      margin-top: 0 !important;
+      padding-top: 14px !important;
+      padding-bottom: 12px !important;
+      background-color: var(--dc-surface) !important;
+      border-bottom: 1px solid var(--dc-border) !important;
+    }
+
+    .doc-drawer__header-content {
+      align-items: center !important;
+      gap: 12px !important;
+    }
+
+    .doc-drawer__header-close,
+    .drawer__header__close,
+    .list-drawer__header-close {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      flex-shrink: 0 !important;
+      width: 36px !important;
+      height: 36px !important;
+      min-width: 36px !important;
+      min-height: 36px !important;
+      border-radius: 8px !important;
+      border: 1px solid var(--dc-border-strong) !important;
+      background-color: var(--dc-surface) !important;
+      color: var(--dc-text) !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      cursor: pointer !important;
+      transition: background-color 140ms var(--dc-ease), border-color 140ms var(--dc-ease) !important;
+
+      &:hover {
+        background-color: var(--dc-surface-subtle) !important;
+        border-color: var(--dc-accent) !important;
+      }
+
+      svg {
+        width: 18px !important;
+        height: 18px !important;
+      }
+    }
+
+    .doc-controls {
+      position: sticky !important;
+      top: 63px !important;
+      z-index: 25 !important;
+      margin-top: 0 !important;
+    }
+
+    @media (max-width: 767px) {
+      .drawer__content {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        border-radius: 0 !important;
+        border-left: none !important;
+        border-right: none !important;
+      }
+
+      .doc-controls {
+        top: 61px !important;
+        padding: 8px 16px !important;
+      }
+
+      .doc-controls__controls-wrapper {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        width: 100% !important;
+      }
+
+      .doc-controls__controls {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        width: 100% !important;
+
+        .form-submit {
+          flex: 1 1 auto !important;
+          margin: 0 !important;
+        }
+
+        .btn {
+          width: 100% !important;
+          min-height: 40px !important;
+          height: 40px !important;
+          border-radius: 8px !important;
+        }
+      }
+    }
   }
 
   /* Login & Auth Views */

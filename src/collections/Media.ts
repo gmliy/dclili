@@ -67,6 +67,11 @@ export const Media: CollectionConfig = {
   admin: {
     group: '媒体与分类',
     defaultColumns: ['preview', 'filename', 'alt', 'formattedFilesize', 'width', 'height', 'updatedAt'],
+    components: {
+      edit: {
+        beforeDocumentControls: ['/components/payload/FormPristineGuard#FormPristineGuard'],
+      },
+    },
   },
   access: {
     read: ({ req }) => {
@@ -222,6 +227,15 @@ export const Media: CollectionConfig = {
       admin: {
         components: {
           Cell: '/components/payload/MediaThumbnailCell#MediaThumbnailCell',
+        },
+      },
+    },
+    {
+      name: 'filename',
+      type: 'text',
+      admin: {
+        components: {
+          Cell: '/components/payload/MediaFilenameCell#MediaFilenameCell',
         },
       },
     },

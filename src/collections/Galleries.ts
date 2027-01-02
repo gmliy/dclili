@@ -56,7 +56,10 @@ export const Galleries: CollectionConfig = {
     defaultColumns: ['coverImage', 'title', 'category', 'modelName', 'imageCount', 'viewCount', 'accessLevel', 'status', 'publishedAt'],
     components: {
       edit: {
-        beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
+        beforeDocumentControls: [
+          '/components/payload/FormPristineGuard#FormPristineGuard',
+          '/components/payload/DocumentPreviewButton#DocumentPreviewButton',
+        ],
       },
     },
   },
@@ -259,6 +262,9 @@ export const Galleries: CollectionConfig = {
         position: 'sidebar',
         placeholder: '例如：林小柔（留空则按标签归类）',
         description: '填写出镜模特姓名，前台「模特专栏」将优先按此字段聚合展示',
+        components: {
+          Cell: '/components/payload/InlineModelNameCell#InlineModelNameCell',
+        },
       },
     },
     {

@@ -48,7 +48,10 @@ export const Articles: CollectionConfig = {
     defaultColumns: ['coverImage', 'title', 'category', 'viewCount', 'accessLevel', 'status', 'publishedAt'],
     components: {
       edit: {
-        beforeDocumentControls: ['/components/payload/DocumentPreviewButton#DocumentPreviewButton'],
+        beforeDocumentControls: [
+          '/components/payload/FormPristineGuard#FormPristineGuard',
+          '/components/payload/DocumentPreviewButton#DocumentPreviewButton',
+        ],
       },
     },
   },

@@ -2,9 +2,12 @@ import { UserVipExpiresCell as UserVipExpiresCell_153a7b3bc69c733a00a8ddf009d64d
 import { UserListActions as UserListActions_a2d9877182632c028027b1ccaa7678da } from '../../../components/payload/UserListActions'
 import { MediaThumbnailCell as MediaThumbnailCell_dedfd98ce9b77a300b8ed4aff264683a } from '../../../components/payload/MediaThumbnailCell'
 import { MediaFilesizeCell as MediaFilesizeCell_a3f82a81dca266d14fefd03c83ec683d } from '../../../components/payload/MediaFilesizeCell'
+import { MediaFilenameCell as MediaFilenameCell_ca8a25eaff3cf9e323929c3e02038686 } from '../../../components/payload/MediaFilenameCell'
+import { FormPristineGuard as FormPristineGuard_38abc1055c5be4541a866d8c8168b2fb } from '../../../components/payload/FormPristineGuard'
 import { TaxonomyCountCell as TaxonomyCountCell_4886e95ec1c1f24c9c9a136d093717e1 } from '../../../components/payload/TaxonomyCountCell'
 import { IsModelBadgeCell as IsModelBadgeCell_103e540894a1f040972fac8a2e28dbc7 } from '../../../components/payload/IsModelBadgeCell'
 import { ContentTitleCell as ContentTitleCell_ed770dc72ae603ae5cf3153a8ee27031 } from '../../../components/payload/ContentTitleCell'
+import { InlineModelNameCell as InlineModelNameCell_2ae35cb1e4d9d43848630b9c1868ac2b } from '../../../components/payload/InlineModelNameCell'
 import { FieldCopyAction as FieldCopyAction_c75beee68dabdbefc0bdf7a0c7c1106a } from '../../../components/payload/FieldCopyAction'
 import { ContentCoverCell as ContentCoverCell_dcd085c214f6edd1de8b4a3bb9f92365 } from '../../../components/payload/ContentCoverCell'
 import { DocumentPreviewButton as DocumentPreviewButton_ea7b6e04b831089a7f8b2942d73451c0 } from '../../../components/payload/DocumentPreviewButton'
@@ -70,9 +73,12 @@ export const importMap = {
   "/components/payload/UserListActions#UserListActions": UserListActions_a2d9877182632c028027b1ccaa7678da,
   "/components/payload/MediaThumbnailCell#MediaThumbnailCell": MediaThumbnailCell_dedfd98ce9b77a300b8ed4aff264683a,
   "/components/payload/MediaFilesizeCell#MediaFilesizeCell": MediaFilesizeCell_a3f82a81dca266d14fefd03c83ec683d,
+  "/components/payload/MediaFilenameCell#MediaFilenameCell": MediaFilenameCell_ca8a25eaff3cf9e323929c3e02038686,
+  "/components/payload/FormPristineGuard#FormPristineGuard": FormPristineGuard_38abc1055c5be4541a866d8c8168b2fb,
   "/components/payload/TaxonomyCountCell#TaxonomyCountCell": TaxonomyCountCell_4886e95ec1c1f24c9c9a136d093717e1,
   "/components/payload/IsModelBadgeCell#IsModelBadgeCell": IsModelBadgeCell_103e540894a1f040972fac8a2e28dbc7,
   "/components/payload/ContentTitleCell#ContentTitleCell": ContentTitleCell_ed770dc72ae603ae5cf3153a8ee27031,
+  "/components/payload/InlineModelNameCell#InlineModelNameCell": InlineModelNameCell_2ae35cb1e4d9d43848630b9c1868ac2b,
   "/components/payload/FieldCopyAction#FieldCopyAction": FieldCopyAction_c75beee68dabdbefc0bdf7a0c7c1106a,
   "/components/payload/ContentCoverCell#ContentCoverCell": ContentCoverCell_dcd085c214f6edd1de8b4a3bb9f92365,
   "/components/payload/DocumentPreviewButton#DocumentPreviewButton": DocumentPreviewButton_ea7b6e04b831089a7f8b2942d73451c0,

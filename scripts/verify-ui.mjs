@@ -7329,6 +7329,329 @@ async function runAdminContentRowClickAndNavRenameSuite(browser, token) {
   }
 }
 
+async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
+  console.log('\n--- Running Admin Media Drawer + No-Dirty-Leave + Inline ModelName Suite (375 & 1440) ---')
+  const urlObj = new URL(BASE_URL)
+  const adminCookie = `payload-token=${token}`
+  const adminJsonHeaders = {
+    'Content-Type': 'application/json',
+    Cookie: adminCookie,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+  }
+
+  let seededMediaId = null
+  let seededTagId = null
+  let seededGalleryId = null
+  let seededVideoId = null
+  const ts = Date.now()
+  const modelTagName = `CI模特_${String(ts).slice(-4)}`
+
+  try {
+    // 1. Seed a 1x1 PNG media doc
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII='
+    const pngBytes = Buffer.from(pngBase64, 'base64')
+    const formData = new FormData()
+    formData.append('file', new Blob([pngBytes], { type: 'image/png' }), `ci-drawer-${ts}.png`)
+    formData.append('_payload', JSON.stringify({ alt: `CI drawer media ${ts}` }))
+    const mediaRes = await fetch(`${BASE_URL}/api/media`, {
+      method: 'POST',
+      headers: { Cookie: adminCookie, Authorization: `JWT ${token}`, Origin: BASE_URL },
+      body: formData,
+    })
+    if (mediaRes.ok) {
+      const mj = await mediaRes.json().catch(() => ({}))
+      seededMediaId = mj?.doc?.id ?? mj?.id ?? null
+    }
+
+    // 2. Seed an isModel=true tag
+    const tagRes = await fetch(`${BASE_URL}/api/tags`, {
+      method: 'POST',
+      headers: adminJsonHeaders,
+      body: JSON.stringify({
+        name: modelTagName,
+        slug: `ci-model-tag-${ts}`,
+        isModel: true,
+      }),
+    })
+    if (tagRes.ok) {
+      const tj = await tagRes.json().catch(() => ({}))
+      seededTagId = tj?.doc?.id ?? tj?.id ?? null
+    }
+
+    // 3. Seed a gallery & video without modelName
+    if (seededMediaId) {
+      const gRes = await fetch(`${BASE_URL}/api/galleries`, {
+        method: 'POST',
+        headers: adminJsonHeaders,
+        body: JSON.stringify({
+          title: `CI InlineModel Gallery ${ts}`,
+          slug: `ci-inline-model-gallery-${ts}`,
+          galleryType: 'photo',
+          status: 'published',
+          accessLevel: 'public',
+          coverImage: seededMediaId,
+          images: [{ image: seededMediaId }],
+        }),
+      })
+      if (gRes.ok) {
+        const gj = await gRes.json().catch(() => ({}))
+        seededGalleryId = gj?.doc?.id ?? gj?.id ?? null
+      }
+    }
+
+    const vRes = await fetch(`${BASE_URL}/api/videos`, {
+      method: 'POST',
+      headers: adminJsonHeaders,
+      body: JSON.stringify({
+        title: `CI InlineModel Video ${ts}`,
+        slug: `ci-inline-model-video-${ts}`,
+        videoUrl: 'https://example.com/ci-inline-model.mp4',
+        status: 'published',
+        accessLevel: 'public',
+        ...(seededMediaId ? { coverImage: seededMediaId } : {}),
+      }),
+    })
+    if (vRes.ok) {
+      const vj = await vRes.json().catch(() => ({}))
+      seededVideoId = vj?.doc?.id ?? vj?.id ?? null
+    }
+
+    const viewports = [
+      { label: '375x812', width: 375, height: 812, isMobile: true },
+      { label: '1440x900', width: 1440, height: 900, isMobile: false },
+    ]
+
+    for (const vp of viewports) {
+      const context = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        isMobile: vp.isMobile,
+        hasTouch: vp.isMobile,
+      })
+      await context.addCookies([
+        {
+          name: 'payload-token',
+          value: token,
+          domain: urlObj.hostname,
+          path: '/',
+          httpOnly: true,
+        },
+      ])
+      const page = await context.newPage()
+      try {
+        // --- A. Open /admin/collections/galleries/create, do NOT modify anything, leave -> no unsaved modal ---
+        await page.goto(`${BASE_URL}/admin/collections/galleries/create`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 30000,
+        })
+        await page.waitForSelector('form[data-form-ready="true"]', { timeout: 15000 }).catch(() => null)
+        await page.waitForTimeout(700)
+
+        // Click breadcrumb or header link to /admin/collections/galleries
+        const leaveLink = page.locator('a[href="/admin/collections/galleries"]').first()
+        if ((await leaveLink.count()) > 0) {
+          await leaveLink.click({ force: true })
+          await page.waitForTimeout(800)
+          const leaveModalVisible = await page
+            .locator('.confirmation-modal__wrapper, [id="leave-without-saving"]')
+            .isVisible()
+            .catch(() => false)
+          const bodyText = await page.evaluate(() => document.body.innerText || '')
+          const hasLeaveCopy =
+            bodyText.includes('放弃未保存的更改') || bodyText.includes('离开而不保存')
+          const currentUrl = page.url()
+          if (!leaveModalVisible && !hasLeaveCopy && /\/admin\/collections\/galleries\/?$/.test(currentUrl)) {
+            pass(`[${vp.label}] Leaving untouched galleries/create shows no unsaved-changes modal`, currentUrl)
+          } else {
+            fail(
+              `[${vp.label}] Leaving untouched galleries/create shows no unsaved-changes modal`,
+              `modalVisible=${leaveModalVisible}, hasLeaveCopy=${hasLeaveCopy}, url=${currentUrl}`,
+            )
+          }
+        } else {
+          fail(`[${vp.label}] Find galleries list link on galleries/create`, 'a[href="/admin/collections/galleries"] not found')
+        }
+
+        // --- B. Media ListDrawer selection on videos/create (and Upload Drawer close button check) ---
+        await page.goto(`${BASE_URL}/admin/collections/videos/create`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 30000,
+        })
+        await page.waitForSelector('form[data-form-ready="true"]', { timeout: 15000 }).catch(() => null)
+        await page.waitForTimeout(400)
+
+        const chooseBtn = page.locator('#field-coverImage .upload__listToggler').first()
+        await chooseBtn.scrollIntoViewIfNeeded().catch(() => {})
+        await chooseBtn.click()
+        await page.waitForSelector('.drawer--is-open [data-dc-media-select]', { timeout: 15000 }).catch(() => null)
+        await page.waitForTimeout(300)
+
+        // Check drawer "新建" button has no double-nested pill border/bg
+        const createPillStyle = await page.evaluate(() => {
+          const pill = document.querySelector('.drawer--is-open .list-header__create-new-button .pill')
+          if (!pill) return null
+          const cs = window.getComputedStyle(pill)
+          return {
+            bg: cs.backgroundColor,
+            borderTopWidth: cs.borderTopWidth,
+          }
+        })
+        if (!createPillStyle || (createPillStyle.borderTopWidth === '0px' && createPillStyle.bg === 'rgba(0, 0, 0, 0)')) {
+          pass(`[${vp.label}] ListDrawer create-new button has no double-nested pill box`, JSON.stringify(createPillStyle))
+        } else {
+          fail(`[${vp.label}] ListDrawer create-new button has no double-nested pill box`, JSON.stringify(createPillStyle))
+        }
+
+        // Select seeded media (or first available media select button)
+        const targetSelect = seededMediaId
+          ? page.locator(`.drawer--is-open [data-dc-media-select="${seededMediaId}"]`).first()
+          : page.locator('.drawer--is-open [data-dc-media-select]').first()
+        const selectBtn = (await targetSelect.count()) > 0
+          ? targetSelect
+          : page.locator('.drawer--is-open [data-dc-media-select]').first()
+
+        if ((await selectBtn.count()) > 0) {
+          await selectBtn.click()
+          await page.waitForTimeout(800)
+          const drawerStillOpen = await page.locator('.drawer--is-open').count()
+          const coverPopulated = await page
+            .locator('#field-coverImage .upload-relationship-details, #field-coverImage .file-details, #field-coverImage .thumbnail')
+            .count()
+          if (drawerStillOpen === 0 && coverPopulated > 0) {
+            pass(
+              `[${vp.label}] Media ListDrawer selection fills coverImage and closes drawer`,
+              `drawerOpen=${drawerStillOpen}, coverPopulated=${coverPopulated}`,
+            )
+          } else {
+            fail(
+              `[${vp.label}] Media ListDrawer selection fills coverImage and closes drawer`,
+              `drawerOpen=${drawerStillOpen}, coverPopulated=${coverPopulated}`,
+            )
+          }
+        } else {
+          fail(`[${vp.label}] Media ListDrawer rendered selectable media cells`, 'no [data-dc-media-select] found')
+        }
+
+        // --- C. Inline modelName editing on galleries & videos list views ---
+        const inlineTargets = [
+          { slug: 'galleries', docId: seededGalleryId, expectedModel: vp.isMobile ? modelTagName : `${modelTagName}_自定义` },
+          { slug: 'videos', docId: seededVideoId, expectedModel: modelTagName },
+        ].filter((t) => Boolean(t.docId))
+
+        for (const target of inlineTargets) {
+          const listUrl = `${BASE_URL}/admin/collections/${target.slug}`
+          await page.goto(listUrl, { waitUntil: 'domcontentloaded', timeout: 30000 })
+          await page.waitForSelector(`[data-dc-inline-model-trigger="1"][data-doc-id="${target.docId}"]`, {
+            timeout: 15000,
+          }).catch(() => null)
+          await page.waitForTimeout(300)
+
+          const trigger = page
+            .locator(`[data-dc-inline-model-trigger="1"][data-doc-id="${target.docId}"]`)
+            .first()
+          if ((await trigger.count()) === 0) {
+            fail(`[${vp.label}] ${target.slug} inline modelName trigger rendered`, `docId=${target.docId}`)
+            continue
+          }
+
+          await trigger.scrollIntoViewIfNeeded().catch(() => {})
+          await trigger.click()
+          await page.waitForSelector('[data-dc-inline-model-popover="1"]', { timeout: 8000 }).catch(() => null)
+          await page.waitForTimeout(400)
+
+          const popInfo = await page.evaluate((vw) => {
+            const pop = document.querySelector('[data-dc-inline-model-popover="1"]')
+            if (!pop) return null
+            const r = pop.getBoundingClientRect()
+            return {
+              left: Math.round(r.left),
+              right: Math.round(r.right),
+              top: Math.round(r.top),
+              bottom: Math.round(r.bottom),
+              fitsViewport: r.left >= 0 && r.right <= vw + 1,
+            }
+          }, vp.width)
+
+          const stayedOnList = new RegExp(`/admin/collections/${target.slug}/?$`).test(page.url())
+          if (stayedOnList && popInfo && popInfo.fitsViewport) {
+            pass(
+              `[${vp.label}] ${target.slug} inline modelName popover opens without navigation & fits viewport`,
+              JSON.stringify(popInfo),
+            )
+          } else {
+            fail(
+              `[${vp.label}] ${target.slug} inline modelName popover opens without navigation & fits viewport`,
+              `url=${page.url()}, pop=${JSON.stringify(popInfo)}`,
+            )
+            continue
+          }
+
+          if (target.expectedModel === modelTagName) {
+            const chip = page
+              .locator('[data-dc-inline-model-chips="1"] button', { hasText: modelTagName })
+              .first()
+            if ((await chip.count()) > 0) {
+              await chip.click()
+            } else {
+              await page.locator('[data-dc-inline-model-input="1"]').fill(target.expectedModel)
+            }
+          } else {
+            await page.locator('[data-dc-inline-model-input="1"]').fill(target.expectedModel)
+          }
+
+          await page.locator('[data-dc-inline-model-save="1"]').click()
+          await page.waitForFunction(
+            () => !document.querySelector('[data-dc-inline-model-popover="1"]'),
+            { timeout: 10000 },
+          ).catch(() => null)
+          await page.waitForTimeout(300)
+
+          // Reload page and verify persistence
+          await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 })
+          await page.waitForSelector(`[data-dc-inline-model-trigger="1"][data-doc-id="${target.docId}"]`, {
+            timeout: 15000,
+          }).catch(() => null)
+          const persistedText = (
+            await page
+              .locator(`[data-dc-inline-model-trigger="1"][data-doc-id="${target.docId}"]`)
+              .first()
+              .innerText()
+              .catch(() => '')
+          ).trim()
+
+          if (persistedText === target.expectedModel) {
+            pass(
+              `[${vp.label}] ${target.slug} inline modelName persisted after reload`,
+              `modelName="${persistedText}"`,
+            )
+          } else {
+            fail(
+              `[${vp.label}] ${target.slug} inline modelName persisted after reload`,
+              `expected="${target.expectedModel}", got="${persistedText}"`,
+            )
+          }
+        }
+      } finally {
+        await context.close()
+      }
+    }
+  } finally {
+    if (seededGalleryId) {
+      await fetch(`${BASE_URL}/api/galleries/${seededGalleryId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
+    if (seededVideoId) {
+      await fetch(`${BASE_URL}/api/videos/${seededVideoId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
+    if (seededTagId) {
+      await fetch(`${BASE_URL}/api/tags/${seededTagId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
+    if (seededMediaId) {
+      await fetch(`${BASE_URL}/api/media/${seededMediaId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
     await runSecurityAndPerfRegressionSuite(browser, token)
@@ -7338,6 +7661,7 @@ async function runAdminContentRowClickAndNavRenameSuite(browser, token) {
     await runAdminPolishAndGuardsSuite(browser, token)
     await runReportsAndContactRegressionSuite(browser, token)
     await runAdminContentRowClickAndNavRenameSuite(browser, token)
+    await runAdminEditDrawerAndInlineModelSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {
