@@ -17,6 +17,7 @@ import {
   getPublishedWhere,
   getSiteSettings,
 } from '@/lib/payload'
+import { parseModelAliases } from '@/lib/modelNames'
 import { preloadChannelFirstLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
 import { buildPageMetadata } from '@/lib/seo'
@@ -149,24 +150,54 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       getCachedTags().catch(() => [] as Tag[]),
     ])
     const lowerKeyword = keyword.toLowerCase()
-    let matchedTagIds: number[]
-    if (cachedTags.length > 0 && cachedTags.length < 100) {
-      matchedTagIds = cachedTags
-        .filter((t) => (t.name || '').toLowerCase().includes(lowerKeyword))
+    let matchedTags: Tag[]
+    if (cachedTags.length > 0 && cachedTags.length < 500) {
+      matchedTags = cachedTags
+        .filter((t) => {
+          if ((t.name || '').toLowerCase().includes(lowerKeyword)) return true
+          if ((t.slug || '').toLowerCase().includes(lowerKeyword)) return true
+          return parseModelAliases(t.aliases).some((alias) => alias.toLowerCase().includes(lowerKeyword))
+        })
         .slice(0, 20)
-        .map((t) => t.id)
     } else {
       const matchedTagsRes = await payload.find({
         collection: 'tags',
-        where: { name: { contains: keyword } },
+        where: {
+          or: [
+            { name: { contains: keyword } },
+            { slug: { contains: keyword } },
+            { aliases: { contains: keyword } },
+          ],
+        },
         limit: 20,
         pagination: false,
         depth: 0,
-        select: { id: true } as never,
+        select: { id: true, name: true, isModel: true, aliases: true } as never,
       })
-      matchedTagIds = (matchedTagsRes.docs as Tag[]).map((t) => t.id)
+      matchedTags = matchedTagsRes.docs as Tag[]
     }
+    const matchedTagIds = matchedTags.map((t) => t.id)
     const tagOrClauses: Where[] = matchedTagIds.length > 0 ? [{ tags: { in: matchedTagIds } }] : []
+
+    // 搜主名或别名时，同时检索 modelName 命中关键词、对应主名及全部别名的作品
+    const modelTermSet = new Set<string>([keyword.toLowerCase()])
+    const modelSearchTerms: string[] = [keyword]
+    for (const tag of matchedTags) {
+      if (!tag.isModel) continue
+      const candidates = [tag.name, ...parseModelAliases(tag.aliases)]
+      for (const candidate of candidates) {
+        const clean = (candidate || '').trim()
+        if (!clean) continue
+        const key = clean.toLowerCase()
+        if (!modelTermSet.has(key)) {
+          modelTermSet.add(key)
+          modelSearchTerms.push(clean)
+        }
+      }
+    }
+    const modelNameOrClauses: Where[] = modelSearchTerms.map((term) => ({
+      modelName: { contains: term },
+    }))
 
     const videoWhere: Where = {
       and: [
@@ -175,6 +206,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           or: [
             { title: { contains: keyword } },
             { description: { contains: keyword } },
+            ...modelNameOrClauses,
             ...tagOrClauses,
           ],
         },
@@ -187,6 +219,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           or: [
             { title: { contains: keyword } },
             { description: { contains: keyword } },
+            ...modelNameOrClauses,
             ...tagOrClauses,
           ],
         },

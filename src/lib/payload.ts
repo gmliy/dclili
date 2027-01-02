@@ -1149,11 +1149,11 @@ export const getCachedTags = cache(async (): Promise<Tag[]> => {
     const payload = await getPayloadClient()
     const res = await payload.find({
       collection: 'tags',
-      limit: 100,
+      limit: 500,
       pagination: false,
       sort: 'name',
       depth: 0,
-      select: { name: true, slug: true, description: true } as never,
+      select: { name: true, slug: true, description: true, isModel: true, aliases: true } as never,
     })
     return res.docs as Tag[]
   }, { staleWhileRevalidateMs: 300_000 })

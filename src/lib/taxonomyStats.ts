@@ -1,3 +1,4 @@
+import { buildModelAliasRegistry, normalizeModelName, resolveModelNames } from '@/lib/modelNames'
 import { getDisplayName, getMediaUrl, getPayloadClient, getPublishedWhere, resolveAccessLevel } from '@/lib/payload'
 import {
   getTaxonomyStatsEntry,
@@ -582,7 +583,7 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
 }
 
 export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
-  return withStatsCache('gallery-models-stats-v2', async () => {
+  return withStatsCache('gallery-models-stats-v3', async () => {
     const byName = new Map<
       string,
       {
@@ -593,11 +594,69 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
         setsCount: number
         photosCount: number
         coverMediaId: number | null
+        coverLatestMs: number
       }
     >()
 
-    let sqlDone = false
     const payload = await getPayloadClient()
+    const modelTagsRes = await payload.find({
+      collection: 'tags',
+      where: { isModel: { equals: true } },
+      limit: 500,
+      pagination: false,
+      depth: 0,
+      select: { name: true, slug: true, description: true, isModel: true, aliases: true } as never,
+    })
+    const modelTags = modelTagsRes.docs as Tag[]
+    const registry = buildModelAliasRegistry(modelTags)
+    const tagMap = new Map<number, Tag>()
+    for (const t of modelTags) {
+      if (t.isModel) tagMap.set(t.id, t)
+    }
+
+    const upsertModel = (params: {
+      rawName: string
+      source: 'modelName' | 'tag'
+      tagSlug?: string
+      bio?: string
+      setsCount: number
+      photosCount: number
+      coverMediaId: number | null
+      latestMs: number
+    }) => {
+      const canonical = normalizeModelName(params.rawName, registry)
+      if (!canonical) return
+      const canonicalTag = registry.tagByCanonical.get(canonical)
+      const resolvedBio =
+        (typeof params.bio === 'string' && params.bio.trim()) ||
+        (typeof canonicalTag?.description === 'string' && canonicalTag.description.trim()) ||
+        (params.source === 'modelName' ? '出镜模特写真合集' : '专题人物与标签合集')
+
+      const existing = byName.get(canonical)
+      if (existing) {
+        if (params.source === 'modelName') existing.source = 'modelName'
+        if (!existing.tagSlug && params.tagSlug) existing.tagSlug = params.tagSlug
+        existing.setsCount += params.setsCount
+        existing.photosCount += params.photosCount
+        if (params.coverMediaId && (!existing.coverMediaId || params.latestMs > existing.coverLatestMs)) {
+          existing.coverMediaId = params.coverMediaId
+          existing.coverLatestMs = params.latestMs
+        }
+      } else {
+        byName.set(canonical, {
+          name: canonical,
+          source: params.source,
+          tagSlug: params.tagSlug || (typeof canonicalTag?.slug === 'string' ? canonicalTag.slug : ''),
+          bio: resolvedBio,
+          setsCount: params.setsCount,
+          photosCount: params.photosCount,
+          coverMediaId: params.coverMediaId,
+          coverLatestMs: params.coverMediaId ? params.latestMs : -1,
+        })
+      }
+    }
+
+    let sqlDone = false
     const dbWithPool = payload.db as PgPoolLike
     if (dbWithPool?.pool?.query) {
       try {
@@ -608,7 +667,8 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
           dbWithPool.pool.query(
             `SELECT BTRIM("model_name") AS "modelName",
                     COUNT(*)::bigint AS "setsCount",
-                    COALESCE(SUM(CASE WHEN "image_count" > 0 THEN "image_count" ELSE 0 END), 0)::bigint AS "photosCount"
+                    COALESCE(SUM(CASE WHEN "image_count" > 0 THEN "image_count" ELSE 0 END), 0)::bigint AS "photosCount",
+                    MAX(COALESCE("published_at", "created_at")) AS "latestAt"
              FROM "galleries"
              WHERE NULLIF(BTRIM("model_name"), '') IS NOT NULL AND ${pubCond}
              GROUP BY BTRIM("model_name")`,
@@ -616,7 +676,8 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
           dbWithPool.pool.query(
             `SELECT DISTINCT ON (BTRIM("model_name"))
                     BTRIM("model_name") AS "modelName",
-                    "cover_image_id"
+                    "cover_image_id",
+                    COALESCE("published_at", "created_at") AS "latestAt"
              FROM "galleries"
              WHERE NULLIF(BTRIM("model_name"), '') IS NOT NULL AND "cover_image_id" IS NOT NULL AND ${pubCond}
              ORDER BY BTRIM("model_name"), COALESCE("published_at", "created_at") DESC, "id" DESC`,
@@ -626,7 +687,8 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
                     t."slug" AS "tagSlug",
                     COALESCE(t."description", '') AS "tagDesc",
                     COUNT(DISTINCT g."id")::bigint AS "setsCount",
-                    COALESCE(SUM(CASE WHEN g."image_count" > 0 THEN g."image_count" ELSE 0 END), 0)::bigint AS "photosCount"
+                    COALESCE(SUM(CASE WHEN g."image_count" > 0 THEN g."image_count" ELSE 0 END), 0)::bigint AS "photosCount",
+                    MAX(COALESCE(g."published_at", g."created_at")) AS "latestAt"
              FROM "galleries_rels" r
              INNER JOIN "galleries" g ON g."id" = r."parent_id"
              INNER JOIN "tags" t ON t."id" = r."tags_id"
@@ -639,7 +701,8 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
           dbWithPool.pool.query(
             `SELECT DISTINCT ON (t."name")
                     t."name" AS "tagName",
-                    g."cover_image_id"
+                    g."cover_image_id",
+                    COALESCE(g."published_at", g."created_at") AS "latestAt"
              FROM "galleries_rels" r
              INNER JOIN "galleries" g ON g."id" = r."parent_id"
              INNER JOIN "tags" t ON t."id" = r."tags_id"
@@ -652,31 +715,46 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
           ),
         ])
 
-        for (const r of namedAggRes.rows || []) {
-          const name = typeof r.modelName === 'string' ? r.modelName.trim() : ''
-          if (!name) continue
-          byName.set(name, {
-            name,
-            source: 'modelName',
-            tagSlug: '',
-            bio: '出镜模特写真合集',
-            setsCount: Number(r.setsCount ?? 0) || 0,
-            photosCount: Number(r.photosCount ?? 0) || 0,
-            coverMediaId: null,
-          })
-        }
+        const namedCoverMap = new Map<string, { coverId: number; latestMs: number }>()
         for (const r of namedCoversRes.rows || []) {
-          const name = typeof r.modelName === 'string' ? r.modelName.trim() : ''
-          const row = name ? byName.get(name) : undefined
+          const raw = typeof r.modelName === 'string' ? r.modelName.trim() : ''
           const cid = Number(r.cover_image_id ?? 0)
-          if (row && cid > 0) row.coverMediaId = cid
+          const latestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          if (raw && cid > 0) {
+            namedCoverMap.set(raw, { coverId: cid, latestMs: Number.isFinite(latestMs) ? latestMs : 0 })
+          }
         }
 
-        const tagCoverMap = new Map<string, number>()
+        for (const r of namedAggRes.rows || []) {
+          const raw = typeof r.modelName === 'string' ? r.modelName.trim() : ''
+          if (!raw) continue
+          const setsCount = Number(r.setsCount ?? 0) || 0
+          const photosCount = Number(r.photosCount ?? 0) || 0
+          const coverInfo = namedCoverMap.get(raw)
+          const rowLatestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          const latestMs = coverInfo?.latestMs ?? (Number.isFinite(rowLatestMs) ? rowLatestMs : 0)
+
+          const names = resolveModelNames(raw, registry)
+          for (const canonical of names) {
+            upsertModel({
+              rawName: canonical,
+              source: 'modelName',
+              setsCount,
+              photosCount,
+              coverMediaId: coverInfo?.coverId ?? null,
+              latestMs,
+            })
+          }
+        }
+
+        const tagCoverMap = new Map<string, { coverId: number; latestMs: number }>()
         for (const r of tagCoversRes.rows || []) {
           const name = typeof r.tagName === 'string' ? r.tagName.trim() : ''
           const cid = Number(r.cover_image_id ?? 0)
-          if (name && cid > 0) tagCoverMap.set(name, cid)
+          const latestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          if (name && cid > 0) {
+            tagCoverMap.set(name, { coverId: cid, latestMs: Number.isFinite(latestMs) ? latestMs : 0 })
+          }
         }
 
         for (const r of tagAggRes.rows || []) {
@@ -685,23 +763,19 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
           if (!name || !slug) continue
           const setsCount = Number(r.setsCount ?? 0) || 0
           const photosCount = Number(r.photosCount ?? 0) || 0
-          const coverId = tagCoverMap.get(name) ?? null
-          const existing = byName.get(name)
-          if (existing) {
-            existing.setsCount += setsCount
-            existing.photosCount += photosCount
-            if (!existing.coverMediaId && coverId) existing.coverMediaId = coverId
-          } else {
-            byName.set(name, {
-              name,
-              source: 'tag',
-              tagSlug: slug,
-              bio: (typeof r.tagDesc === 'string' && r.tagDesc.trim()) || '专题人物与标签合集',
-              setsCount,
-              photosCount,
-              coverMediaId: coverId,
-            })
-          }
+          const coverInfo = tagCoverMap.get(name)
+          const rowLatestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          const latestMs = coverInfo?.latestMs ?? (Number.isFinite(rowLatestMs) ? rowLatestMs : 0)
+          upsertModel({
+            rawName: name,
+            source: 'tag',
+            tagSlug: slug,
+            bio: typeof r.tagDesc === 'string' ? r.tagDesc : '',
+            setsCount,
+            photosCount,
+            coverMediaId: coverInfo?.coverId ?? null,
+            latestMs,
+          })
         }
         sqlDone = true
       } catch {
@@ -710,46 +784,28 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
     }
 
     if (!sqlDone) {
-      const tagsRes = await payload.find({
-        collection: 'tags',
-        limit: 500,
-        pagination: false,
-        depth: 0,
-        select: { name: true, slug: true, description: true, isModel: true } as never,
-      })
-      const tagMap = new Map<number, Tag>()
-      for (const t of tagsRes.docs as Tag[]) {
-        if (!t.isModel) continue
-        tagMap.set(t.id, t)
-      }
-
       await forEachPublishedPage<Gallery>(
         'galleries',
         {
           sort: '-publishedAt',
-          select: { modelName: true, tags: true, coverImage: true, imageCount: true },
+          select: { modelName: true, tags: true, coverImage: true, imageCount: true, publishedAt: true, createdAt: true },
         },
         (docs) => {
           for (const g of docs) {
             const coverId = extractRelationId(g.coverImage)
             const photos = typeof g.imageCount === 'number' && g.imageCount > 0 ? g.imageCount : 0
-            const rawModel = typeof g.modelName === 'string' ? g.modelName.trim() : ''
-            if (rawModel) {
-              const existing = byName.get(rawModel)
-              if (existing) {
-                existing.source = 'modelName'
-                existing.setsCount += 1
-                existing.photosCount += photos
-                if (!existing.coverMediaId && coverId) existing.coverMediaId = coverId
-              } else {
-                byName.set(rawModel, {
-                  name: rawModel,
+            const rawTs = g.publishedAt || g.createdAt
+            const latestMs = rawTs ? new Date(rawTs).getTime() : 0
+            const resolvedNames = resolveModelNames(g.modelName, registry)
+            if (resolvedNames.length > 0) {
+              for (const canonical of resolvedNames) {
+                upsertModel({
+                  rawName: canonical,
                   source: 'modelName',
-                  tagSlug: '',
-                  bio: '出镜模特写真合集',
                   setsCount: 1,
                   photosCount: photos,
                   coverMediaId: coverId,
+                  latestMs: Number.isFinite(latestMs) ? latestMs : 0,
                 })
               }
               continue
@@ -758,22 +814,16 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
             for (const tagId of extractRelationIds(g.tags)) {
               const tag = tagMap.get(tagId)
               if (!tag?.name || !tag.slug) continue
-              const existing = byName.get(tag.name)
-              if (existing) {
-                existing.setsCount += 1
-                existing.photosCount += photos
-                if (!existing.coverMediaId && coverId) existing.coverMediaId = coverId
-              } else {
-                byName.set(tag.name, {
-                  name: tag.name,
-                  source: 'tag',
-                  tagSlug: tag.slug,
-                  bio: tag.description?.trim() || '专题人物与标签合集',
-                  setsCount: 1,
-                  photosCount: photos,
-                  coverMediaId: coverId,
-                })
-              }
+              upsertModel({
+                rawName: tag.name,
+                source: 'tag',
+                tagSlug: tag.slug,
+                bio: tag.description?.trim() || '专题人物与标签合集',
+                setsCount: 1,
+                photosCount: photos,
+                coverMediaId: coverId,
+                latestMs: Number.isFinite(latestMs) ? latestMs : 0,
+              })
             }
           }
         },
@@ -811,7 +861,7 @@ export async function getGalleryModelsStats(): Promise<GalleryModelStat[]> {
 }
 
 export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
-  return withStatsCache('video-models-stats-v2', async () => {
+  return withStatsCache('video-models-stats-v3', async () => {
     const byName = new Map<
       string,
       {
@@ -822,12 +872,80 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
         videosCount: number
         totalViews: number
         latestDuration: string
+        latestDurationMs: number
         coverMediaId: number | null
+        coverLatestMs: number
       }
     >()
 
-    let sqlDone = false
     const payload = await getPayloadClient()
+    const modelTagsRes = await payload.find({
+      collection: 'tags',
+      where: { isModel: { equals: true } },
+      limit: 500,
+      pagination: false,
+      depth: 0,
+      select: { name: true, slug: true, description: true, isModel: true, aliases: true } as never,
+    })
+    const modelTags = modelTagsRes.docs as Tag[]
+    const registry = buildModelAliasRegistry(modelTags)
+    const tagMap = new Map<number, Tag>()
+    for (const t of modelTags) {
+      if (t.isModel) tagMap.set(t.id, t)
+    }
+
+    const upsertVideoModel = (params: {
+      rawName: string
+      source: 'modelName' | 'tag'
+      tagSlug?: string
+      bio?: string
+      videosCount: number
+      totalViews: number
+      duration?: string
+      durationMs: number
+      coverMediaId: number | null
+      coverMs: number
+    }) => {
+      const canonical = normalizeModelName(params.rawName, registry)
+      if (!canonical) return
+      const canonicalTag = registry.tagByCanonical.get(canonical)
+      const resolvedBio =
+        (typeof params.bio === 'string' && params.bio.trim()) ||
+        (typeof canonicalTag?.description === 'string' && canonicalTag.description.trim()) ||
+        (params.source === 'modelName' ? '出镜模特影像合集' : '专题人物与标签合集')
+      const cleanDuration = typeof params.duration === 'string' && params.duration.trim() ? params.duration.trim() : ''
+
+      const existing = byName.get(canonical)
+      if (existing) {
+        if (params.source === 'modelName') existing.source = 'modelName'
+        if (!existing.tagSlug && params.tagSlug) existing.tagSlug = params.tagSlug
+        existing.videosCount += params.videosCount
+        existing.totalViews += params.totalViews
+        if (cleanDuration && (existing.latestDuration === '—' || params.durationMs > existing.latestDurationMs)) {
+          existing.latestDuration = cleanDuration
+          existing.latestDurationMs = params.durationMs
+        }
+        if (params.coverMediaId && (!existing.coverMediaId || params.coverMs > existing.coverLatestMs)) {
+          existing.coverMediaId = params.coverMediaId
+          existing.coverLatestMs = params.coverMs
+        }
+      } else {
+        byName.set(canonical, {
+          name: canonical,
+          source: params.source,
+          tagSlug: params.tagSlug || (typeof canonicalTag?.slug === 'string' ? canonicalTag.slug : ''),
+          bio: resolvedBio,
+          videosCount: params.videosCount,
+          totalViews: params.totalViews,
+          latestDuration: cleanDuration || '—',
+          latestDurationMs: cleanDuration ? params.durationMs : -1,
+          coverMediaId: params.coverMediaId,
+          coverLatestMs: params.coverMediaId ? params.coverMs : -1,
+        })
+      }
+    }
+
+    let sqlDone = false
     const dbWithPool = payload.db as PgPoolLike
     if (dbWithPool?.pool?.query) {
       try {
@@ -847,7 +965,8 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
             dbWithPool.pool.query(
               `SELECT DISTINCT ON (BTRIM("model_name"))
                       BTRIM("model_name") AS "modelName",
-                      "duration"
+                      "duration",
+                      COALESCE("published_at", "created_at") AS "latestAt"
                FROM "videos"
                WHERE NULLIF(BTRIM("model_name"), '') IS NOT NULL AND ${pubCond}
                ORDER BY BTRIM("model_name"), COALESCE("published_at", "created_at") DESC, "id" DESC`,
@@ -855,7 +974,8 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
             dbWithPool.pool.query(
               `SELECT DISTINCT ON (BTRIM("model_name"))
                       BTRIM("model_name") AS "modelName",
-                      "cover_image_id"
+                      "cover_image_id",
+                      COALESCE("published_at", "created_at") AS "latestAt"
                FROM "videos"
                WHERE NULLIF(BTRIM("model_name"), '') IS NOT NULL AND "cover_image_id" IS NOT NULL AND ${pubCond}
                ORDER BY BTRIM("model_name"), COALESCE("published_at", "created_at") DESC, "id" DESC`,
@@ -878,7 +998,8 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
             dbWithPool.pool.query(
               `SELECT DISTINCT ON (t."name")
                       t."name" AS "tagName",
-                      v."duration"
+                      v."duration",
+                      COALESCE(v."published_at", v."created_at") AS "latestAt"
                FROM "videos_rels" r
                INNER JOIN "videos" v ON v."id" = r."parent_id"
                INNER JOIN "tags" t ON t."id" = r."tags_id"
@@ -891,7 +1012,8 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
             dbWithPool.pool.query(
               `SELECT DISTINCT ON (t."name")
                       t."name" AS "tagName",
-                      v."cover_image_id"
+                      v."cover_image_id",
+                      COALESCE(v."published_at", v."created_at") AS "latestAt"
                FROM "videos_rels" r
                INNER JOIN "videos" v ON v."id" = r."parent_id"
                INNER JOIN "tags" t ON t."id" = r."tags_id"
@@ -904,46 +1026,66 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
             ),
           ])
 
-        for (const r of namedAggRes.rows || []) {
-          const name = typeof r.modelName === 'string' ? r.modelName.trim() : ''
-          if (!name) continue
-          byName.set(name, {
-            name,
-            source: 'modelName',
-            tagSlug: '',
-            bio: '出镜模特影像合集',
-            videosCount: Number(r.videosCount ?? 0) || 0,
-            totalViews: Number(r.totalViews ?? 0) || 0,
-            latestDuration: '—',
-            coverMediaId: null,
-          })
-        }
+        const namedLatestMap = new Map<string, { duration: string; latestMs: number }>()
         for (const r of namedLatestRes.rows || []) {
-          const name = typeof r.modelName === 'string' ? r.modelName.trim() : ''
-          const row = name ? byName.get(name) : undefined
-          if (row && typeof r.duration === 'string' && r.duration.trim()) {
-            row.latestDuration = r.duration.trim()
+          const raw = typeof r.modelName === 'string' ? r.modelName.trim() : ''
+          const duration = typeof r.duration === 'string' ? r.duration.trim() : ''
+          const latestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          if (raw) {
+            namedLatestMap.set(raw, { duration, latestMs: Number.isFinite(latestMs) ? latestMs : 0 })
           }
-        }
-        for (const r of namedCoversRes.rows || []) {
-          const name = typeof r.modelName === 'string' ? r.modelName.trim() : ''
-          const row = name ? byName.get(name) : undefined
-          const cid = Number(r.cover_image_id ?? 0)
-          if (row && cid > 0) row.coverMediaId = cid
         }
 
-        const tagDurationMap = new Map<string, string>()
-        for (const r of tagLatestRes.rows || []) {
-          const name = typeof r.tagName === 'string' ? r.tagName.trim() : ''
-          if (name && typeof r.duration === 'string' && r.duration.trim()) {
-            tagDurationMap.set(name, r.duration.trim())
+        const namedCoverMap = new Map<string, { coverId: number; latestMs: number }>()
+        for (const r of namedCoversRes.rows || []) {
+          const raw = typeof r.modelName === 'string' ? r.modelName.trim() : ''
+          const cid = Number(r.cover_image_id ?? 0)
+          const latestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          if (raw && cid > 0) {
+            namedCoverMap.set(raw, { coverId: cid, latestMs: Number.isFinite(latestMs) ? latestMs : 0 })
           }
         }
-        const tagCoverMap = new Map<string, number>()
+
+        for (const r of namedAggRes.rows || []) {
+          const raw = typeof r.modelName === 'string' ? r.modelName.trim() : ''
+          if (!raw) continue
+          const videosCount = Number(r.videosCount ?? 0) || 0
+          const totalViews = Number(r.totalViews ?? 0) || 0
+          const latestInfo = namedLatestMap.get(raw)
+          const coverInfo = namedCoverMap.get(raw)
+
+          const names = resolveModelNames(raw, registry)
+          for (const canonical of names) {
+            upsertVideoModel({
+              rawName: canonical,
+              source: 'modelName',
+              videosCount,
+              totalViews,
+              duration: latestInfo?.duration,
+              durationMs: latestInfo?.latestMs ?? 0,
+              coverMediaId: coverInfo?.coverId ?? null,
+              coverMs: coverInfo?.latestMs ?? 0,
+            })
+          }
+        }
+
+        const tagDurationMap = new Map<string, { duration: string; latestMs: number }>()
+        for (const r of tagLatestRes.rows || []) {
+          const name = typeof r.tagName === 'string' ? r.tagName.trim() : ''
+          const duration = typeof r.duration === 'string' ? r.duration.trim() : ''
+          const latestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          if (name && duration) {
+            tagDurationMap.set(name, { duration, latestMs: Number.isFinite(latestMs) ? latestMs : 0 })
+          }
+        }
+        const tagCoverMap = new Map<string, { coverId: number; latestMs: number }>()
         for (const r of tagCoversRes.rows || []) {
           const name = typeof r.tagName === 'string' ? r.tagName.trim() : ''
           const cid = Number(r.cover_image_id ?? 0)
-          if (name && cid > 0) tagCoverMap.set(name, cid)
+          const latestMs = r.latestAt ? new Date(String(r.latestAt)).getTime() : 0
+          if (name && cid > 0) {
+            tagCoverMap.set(name, { coverId: cid, latestMs: Number.isFinite(latestMs) ? latestMs : 0 })
+          }
         }
 
         for (const r of tagAggRes.rows || []) {
@@ -952,26 +1094,20 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
           if (!name || !slug) continue
           const videosCount = Number(r.videosCount ?? 0) || 0
           const totalViews = Number(r.totalViews ?? 0) || 0
-          const coverId = tagCoverMap.get(name) ?? null
-          const duration = tagDurationMap.get(name) || '—'
-          const existing = byName.get(name)
-          if (existing) {
-            existing.videosCount += videosCount
-            existing.totalViews += totalViews
-            if (!existing.coverMediaId && coverId) existing.coverMediaId = coverId
-            if (existing.latestDuration === '—' && duration !== '—') existing.latestDuration = duration
-          } else {
-            byName.set(name, {
-              name,
-              source: 'tag',
-              tagSlug: slug,
-              bio: (typeof r.tagDesc === 'string' && r.tagDesc.trim()) || '专题人物与标签合集',
-              videosCount,
-              totalViews,
-              latestDuration: duration,
-              coverMediaId: coverId,
-            })
-          }
+          const coverInfo = tagCoverMap.get(name)
+          const durInfo = tagDurationMap.get(name)
+          upsertVideoModel({
+            rawName: name,
+            source: 'tag',
+            tagSlug: slug,
+            bio: typeof r.tagDesc === 'string' ? r.tagDesc : '',
+            videosCount,
+            totalViews,
+            duration: durInfo?.duration,
+            durationMs: durInfo?.latestMs ?? 0,
+            coverMediaId: coverInfo?.coverId ?? null,
+            coverMs: coverInfo?.latestMs ?? 0,
+          })
         }
         sqlDone = true
       } catch {
@@ -980,47 +1116,30 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
     }
 
     if (!sqlDone) {
-      const tagsRes = await payload.find({
-        collection: 'tags',
-        limit: 500,
-        pagination: false,
-        depth: 0,
-        select: { name: true, slug: true, description: true, isModel: true } as never,
-      })
-      const tagMap = new Map<number, Tag>()
-      for (const t of tagsRes.docs as Tag[]) {
-        if (!t.isModel) continue
-        tagMap.set(t.id, t)
-      }
-
       await forEachPublishedPage<Video>(
         'videos',
         {
           sort: '-publishedAt',
-          select: { modelName: true, tags: true, coverImage: true, viewCount: true, duration: true },
+          select: { modelName: true, tags: true, coverImage: true, viewCount: true, duration: true, publishedAt: true, createdAt: true },
         },
         (docs) => {
           for (const v of docs) {
             const coverId = extractRelationId(v.coverImage)
             const views = Number(v.viewCount ?? 0)
-            const rawModel = typeof v.modelName === 'string' ? v.modelName.trim() : ''
-            if (rawModel) {
-              const existing = byName.get(rawModel)
-              if (existing) {
-                existing.source = 'modelName'
-                existing.videosCount += 1
-                existing.totalViews += views
-                if (!existing.coverMediaId && coverId) existing.coverMediaId = coverId
-              } else {
-                byName.set(rawModel, {
-                  name: rawModel,
+            const rawTs = v.publishedAt || v.createdAt
+            const latestMs = rawTs ? new Date(rawTs).getTime() : 0
+            const resolvedNames = resolveModelNames(v.modelName, registry)
+            if (resolvedNames.length > 0) {
+              for (const canonical of resolvedNames) {
+                upsertVideoModel({
+                  rawName: canonical,
                   source: 'modelName',
-                  tagSlug: '',
-                  bio: '出镜模特影像合集',
                   videosCount: 1,
                   totalViews: views,
-                  latestDuration: v.duration || '—',
+                  duration: v.duration || '',
+                  durationMs: Number.isFinite(latestMs) ? latestMs : 0,
                   coverMediaId: coverId,
+                  coverMs: Number.isFinite(latestMs) ? latestMs : 0,
                 })
               }
               continue
@@ -1029,23 +1148,18 @@ export async function getVideoModelsStats(): Promise<VideoModelStat[]> {
             for (const tagId of extractRelationIds(v.tags)) {
               const tag = tagMap.get(tagId)
               if (!tag?.name || !tag.slug) continue
-              const existing = byName.get(tag.name)
-              if (existing) {
-                existing.videosCount += 1
-                existing.totalViews += views
-                if (!existing.coverMediaId && coverId) existing.coverMediaId = coverId
-              } else {
-                byName.set(tag.name, {
-                  name: tag.name,
-                  source: 'tag',
-                  tagSlug: tag.slug,
-                  bio: tag.description?.trim() || '专题人物与标签合集',
-                  videosCount: 1,
-                  totalViews: views,
-                  latestDuration: v.duration || '—',
-                  coverMediaId: coverId,
-                })
-              }
+              upsertVideoModel({
+                rawName: tag.name,
+                source: 'tag',
+                tagSlug: tag.slug,
+                bio: tag.description?.trim() || '专题人物与标签合集',
+                videosCount: 1,
+                totalViews: views,
+                duration: v.duration || '',
+                durationMs: Number.isFinite(latestMs) ? latestMs : 0,
+                coverMediaId: coverId,
+                coverMs: Number.isFinite(latestMs) ? latestMs : 0,
+              })
             }
           }
         },

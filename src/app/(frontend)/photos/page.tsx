@@ -16,6 +16,7 @@ import {
   getServerUrl,
   getSiteSettings,
 } from '@/lib/payload'
+import { buildModelAliasRegistry, getModelMatchTerms } from '@/lib/modelNames'
 import { preloadGalleryCardLcp } from '@/lib/lcpPreload'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
 import { getCategoryChannelStats, getTagChannelStats } from '@/lib/taxonomyStats'
@@ -59,24 +60,23 @@ export default async function PhotosPage({ searchParams }: PhotosPageProps) {
     access: accessRaw,
     page: pageStr,
   } = await searchParams
-  const activeModel = modelRaw?.trim().slice(0, 60) || undefined
+  const activeModel = modelRaw?.trim().slice(0, 200) || undefined
   const currentPage = Math.max(1, Number.parseInt(pageStr || '1', 10) || 1)
   const { mode: activeSort, field: sortField } = resolveSort(sortRaw)
   const activeAccess = resolveAccess(accessRaw)
   const isDefaultCacheable = currentPage <= 3 && !activeModel
-  const fetchPhotosData = (catId?: number, tagId?: number, modelTagId?: number) => {
+  const fetchPhotosData = (catId?: number, tagId?: number, modelTagId?: number, modelTerms?: string[]) => {
     const loadPhotos = async () => {
       const conditions: Where[] = [getPublishedWhere()]
       if (catId) conditions.push({ categories: { in: [catId] } })
       if (tagId) conditions.push({ tags: { in: [tagId] } })
       if (activeModel) {
+        const terms = modelTerms && modelTerms.length > 0 ? modelTerms : [activeModel]
+        const modelOr: Where[] = terms.map((term) => ({ modelName: { contains: term } }))
         if (modelTagId) {
-          conditions.push({
-            or: [{ modelName: { equals: activeModel } }, { tags: { in: [modelTagId] } }],
-          })
-        } else {
-          conditions.push({ modelName: { equals: activeModel } })
+          modelOr.push({ tags: { in: [modelTagId] } })
         }
+        conditions.push(modelOr.length === 1 ? modelOr[0] : { or: modelOr })
       }
       const accessWhere = buildAccessFilterWhere(activeAccess)
       if (accessWhere) conditions.push(accessWhere)
@@ -137,8 +137,12 @@ export default async function PhotosPage({ searchParams }: PhotosPageProps) {
       }
     }
     const tagId = matchedTagDoc?.id
-    const modelTagId = activeModel ? tags.find((t) => t.name === activeModel)?.id : undefined
-    galleriesRes = await fetchPhotosData(catId, tagId, modelTagId)
+    const aliasRegistry = activeModel ? buildModelAliasRegistry(tags) : undefined
+    const modelMatch = activeModel ? getModelMatchTerms(activeModel, aliasRegistry) : undefined
+    const modelTagId = activeModel
+      ? modelMatch?.matchedTag?.id ?? tags.find((t) => t.name === (modelMatch?.canonical || activeModel))?.id
+      : undefined
+    galleriesRes = await fetchPhotosData(catId, tagId, modelTagId, modelMatch?.terms)
   }
 
   const matchedCategory = categorySlug ? categories.find((c) => c.slug === categorySlug) : undefined

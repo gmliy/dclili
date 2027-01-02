@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { parseModelAliases } from '@/lib/modelNames'
 import { getCachedTags, getPayloadClient, getPublishedWhere } from '@/lib/payload'
 import { checkRateLimit } from '@/lib/rateLimit'
 import { getCachedOrCompute } from '@/lib/runtimeCache'
@@ -57,47 +58,72 @@ export async function GET(request: Request) {
     const [payload, cachedTags] = await Promise.all([getPayloadClient(), getCachedTags()])
     const publishedWhere = getPublishedWhere()
     const lowerKeyword = keyword.toLowerCase()
-    const useCachedTags = cachedTags.length < 100
+    const useCachedTags = cachedTags.length < 500
 
-    const [tagsRes, videosRes, galleriesRes, articlesRes] = await Promise.all([
-      useCachedTags
-        ? Promise.resolve({
-            docs: cachedTags
-              .filter(
-                (t) =>
-                  t.name.toLowerCase().includes(lowerKeyword) ||
-                  (t.slug && t.slug.toLowerCase().includes(lowerKeyword)),
-              )
-              .slice(0, 6),
-          })
-        : payload.find({
-            collection: 'tags',
-            where: { or: [{ name: { contains: keyword } }, { slug: { contains: keyword } }] },
-            limit: 6,
-            pagination: false,
-            depth: 0,
-            select: { name: true, slug: true } as never,
-          }),
+    const tagsRes = useCachedTags
+      ? {
+          docs: cachedTags
+            .filter(
+              (t) =>
+                t.name.toLowerCase().includes(lowerKeyword) ||
+                (t.slug && t.slug.toLowerCase().includes(lowerKeyword)) ||
+                parseModelAliases(t.aliases).some((alias) => alias.toLowerCase().includes(lowerKeyword)),
+            )
+            .slice(0, 6),
+        }
+      : await payload.find({
+          collection: 'tags',
+          where: {
+            or: [
+              { name: { contains: keyword } },
+              { slug: { contains: keyword } },
+              { aliases: { contains: keyword } },
+            ],
+          },
+          limit: 6,
+          pagination: false,
+          depth: 0,
+          select: { name: true, slug: true, isModel: true, aliases: true } as never,
+        })
+
+    const matchedTagDocs = tagsRes.docs as Tag[]
+    const modelTermSet = new Set<string>([lowerKeyword])
+    const modelTerms: string[] = [keyword]
+    for (const tag of matchedTagDocs) {
+      if (!tag.isModel) continue
+      for (const candidate of [tag.name, ...parseModelAliases(tag.aliases)]) {
+        const clean = (candidate || '').trim()
+        if (!clean) continue
+        const key = clean.toLowerCase()
+        if (!modelTermSet.has(key)) {
+          modelTermSet.add(key)
+          modelTerms.push(clean)
+        }
+      }
+    }
+    const modelOrClauses = modelTerms.map((term) => ({ modelName: { contains: term } }))
+
+    const [videosRes, galleriesRes, articlesRes] = await Promise.all([
       payload.find({
         collection: 'videos',
         where: {
-          and: [publishedWhere, { title: { contains: keyword } }],
+          and: [publishedWhere, { or: [{ title: { contains: keyword } }, ...modelOrClauses] }],
         },
         sort: '-viewCount',
         limit: 4,
         pagination: false,
-          depth: 0,
+        depth: 0,
         select: { title: true, slug: true } as never,
       }),
       payload.find({
         collection: 'galleries',
         where: {
-          and: [publishedWhere, { title: { contains: keyword } }],
+          and: [publishedWhere, { or: [{ title: { contains: keyword } }, ...modelOrClauses] }],
         },
         sort: '-viewCount',
         limit: 4,
         pagination: false,
-          depth: 0,
+        depth: 0,
         select: { title: true, slug: true, galleryType: true } as never,
       }),
       payload.find({
@@ -108,12 +134,12 @@ export async function GET(request: Request) {
         sort: '-viewCount',
         limit: 3,
         pagination: false,
-          depth: 0,
+        depth: 0,
         select: { title: true, slug: true } as never,
       }),
     ])
 
-    const tags: SearchSuggestTag[] = (tagsRes.docs as Tag[]).map((t) => ({
+    const tags: SearchSuggestTag[] = matchedTagDocs.map((t) => ({
       id: t.id,
       name: t.name,
       slug: t.slug,

@@ -7330,7 +7330,7 @@ async function runAdminContentRowClickAndNavRenameSuite(browser, token) {
 }
 
 async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
-  console.log('\n--- Running Admin Media Drawer + No-Dirty-Leave + Inline ModelName Suite (375 & 1440) ---')
+  console.log('\n--- Running Admin Media Drawer + Checkbox Clip + Inline Multi-Model & Alias Merge Suite (375 & 1440) ---')
   const urlObj = new URL(BASE_URL)
   const adminCookie = `payload-token=${token}`
   const adminJsonHeaders = {
@@ -7342,10 +7342,17 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
 
   let seededMediaId = null
   let seededTagId = null
+  let seededTagBId = null
   let seededGalleryId = null
+  let seededAliasGalleryId = null
   let seededVideoId = null
   const ts = Date.now()
-  const modelTagName = `CI模特_${String(ts).slice(-4)}`
+  const suffix = String(ts).slice(-4)
+  const modelTagName = `CI王馨瑶_${suffix}`
+  const modelTagAlias = `CIYanni_${suffix}`
+  const modelTagBName = `CI安然_${suffix}`
+  const modelTagBSlug = `ci-anran-${ts}`
+  const customModelCName = `CI小可_${suffix}`
 
   try {
     // 1. Seed a 1x1 PNG media doc
@@ -7365,14 +7372,15 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
       seededMediaId = mj?.doc?.id ?? mj?.id ?? null
     }
 
-    // 2. Seed an isModel=true tag
+    // 2. Seed two isModel=true tags (one with aliases, one for pinyin/slug search)
     const tagRes = await fetch(`${BASE_URL}/api/tags`, {
       method: 'POST',
       headers: adminJsonHeaders,
       body: JSON.stringify({
         name: modelTagName,
-        slug: `ci-model-tag-${ts}`,
+        slug: `ci-wangxinyao-${ts}`,
         isModel: true,
+        aliases: `${modelTagAlias}、王馨瑶Yanni_${suffix}`,
       }),
     })
     if (tagRes.ok) {
@@ -7380,7 +7388,21 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
       seededTagId = tj?.doc?.id ?? tj?.id ?? null
     }
 
-    // 3. Seed a gallery & video without modelName
+    const tagBRes = await fetch(`${BASE_URL}/api/tags`, {
+      method: 'POST',
+      headers: adminJsonHeaders,
+      body: JSON.stringify({
+        name: modelTagBName,
+        slug: modelTagBSlug,
+        isModel: true,
+      }),
+    })
+    if (tagBRes.ok) {
+      const tbj = await tagBRes.json().catch(() => ({}))
+      seededTagBId = tbj?.doc?.id ?? tbj?.id ?? null
+    }
+
+    // 3. Seed a gallery & video without modelName, plus an alias-named gallery for alias merge verification
     if (seededMediaId) {
       const gRes = await fetch(`${BASE_URL}/api/galleries`, {
         method: 'POST',
@@ -7398,6 +7420,25 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
       if (gRes.ok) {
         const gj = await gRes.json().catch(() => ({}))
         seededGalleryId = gj?.doc?.id ?? gj?.id ?? null
+      }
+
+      const gAliasRes = await fetch(`${BASE_URL}/api/galleries`, {
+        method: 'POST',
+        headers: adminJsonHeaders,
+        body: JSON.stringify({
+          title: `CI Alias Gallery ${ts}`,
+          slug: `ci-alias-gallery-${ts}`,
+          galleryType: 'photo',
+          modelName: modelTagAlias,
+          status: 'published',
+          accessLevel: 'public',
+          coverImage: seededMediaId,
+          images: [{ image: seededMediaId }],
+        }),
+      })
+      if (gAliasRes.ok) {
+        const gaj = await gAliasRes.json().catch(() => ({}))
+        seededAliasGalleryId = gaj?.doc?.id ?? gaj?.id ?? null
       }
     }
 
@@ -7476,6 +7517,44 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
           fail(`[${vp.label}] Find galleries list link on galleries/create`, '.step-nav a[href="/admin/collections/galleries"] not found')
         }
 
+        // --- A2. First-column selection checkbox must NOT be clipped on videos/galleries/articles list views ---
+        for (const colSlug of ['videos', 'galleries', 'articles']) {
+          await page.goto(`${BASE_URL}/admin/collections/${colSlug}`, {
+            waitUntil: 'domcontentloaded',
+            timeout: 30000,
+          })
+          await page.waitForSelector('.table-wrap table', { timeout: 15000 }).catch(() => null)
+          await page.waitForTimeout(250)
+
+          const cbCheck = await page.evaluate(() => {
+            const wrap = document.querySelector('.table-wrap')
+            const tableBox = document.querySelector('.collection-list .table')
+            const headCb = document.querySelector('#heading-_select .checkbox-input__input, #heading-_select input[type="checkbox"]')
+            const rowCb = document.querySelector('td.cell-_select .checkbox-input__input, td.cell-_select input[type="checkbox"]')
+            if (!wrap || !headCb) return { found: false }
+            const wrapRect = wrap.getBoundingClientRect()
+            const headRect = headCb.getBoundingClientRect()
+            const rowRect = rowCb ? rowCb.getBoundingClientRect() : null
+            const tableLeft = tableBox ? Math.round(tableBox.getBoundingClientRect().left) : null
+            return {
+              found: true,
+              wrapLeft: Math.round(wrapRect.left),
+              tableLeft,
+              headLeft: Math.round(headRect.left),
+              headWidth: Math.round(headRect.width),
+              rowLeft: rowRect ? Math.round(rowRect.left) : null,
+              rowWidth: rowRect ? Math.round(rowRect.width) : null,
+              headInside: headRect.left >= wrapRect.left + 1 && headRect.right <= wrapRect.right && headRect.width >= 14,
+              rowInside: !rowRect || (rowRect.left >= wrapRect.left + 1 && rowRect.right <= wrapRect.right && rowRect.width >= 14),
+            }
+          })
+          if (cbCheck.found && cbCheck.headInside && cbCheck.rowInside) {
+            pass(`[${vp.label}] ${colSlug} list first-column checkbox is unclipped inside table-wrap`, JSON.stringify(cbCheck))
+          } else {
+            fail(`[${vp.label}] ${colSlug} list first-column checkbox is unclipped inside table-wrap`, JSON.stringify(cbCheck))
+          }
+        }
+
         // --- B. Media ListDrawer selection on videos/create (and Upload Drawer close button check) ---
         await page.goto(`${BASE_URL}/admin/collections/videos/create`, {
           waitUntil: 'domcontentloaded',
@@ -7536,10 +7615,27 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
           fail(`[${vp.label}] Media ListDrawer rendered selectable media cells`, 'no [data-dc-media-select] found')
         }
 
-        // --- C. Inline modelName editing on galleries & videos list views ---
+        // --- C. Inline multi-model selector with Chinese / pinyin / alias search + persistence ---
         const inlineTargets = [
-          { slug: 'galleries', docId: seededGalleryId, expectedModel: vp.isMobile ? modelTagName : `${modelTagName}_自定义` },
-          { slug: 'videos', docId: seededVideoId, expectedModel: modelTagName },
+          {
+            slug: 'galleries',
+            docId: seededGalleryId,
+            steps: [
+              { type: 'alias', query: modelTagAlias, expectOption: modelTagName },
+              { type: 'pinyin', query: 'cianran', expectOption: modelTagBName },
+              { type: 'create', query: customModelCName },
+            ],
+            expectedModel: `${modelTagName}、${modelTagBName}、${customModelCName}`,
+          },
+          {
+            slug: 'videos',
+            docId: seededVideoId,
+            steps: [
+              { type: 'chinese', query: modelTagName, expectOption: modelTagName },
+              { type: 'chinese', query: modelTagBName, expectOption: modelTagBName },
+            ],
+            expectedModel: `${modelTagName}、${modelTagBName}`,
+          },
         ].filter((t) => Boolean(t.docId))
 
         for (const target of inlineTargets) {
@@ -7565,6 +7661,7 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
 
           const popInfo = await page.evaluate((vw) => {
             const pop = document.querySelector('[data-dc-inline-model-popover="1"]')
+            const hasOldWall = Boolean(document.querySelector('[data-dc-inline-model-chips="1"]'))
             if (!pop) return null
             const r = pop.getBoundingClientRect()
             return {
@@ -7573,36 +7670,55 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
               top: Math.round(r.top),
               bottom: Math.round(r.bottom),
               fitsViewport: r.left >= 0 && r.right <= vw + 1,
+              hasOldWall,
             }
           }, vp.width)
 
           const stayedOnList = new RegExp(`^/admin/collections/${target.slug}/?$`).test(
             new URL(page.url()).pathname,
           )
-          if (stayedOnList && popInfo && popInfo.fitsViewport) {
+          if (stayedOnList && popInfo && popInfo.fitsViewport && !popInfo.hasOldWall) {
             pass(
-              `[${vp.label}] ${target.slug} inline modelName popover opens without navigation & fits viewport`,
+              `[${vp.label}] ${target.slug} inline modelName popover opens without tag wall & fits viewport`,
               JSON.stringify(popInfo),
             )
           } else {
             fail(
-              `[${vp.label}] ${target.slug} inline modelName popover opens without navigation & fits viewport`,
+              `[${vp.label}] ${target.slug} inline modelName popover opens without tag wall & fits viewport`,
               `url=${page.url()}, pop=${JSON.stringify(popInfo)}`,
             )
             continue
           }
 
-          if (target.expectedModel === modelTagName) {
-            const chip = page
-              .locator('[data-dc-inline-model-chips="1"] button', { hasText: modelTagName })
-              .first()
-            if ((await chip.count()) > 0) {
-              await chip.click()
+          // Clear any pre-existing selections from previous viewport run
+          const existingRemoves = page.locator('[data-dc-inline-model-remove]')
+          const removeCount = await existingRemoves.count()
+          for (let i = 0; i < removeCount; i++) {
+            await page.locator('[data-dc-inline-model-remove]').first().click()
+          }
+
+          const searchInput = page.locator('[data-dc-inline-model-input="1"]')
+          for (const step of target.steps) {
+            await searchInput.fill(step.query)
+            await page.waitForTimeout(250)
+            if (step.type === 'create') {
+              const createBtn = page.locator('[data-dc-inline-model-create="1"]').first()
+              if ((await createBtn.count()) > 0) {
+                await createBtn.click()
+              } else {
+                await searchInput.press('Enter')
+              }
             } else {
-              await page.locator('[data-dc-inline-model-input="1"]').fill(target.expectedModel)
+              const opt = page.locator(`[data-dc-inline-model-option="${step.expectOption}"]`).first()
+              if ((await opt.count()) > 0) {
+                await opt.click()
+              } else {
+                fail(
+                  `[${vp.label}] ${target.slug} inline search (${step.type}) finds "${step.expectOption}"`,
+                  `query="${step.query}" not matched in dropdown`,
+                )
+              }
             }
-          } else {
-            await page.locator('[data-dc-inline-model-input="1"]').fill(target.expectedModel)
           }
 
           await page.locator('[data-dc-inline-model-save="1"]').click()
@@ -7627,12 +7743,12 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
 
           if (persistedText === target.expectedModel) {
             pass(
-              `[${vp.label}] ${target.slug} inline modelName persisted after reload`,
+              `[${vp.label}] ${target.slug} multi-model selection persisted as "${persistedText}"`,
               `modelName="${persistedText}"`,
             )
           } else {
             fail(
-              `[${vp.label}] ${target.slug} inline modelName persisted after reload`,
+              `[${vp.label}] ${target.slug} multi-model selection persisted after reload`,
               `expected="${target.expectedModel}", got="${persistedText}"`,
             )
           }
@@ -7641,15 +7757,85 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
         await context.close()
       }
     }
+
+    // --- D. Frontend model alias merge & multi-model stats + alias search verification ---
+    if (seededGalleryId && seededAliasGalleryId) {
+      const checkCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      const checkPage = await checkCtx.newPage()
+      try {
+        await checkPage.goto(`${BASE_URL}/photos/models`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await checkPage.waitForSelector('[data-testid="models-grid"]', { timeout: 15000 }).catch(() => null)
+        const modelStatsCheck = await checkPage.evaluate(
+          ({ canonicalA, aliasA, modelB, modelC }) => {
+            const cards = Array.from(document.querySelectorAll('[data-testid="model-card"]')).map((el) => ({
+              name: (el.querySelector('h2')?.textContent || '').trim(),
+              text: (el.textContent || '').trim(),
+            }))
+            const cardA = cards.find((c) => c.name === canonicalA) || null
+            const cardAlias = cards.find((c) => c.name === aliasA) || null
+            const cardB = cards.find((c) => c.name === modelB) || null
+            const cardC = cards.find((c) => c.name === modelC) || null
+            return { cardA, cardAlias, cardB, cardC }
+          },
+          { canonicalA: modelTagName, aliasA: modelTagAlias, modelB: modelTagBName, modelC: customModelCName },
+        )
+        const mergedSetsMatch = modelStatsCheck.cardA?.text.includes('2 套图集')
+        if (
+          modelStatsCheck.cardA &&
+          mergedSetsMatch &&
+          !modelStatsCheck.cardAlias &&
+          modelStatsCheck.cardB &&
+          modelStatsCheck.cardC
+        ) {
+          pass(
+            '[Frontend] /photos/models merges alias into canonical model & splits multi-model works',
+            JSON.stringify(modelStatsCheck),
+          )
+        } else {
+          fail(
+            '[Frontend] /photos/models merges alias into canonical model & splits multi-model works',
+            JSON.stringify(modelStatsCheck),
+          )
+        }
+
+        // Alias search hits canonical model's multi-model & alias works
+        await checkPage.goto(`${BASE_URL}/search?q=${encodeURIComponent(modelTagAlias)}`, {
+          waitUntil: 'domcontentloaded',
+          timeout: 30000,
+        })
+        const searchBody = await checkPage.evaluate(() => document.body.innerText || '')
+        const hitsMultiWork = searchBody.includes(`CI InlineModel Gallery ${ts}`)
+        const hitsAliasWork = searchBody.includes(`CI Alias Gallery ${ts}`)
+        if (hitsMultiWork && hitsAliasWork) {
+          pass(
+            '[Frontend] /search?q=<alias> resolves canonical model and returns both works',
+            `alias=${modelTagAlias}, hitsMulti=${hitsMultiWork}, hitsAlias=${hitsAliasWork}`,
+          )
+        } else {
+          fail(
+            '[Frontend] /search?q=<alias> resolves canonical model and returns both works',
+            `alias=${modelTagAlias}, hitsMulti=${hitsMultiWork}, hitsAlias=${hitsAliasWork}`,
+          )
+        }
+      } finally {
+        await checkCtx.close()
+      }
+    }
   } finally {
     if (seededGalleryId) {
       await fetch(`${BASE_URL}/api/galleries/${seededGalleryId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
+    if (seededAliasGalleryId) {
+      await fetch(`${BASE_URL}/api/galleries/${seededAliasGalleryId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
     }
     if (seededVideoId) {
       await fetch(`${BASE_URL}/api/videos/${seededVideoId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
     }
     if (seededTagId) {
       await fetch(`${BASE_URL}/api/tags/${seededTagId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
+    }
+    if (seededTagBId) {
+      await fetch(`${BASE_URL}/api/tags/${seededTagBId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})
     }
     if (seededMediaId) {
       await fetch(`${BASE_URL}/api/media/${seededMediaId}`, { method: 'DELETE', headers: adminJsonHeaders }).catch(() => {})

@@ -66,7 +66,7 @@ export const Videos: CollectionConfig = {
           nextData.pinOrder = Number.isFinite(parsedPinOrder) ? Math.trunc(parsedPinOrder) : 0
         }
         if ('modelName' in nextData) {
-          const trimmedModel = typeof nextData.modelName === 'string' ? nextData.modelName.trim().slice(0, 60) : ''
+          const trimmedModel = typeof nextData.modelName === 'string' ? nextData.modelName.trim().slice(0, 200) : ''
           nextData.modelName = trimmedModel || null
         }
         return nextData
@@ -189,8 +189,8 @@ export const Videos: CollectionConfig = {
       index: true,
       admin: {
         position: 'sidebar',
-        placeholder: '例如：林小柔（留空则按标签归类）',
-        description: '填写出镜模特姓名，前台「模特专栏」将优先按此字段聚合展示',
+        placeholder: '例如：陆萱萱、安然（多人用顿号分隔，留空按标签归类）',
+        description: '填写出镜模特姓名（支持顿号分隔多位模特），前台「模特专栏」将自动拆分并按别名归并统计',
         components: {
           Cell: '/components/payload/InlineModelNameCell#InlineModelNameCell',
         },

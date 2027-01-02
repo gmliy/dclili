@@ -71,6 +71,16 @@ export const Tags: CollectionConfig = {
       },
     },
     {
+      name: 'aliases',
+      label: '别名 / 曾用名',
+      type: 'text',
+      admin: {
+        condition: (data) => Boolean(data?.isModel),
+        placeholder: '例如：Yanni、王馨瑶Yanni',
+        description: '支持顿号或逗号分隔多个别名（如「Yanni、王馨瑶Yanni」），全站将自动归并到主名下统计与搜索',
+      },
+    },
+    {
       name: 'contentCount',
       label: '关联内容数',
       type: 'ui',

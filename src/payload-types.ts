@@ -79,6 +79,7 @@ export interface Tag {
   slug: string
   description?: string | null
   isModel?: boolean | null
+  aliases?: string | null
   updatedAt: string
   createdAt: string
 }
