@@ -302,16 +302,22 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
     description: category.description || `浏览「${category.name}」栏目下的全部内容`,
     path: catPath,
     items: [
-      ...videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
       ...galleries.map((g) => ({ name: g.title, path: `/photos/${encodeURIComponent(g.slug)}` })),
+      ...videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
       ...articles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
     ],
     baseUrl: serverUrl,
   })
   preloadChannelFirstLcp({
-    video: activeTab === 'all' || activeTab === 'videos' ? videos[0] : undefined,
     gallery: activeTab === 'all' || activeTab === 'galleries' ? galleries[0] : undefined,
-    article: activeTab === 'all' || activeTab === 'articles' ? articles[0] : undefined,
+    video:
+      activeTab === 'videos' || (activeTab === 'all' && galleries.length === 0)
+        ? videos[0]
+        : undefined,
+    article:
+      activeTab === 'articles' || (activeTab === 'all' && galleries.length === 0 && videos.length === 0)
+        ? articles[0]
+        : undefined,
   })
 
   const activeChannelTotalPages =
@@ -485,9 +491,38 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
         />
       ) : (
         <div className="space-y-12">
+          {/* 精选写真区：全部概览最多 10 条（5 列满 2 行），单频道每页 20 条 */}
+          {(activeTab === 'all' || activeTab === 'galleries') && galleries.length > 0 && (
+            <section data-testid="category-galleries-section" className="space-y-5">
+              {activeTab === 'all' && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="section-title">
+                    写真{' '}
+                    <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
+                      {galleriesRes.totalDocs}
+                    </span>
+                  </h2>
+                  <Link
+                    prefetch={false}
+                    href={buildHref('galleries', activeSort)}
+                    className="text-[13px] font-medium transition-colors hover:text-[var(--text)]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    查看全部 →
+                  </Link>
+                </div>
+              )}
+              <MasonryGallery galleries={galleries} keyPrefix="cat-g" priorityCount={4} />
+            </section>
+          )}
+
           {/* 精选视频区：全部概览最多 8 条（4 列满 2 行），单频道每页 12 条 */}
           {(activeTab === 'all' || activeTab === 'videos') && videos.length > 0 && (
-            <section data-testid="category-videos-section" className="space-y-5">
+            <section
+              data-testid="category-videos-section"
+              className={`${activeTab === 'all' && galleries.length > 0 ? 'cv-auto border-t pt-10 ' : ''}space-y-5`}
+              style={{ borderColor: 'var(--border)' }}
+            >
               {activeTab === 'all' && (
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="section-title">
@@ -508,38 +543,14 @@ export default async function CategoryDetailPage({ params, searchParams }: Categ
               )}
               <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
                 {videos.map((v, idx) => (
-                  <VideoCard key={v.id} video={v} priority={idx === 0} eager={idx > 0 && idx < 4} />
+                  <VideoCard
+                    key={v.id}
+                    video={v}
+                    priority={galleries.length === 0 && idx === 0}
+                    eager={galleries.length === 0 && idx > 0 && idx < 4}
+                  />
                 ))}
               </div>
-            </section>
-          )}
-
-          {/* 精选写真区：全部概览最多 10 条（5 列满 2 行），单频道每页 20 条 */}
-          {(activeTab === 'all' || activeTab === 'galleries') && galleries.length > 0 && (
-            <section
-              data-testid="category-galleries-section"
-              className={`${activeTab === 'all' && videos.length > 0 ? 'cv-auto border-t pt-10 ' : ''}space-y-5`}
-              style={{ borderColor: 'var(--border)' }}
-            >
-              {activeTab === 'all' && (
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="section-title">
-                    写真{' '}
-                    <span className="tabular-nums text-xs font-normal" style={{ color: 'var(--text-muted)' }}>
-                      {galleriesRes.totalDocs}
-                    </span>
-                  </h2>
-                  <Link
-                    prefetch={false}
-                    href={buildHref('galleries', activeSort)}
-                    className="text-[13px] font-medium transition-colors hover:text-[var(--text)]"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    查看全部 →
-                  </Link>
-                </div>
-              )}
-              <MasonryGallery galleries={galleries} keyPrefix="cat-g" priorityCount={videos.length === 0 ? 4 : 0} />
             </section>
           )}
 

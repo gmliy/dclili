@@ -116,7 +116,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   ].join('|')
 
   const fetchHomeData = (matchedCatId: number | null) => {
-    const homeCacheKey = `content:home:v8:${matchedCatId ?? 'all'}:${curationSig}`
+    const homeCacheKey = `content:home:v9:${matchedCatId ?? 'all'}:${curationSig}`
     return getCachedOrCompute(homeCacheKey, 45_000, async () => {
       const matchedCategory = matchedCatId ? { id: matchedCatId } : undefined
       const baseWhere: Where = matchedCategory
@@ -154,7 +154,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         }),
         fetchVideosForList({
           where: baseWhere,
-          sort: '-viewCount',
+          sort: ['-viewCount', '-publishedAt'],
           limit: 10,
           pagination: false,
           includeAuthor: true,
@@ -168,13 +168,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         }),
         fetchGalleriesForList({
           where: baseWhere,
-          sort: '-viewCount',
+          sort: ['-viewCount', '-publishedAt'],
           limit: 14,
           pagination: false,
         }),
         fetchArticlesForList({
           where: baseWhere,
-          sort: pinnedLatestSort,
+          sort: ['-viewCount', '-publishedAt'],
           limit: 6,
           pagination: false,
         }),
@@ -307,13 +307,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     curatedArticles.push(a)
   }
 
-  // 2. 首屏主推（人工指定主推视频优先 -> 自动取置顶/最新/热门视频；无视频时回退写真/文章）
+  // 2. 首屏主推（人工指定主推视频优先 -> 浏览量降序/发布时间降序热门视频；无视频时回退写真/文章）
   const manualHeroVideo = manualHeroVideoId ? (manualVideoById.get(manualHeroVideoId) ?? null) : null
   const manualHeroGalleryList = manualHeroGalleryIds
     .map((id) => manualGalleryById.get(id))
     .filter((g): g is Gallery => Boolean(g))
 
-  const leadVideo = manualHeroVideo ?? latestVideos[0] ?? popularVideos[0] ?? null
+  const leadVideo = manualHeroVideo ?? popularVideos[0] ?? latestVideos[0] ?? null
   const spotlightGallery =
     manualHeroGalleryList[0] ?? popularGalleries[0] ?? latestGalleries[0] ?? null
   const spotlightGalleryMedia = resolveGalleryLeadMedia(spotlightGallery)
@@ -408,7 +408,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const uniqueLatestVideos = latestVideos.filter((v) => !usedVideoIds.has(v.id))
   const latestVideoGrid = trimToEvenRow(uniqueLatestVideos, 8)
 
-  // 6. 热门写真（人工指定优先 -> 热门/最新写真补齐，5 套构成 1 主推大图 + 4 张 2×2 画报节奏）
+  // 6. 热门写真（人工指定优先 -> 按浏览量/发布时间补齐，4 套竖版人像榜单卡片，手机 2×2 / 平板桌面 4 列满行）
   const hotGalleryCandidates: Gallery[] = []
   const hotSeen = new Set<number>(usedGalleryIds)
   for (const id of manualHotGalleryIds) {
@@ -422,10 +422,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     hotSeen.add(g.id)
     hotGalleryCandidates.push(g)
   }
-  const hotGalleries =
-    hotGalleryCandidates.length >= 5
-      ? hotGalleryCandidates.slice(0, 5)
-      : trimToEvenRow(hotGalleryCandidates, 4)
+  const hotGalleries = trimToEvenRow(hotGalleryCandidates, 4)
   for (const g of hotGalleries) {
     usedGalleryIds.add(g.id)
   }
@@ -512,87 +509,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </Suspense>
           )}
 
-          {/* 精选视频：3 条高热视频（平板首条通栏+下双列，桌面 3 列） */}
-          {featuredVideos.length > 0 && (
-            <section className="space-y-4 sm:space-y-5">
-              <HomeSectionHeader
-                title={`精选${videosLabel}`}
-                href={`/videos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
-                actionLabel={`全部${videosLabel}`}
-              />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
-                {featuredVideos.map((video, idx) => (
-                  <div
-                    key={`feat-v-${video.id}`}
-                    className={
-                      featuredVideos.length === 3 && idx === 0
-                        ? 'sm:col-span-2 lg:col-span-1'
-                        : undefined
-                    }
-                  >
-                    <HomeVideoCard
-                      video={video}
-                      variant="featured"
-                      sizes={
-                        featuredVideos.length === 3 && idx === 0
-                          ? '(max-width: 1024px) 100vw, 33vw'
-                          : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* 最新视频：与上方严格去重，手机/平板双列、桌面 4 列 */}
-          {latestVideoGrid.length > 0 && (
-            <section className="space-y-4 sm:space-y-5">
-              <HomeSectionHeader
-                title={`最新${videosLabel}`}
-                href={`/videos${categoryQuery}`}
-                actionLabel="查看更多"
-              />
-              <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
-                {latestVideoGrid.map((video) => (
-                  <HomeVideoCard key={`lat-v-${video.id}`} video={video} variant="grid" />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* 热门写真：1 主推画报大图 + 4 张 2×2 矩阵，打破同质竖卡堆叠 */}
-          {hotGalleries.length > 0 && (
-            <section className="space-y-4 sm:space-y-5">
-              <HomeSectionHeader
-                title={`热门${photosLabel}`}
-                href={`/photos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
-                actionLabel={`全部${photosLabel}`}
-              />
-              <HomePhotoFeature galleries={hotGalleries} />
-            </section>
-          )}
-
-          {/* 最新写真：严格 12 套，手机 2 列 / 平板 3 列 / 桌面 4 列，全视口满行零孤卡 */}
-          {latestGalleryGrid.length > 0 && (
-            <section data-testid="home-latest-photos" className="space-y-4 sm:space-y-5">
-              <HomeSectionHeader
-                title={`最新${photosLabel}`}
-                href={`/photos${categoryQuery}`}
-                actionLabel={photosCustom ? `全部${photosCustom}` : '全部图集'}
-              />
-              <div
-                data-testid="home-latest-photos-grid"
-                className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4"
-              >
-                {latestGalleryGrid.map((gallery) => (
-                  <HomePortraitTile key={`lat-g-${gallery.id}`} gallery={gallery} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* 专题精选：数据为 0 条时彻底不渲染 */}
+          {/* 编辑精选专题：数据为 0 条时彻底不渲染 */}
           {heroBanners.length > 0 && (
             <section aria-label="编辑精选专题" className="space-y-4 sm:space-y-5">
               <HomeSectionHeader title="专题精选" href="/explore" actionLabel="探索广场" />
@@ -662,6 +579,86 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     </Link>
                   )
                 })}
+              </div>
+            </section>
+          )}
+
+          {/* 热门写真：4 套竖版人像榜单卡片，手机 2×2 / 平板桌面 4 列一排 */}
+          {hotGalleries.length > 0 && (
+            <section data-testid="home-hot-photos" className="space-y-4 sm:space-y-5">
+              <HomeSectionHeader
+                title={`热门${photosLabel}`}
+                href={`/photos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
+                actionLabel={`全部${photosLabel}`}
+              />
+              <HomePhotoFeature galleries={hotGalleries} />
+            </section>
+          )}
+
+          {/* 最新写真：严格 12 套，手机 2 列 / 平板 3 列 / 桌面 4 列，全视口满行零孤卡 */}
+          {latestGalleryGrid.length > 0 && (
+            <section data-testid="home-latest-photos" className="space-y-4 sm:space-y-5">
+              <HomeSectionHeader
+                title={`最新${photosLabel}`}
+                href={`/photos${categoryQuery}`}
+                actionLabel={photosCustom ? `全部${photosCustom}` : '全部图集'}
+              />
+              <div
+                data-testid="home-latest-photos-grid"
+                className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4"
+              >
+                {latestGalleryGrid.map((gallery) => (
+                  <HomePortraitTile key={`lat-g-${gallery.id}`} gallery={gallery} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 热门视频：3 条高热视频（平板首条通栏+下双列，桌面 3 列） */}
+          {featuredVideos.length > 0 && (
+            <section data-testid="home-hot-videos" className="space-y-4 sm:space-y-5">
+              <HomeSectionHeader
+                title={`热门${videosLabel}`}
+                href={`/videos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
+                actionLabel={`全部${videosLabel}`}
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+                {featuredVideos.map((video, idx) => (
+                  <div
+                    key={`feat-v-${video.id}`}
+                    className={
+                      featuredVideos.length === 3 && idx === 0
+                        ? 'sm:col-span-2 lg:col-span-1'
+                        : undefined
+                    }
+                  >
+                    <HomeVideoCard
+                      video={video}
+                      variant="featured"
+                      sizes={
+                        featuredVideos.length === 3 && idx === 0
+                          ? '(max-width: 1024px) 100vw, 33vw'
+                          : '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 最新视频：与上方严格去重，手机/平板双列、桌面 4 列 */}
+          {latestVideoGrid.length > 0 && (
+            <section data-testid="home-latest-videos" className="space-y-4 sm:space-y-5">
+              <HomeSectionHeader
+                title={`最新${videosLabel}`}
+                href={`/videos${categoryQuery}`}
+                actionLabel="查看更多"
+              />
+              <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-4">
+                {latestVideoGrid.map((video) => (
+                  <HomeVideoCard key={`lat-v-${video.id}`} video={video} variant="grid" />
+                ))}
               </div>
             </section>
           )}

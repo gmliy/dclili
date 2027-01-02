@@ -5115,11 +5115,53 @@ async function runFrontendPolishSuite(browser, token) {
         const expectedCols = vw < 640 ? 2 : vw < 1024 ? 3 : 4
         const noOrphan = cardCount === 12 && cardCount % 2 === 0 && lastRowCount === expectedCols
 
+        const hotPhotosIdx = headings.indexOf('热门写真')
+        const latestPhotosIdx = headings.indexOf('最新写真')
+        const hotVideosIdx = headings.indexOf('热门视频')
+        const latestVideosIdx = headings.indexOf('最新视频')
+        const noOldFeaturedVideoHeading = !headings.includes('精选视频')
+        const photosBeforeVideos =
+          hotPhotosIdx >= 0 &&
+          latestPhotosIdx > hotPhotosIdx &&
+          (hotVideosIdx < 0 || latestPhotosIdx < hotVideosIdx) &&
+          (latestVideosIdx < 0 || hotVideosIdx < latestVideosIdx)
+
+        const hotCards = Array.from(document.querySelectorAll('[data-testid="home-hot-photo-card"]'))
+        const hotRanks = hotCards.map((c) => (c.querySelector('[data-testid="hot-photo-rank"]')?.textContent || '').trim())
+        const hotCardChecks = hotCards.map((card) => {
+          const media = card.querySelector('[data-testid="hot-photo-media"]')
+          const body = card.querySelector('[data-testid="hot-photo-body"]')
+          const img = media?.querySelector('img')
+          const mediaRect = media ? media.getBoundingClientRect() : null
+          const bodyRect = body ? body.getBoundingClientRect() : null
+          const hasGradient = Boolean(media && media.querySelector('[class*="bg-gradient"]'))
+          const hasOverlayText = Boolean(media && media.querySelector('h1, h2, h3, p'))
+          const objPos = img ? getComputedStyle(img).objectPosition || '' : ''
+          const objectTop = !img || objPos.includes('0%') || objPos.includes('top') || objPos.includes('50% 0%')
+          const bodyBelowMedia = Boolean(mediaRect && bodyRect && bodyRect.top >= mediaRect.bottom - 1)
+          return !hasGradient && !hasOverlayText && objectTop && bodyBelowMedia
+        })
+        const hotTops = hotCards.map((el) => Math.round(el.getBoundingClientRect().top))
+        const hotRows = Array.from(new Set(hotTops.map((t) => Math.round(t / 10)))).length
+        const expectedHotRows = vw < 768 ? 2 : 1
+        const companionHrefs = new Set(companions.map((c) => c.getAttribute('href') || ''))
+        const hotHrefs = hotCards.map((c) => c.querySelector('a')?.getAttribute('href') || '')
+        const hotNoHeroDup = hotHrefs.every((h) => h && !companionHrefs.has(h))
+        const hotPhotosOk =
+          hotCards.length === 4 &&
+          hotRanks.join(',') === '01,02,03,04' &&
+          hotCardChecks.every(Boolean) &&
+          hotRows === expectedHotRows &&
+          hotNoHeroDup
+
         return {
           ok:
             overflow <= 2 &&
             hasNewCopy &&
             !hasOldCopy &&
+            noOldFeaturedVideoHeading &&
+            photosBeforeVideos &&
+            hotPhotosOk &&
             leadNoRedundantMeta &&
             companions.length === 2 &&
             companionChecks.every((c) => c.ok) &&
@@ -5127,6 +5169,13 @@ async function runFrontendPolishSuite(browser, token) {
           overflow,
           hasNewCopy,
           hasOldCopy,
+          noOldFeaturedVideoHeading,
+          photosBeforeVideos,
+          hotPhotosOk,
+          hotRanks,
+          hotRows,
+          expectedHotRows,
+          hotNoHeroDup,
           leadNoRedundantMeta,
           companionCount: companions.length,
           companionChecks,
@@ -5229,10 +5278,15 @@ async function runFrontendPolishSuite(browser, token) {
           const expectedW = isMobileVp ? 48 : 64
           const expectedH = isMobileVp ? 64 : 84
           const thumbOk = Math.abs(rect.width - expectedW) <= 2 && Math.abs(rect.height - expectedH) <= 2
+          const galSec = document.querySelector('[data-testid="category-galleries-section"]')
+          const vidSec = document.querySelector('[data-testid="category-videos-section"]')
+          const photosBeforeVideos =
+            !galSec || !vidSec || galSec.getBoundingClientRect().top < vidSec.getBoundingClientRect().top
           return {
-            ok: !oldBanner && thumbOk && overflow <= 2,
+            ok: !oldBanner && thumbOk && photosBeforeVideos && overflow <= 2,
             thumbW: Math.round(rect.width),
             thumbH: Math.round(rect.height),
+            photosBeforeVideos,
             overflow,
           }
         }, vp.width < 640)

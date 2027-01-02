@@ -500,147 +500,108 @@ function resolveGalleryCover(gallery: Gallery) {
 export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
   if (galleries.length === 0) return null
 
-  const [lead, ...rest] = galleries
-  const useSpreadLayout = galleries.length >= 5
-
-  if (!useSpreadLayout) {
-    return (
-      <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:gap-x-4 lg:grid-cols-4">
-        {galleries.map((gallery) => (
-          <HomePortraitTile key={`hot-fb-${gallery.id}`} gallery={gallery} />
-        ))}
-      </div>
-    )
-  }
-
-  const leadInfo = resolveGalleryCover(lead)
-  const leadSrc = leadInfo.cardUrl || leadInfo.largeUrl || leadInfo.thumbUrl
-  const leadSrcSet =
-    leadInfo.cardUrl && leadInfo.largeUrl && leadInfo.cardUrl !== leadInfo.largeUrl
-      ? `${leadInfo.cardUrl} 720w, ${leadInfo.largeUrl} 1440w`
-      : undefined
-  const leadCategories = extractCategories(lead.categories)
-
   return (
     <div
       data-testid="home-photo-feature"
-      className="grid grid-cols-1 gap-3 md:grid-cols-12 md:gap-3.5"
+      className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-6 md:grid-cols-4"
     >
-      {/* 左侧主推人像画报（严格压低至不超过首屏 Hero 高度，稳住首屏主视觉重心） */}
-      <div className="md:col-span-5">
-        <Link
-          prefetch={false}
-          href={`/photos/${encodeURIComponent(lead.slug)}`}
-          className="group relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[456px] xl:h-[484px]"
-          style={{ backgroundColor: 'var(--surface-muted)' }}
-        >
-          {leadSrc ? (
-            <img
-              src={leadSrc}
-              srcSet={leadSrcSet}
-              sizes="(max-width: 768px) 100vw, 560px"
-              alt={getMediaAlt(leadInfo.coverMedia, lead.title)}
-              loading="lazy"
-              decoding="async"
-              className="media-zoom h-full w-full object-cover object-top"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
-              <Images className="h-9 w-9 opacity-30" />
+      {galleries.slice(0, 4).map((gallery, idx) => {
+        const { coverMedia, cardUrl, thumbUrl, count } = resolveGalleryCover(gallery)
+        const coverUrl = cardUrl || thumbUrl
+        const srcSet =
+          thumbUrl && cardUrl && thumbUrl !== cardUrl
+            ? `${thumbUrl} 480w, ${cardUrl} 720w`
+            : undefined
+        const categories = extractCategories(gallery.categories)
+        const rankLabel = String(idx + 1).padStart(2, '0')
+
+        return (
+          <div
+            key={`hot-tile-${gallery.id}`}
+            data-testid="home-hot-photo-card"
+            className="group relative min-w-0"
+          >
+            <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+              <WatchLaterButton targetType="galleries" targetId={gallery.id} />
             </div>
-          )}
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-
-          <div className="absolute left-3 top-3">
-            <AccessBadge doc={lead} />
-          </div>
-
-          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 sm:p-5">
-            <div className="min-w-0 space-y-1">
-              <p className="text-[11.5px] text-white/80">
-                {leadCategories[0]?.name || '热门写真'}
-                {(lead.viewCount ?? 0) > 0 && ` · ${formatCompactCount(lead.viewCount ?? 0)} 浏览`}
-              </p>
-              <h3
-                title={lead.title}
-                data-testid="card-title"
-                className="truncate tabular-nums text-[15px] font-semibold leading-[1.35] text-white sm:text-[17px]"
-              >
-                {lead.title}
-              </h3>
-            </div>
-            {leadInfo.count > 0 && (
-              <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-black/75 px-2 py-0.5 text-[11px] font-medium text-white">
-                <Images className="h-2.5 w-2.5" />
-                <span>{leadInfo.count}P</span>
-              </span>
-            )}
-          </div>
-        </Link>
-      </div>
-
-      {/* 右侧 2×2 紧凑写真矩阵：总高度与左侧严格齐平且不超过首屏 Hero */}
-      <div className="grid grid-cols-2 gap-3 md:col-span-7">
-        {rest.slice(0, 4).map((gallery) => {
-          const info = resolveGalleryCover(gallery)
-          const coverUrl = info.cardUrl || info.thumbUrl
-          const srcSet =
-            info.thumbUrl && info.cardUrl && info.thumbUrl !== info.cardUrl
-              ? `${info.thumbUrl} 480w, ${info.cardUrl} 720w`
-              : undefined
-          return (
-            <div key={`hot-tile-${gallery.id}`} className="group relative">
-              <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
-                <WatchLaterButton targetType="galleries" targetId={gallery.id} />
-              </div>
-              <Link
-                prefetch={false}
-                href={`/photos/${encodeURIComponent(gallery.slug)}`}
-                className="relative block aspect-[4/3] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] md:aspect-auto md:h-[222px] xl:h-[236px]"
+            <Link
+              prefetch={false}
+              href={`/photos/${encodeURIComponent(gallery.slug)}`}
+              className="block cursor-pointer transition-opacity active:opacity-80"
+            >
+              <div
+                data-testid="hot-photo-media"
+                className="relative aspect-[2/3] w-full overflow-hidden rounded-[8px] ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08]"
                 style={{ backgroundColor: 'var(--surface-muted)' }}
               >
                 {coverUrl ? (
                   <img
                     src={coverUrl}
                     srcSet={srcSet}
-                    sizes={srcSet ? '(max-width: 768px) 50vw, 28vw' : undefined}
-                    alt={getMediaAlt(info.coverMedia, gallery.title)}
+                    sizes={srcSet ? '(max-width: 768px) 50vw, 25vw' : undefined}
+                    alt={getMediaAlt(coverMedia, gallery.title)}
                     loading="lazy"
                     decoding="async"
                     className="media-zoom h-full w-full object-cover object-top"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="flex h-full w-full items-center justify-center"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     <Images className="h-7 w-7 opacity-30" />
                   </div>
                 )}
 
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-
                 <div className="absolute left-2 top-2 flex items-center gap-1.5">
+                  <span
+                    data-testid="hot-photo-rank"
+                    className="tabular-nums inline-flex items-center justify-center rounded-[4px] bg-neutral-950/85 px-1.5 py-0.5 text-[11px] font-semibold leading-none tracking-tight text-white shadow-xs ring-1 ring-white/15 dark:bg-white/95 dark:text-neutral-950 dark:ring-black/10"
+                  >
+                    {rankLabel}
+                  </span>
                   <AccessBadge doc={gallery} compact />
                 </div>
 
-                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 p-2.5 sm:p-3">
-                  <h3
-                    title={gallery.title}
-                    data-testid="card-title"
-                    className="min-w-0 flex-1 truncate tabular-nums text-[12.5px] font-medium leading-[1.35] text-white sm:text-[13px]"
-                  >
-                    {gallery.title}
-                  </h3>
-                  {info.count > 0 && (
-                    <span className="tabular-nums shrink-0 rounded-[4px] bg-black/75 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
-                      {info.count}P
-                    </span>
+                {count > 0 && (
+                  <span className="tabular-nums absolute bottom-2 right-2 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
+                    {count}P
+                  </span>
+                )}
+              </div>
+
+              <div data-testid="hot-photo-body" className="min-w-0 space-y-1 pt-2">
+                <h3
+                  title={gallery.title}
+                  data-testid="card-title"
+                  className="truncate tabular-nums text-[13px] font-medium leading-[1.35] transition-opacity group-hover:opacity-75 sm:text-[13.5px]"
+                  style={{ color: 'var(--text)' }}
+                >
+                  {gallery.title}
+                </h3>
+
+                <div
+                  className="flex items-center gap-x-1.5 overflow-hidden whitespace-nowrap text-[11.5px] sm:text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span className="min-w-0 truncate">{categories[0]?.name || '热门写真'}</span>
+                  {(gallery.viewCount ?? 0) > 0 && (
+                    <>
+                      <span aria-hidden="true" className="shrink-0">
+                        ·
+                      </span>
+                      <span className="tabular-nums shrink-0">
+                        {formatCompactCount(gallery.viewCount ?? 0)} 浏览
+                      </span>
+                    </>
                   )}
                 </div>
-              </Link>
-            </div>
-          )
-        })}
-      </div>
+              </div>
+            </Link>
+          </div>
+        )
+      })}
     </div>
   )
 }

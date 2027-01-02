@@ -181,7 +181,7 @@ async function fetchUsersMapByIds(ids: Iterable<number>): Promise<Map<number, Us
 async function forEachPublishedPage<T>(
   collection: 'videos' | 'galleries' | 'articles',
   options: {
-    sort?: string
+    sort?: string | string[]
     select?: Record<string, boolean>
     maxPages?: number
   },
@@ -200,7 +200,9 @@ async function forEachPublishedPage<T>(
       limit: pageSize,
       page,
       depth: 0,
-      ...(options.sort ? { sort: options.sort } : {}),
+      ...(options.sort
+        ? { sort: Array.isArray(options.sort) ? [...options.sort] : options.sort }
+        : {}),
       ...(options.select ? { select: options.select as never } : {}),
     })
     if (res.docs.length > 0) {
@@ -326,7 +328,7 @@ export async function getTagChannelStats(): Promise<TagChannelStat[]> {
 }
 
 export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> {
-  return withStatsCache('category-channel-stats', async () => {
+  return withStatsCache('category-channel-stats-v2', async () => {
     const payload = await getPayloadClient()
 
     const catsRes = await payload.find({
@@ -410,19 +412,19 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
             `SELECT DISTINCT ON (r."categories_id") r."categories_id" AS "cat_id", t."cover_image_id" AS "cover_id"
              FROM "videos_rels" r INNER JOIN "videos" t ON t."id" = r."parent_id"
              WHERE r."categories_id" IS NOT NULL AND t."cover_image_id" IS NOT NULL AND ${pubCond}
-             ORDER BY r."categories_id", COALESCE(t."published_at", t."created_at") DESC, t."id" DESC`,
+             ORDER BY r."categories_id", COALESCE(t."view_count", 0) DESC, COALESCE(t."published_at", t."created_at") DESC, t."id" DESC`,
           ),
           dbWithPool.pool.query(
             `SELECT DISTINCT ON (r."categories_id") r."categories_id" AS "cat_id", t."cover_image_id" AS "cover_id"
              FROM "galleries_rels" r INNER JOIN "galleries" t ON t."id" = r."parent_id"
              WHERE r."categories_id" IS NOT NULL AND t."cover_image_id" IS NOT NULL AND ${pubCond}
-             ORDER BY r."categories_id", COALESCE(t."published_at", t."created_at") DESC, t."id" DESC`,
+             ORDER BY r."categories_id", COALESCE(t."view_count", 0) DESC, COALESCE(t."published_at", t."created_at") DESC, t."id" DESC`,
           ),
           dbWithPool.pool.query(
             `SELECT DISTINCT ON (r."categories_id") r."categories_id" AS "cat_id", t."cover_image_id" AS "cover_id"
              FROM "articles_rels" r INNER JOIN "articles" t ON t."id" = r."parent_id"
              WHERE r."categories_id" IS NOT NULL AND t."cover_image_id" IS NOT NULL AND ${pubCond}
-             ORDER BY r."categories_id", COALESCE(t."published_at", t."created_at") DESC, t."id" DESC`,
+             ORDER BY r."categories_id", COALESCE(t."view_count", 0) DESC, COALESCE(t."published_at", t."created_at") DESC, t."id" DESC`,
           ),
         ])
         for (const r of countsRes.rows || []) {
@@ -460,7 +462,7 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
     if (!sqlCategoryAggDone) await Promise.all([
       forEachPublishedPage<Video>(
         'videos',
-        { sort: '-publishedAt', select: { categories: true, coverImage: true } },
+        { sort: ['-viewCount', '-publishedAt'], select: { categories: true, coverImage: true } },
         (docs) => {
           for (const v of docs) {
             const coverId = extractRelationId(v.coverImage)
@@ -478,7 +480,7 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
       forEachPublishedPage<Gallery>(
         'galleries',
         {
-          sort: '-publishedAt',
+          sort: ['-viewCount', '-publishedAt'],
           select: { categories: true, coverImage: true, accessLevel: true, freePreviewCount: true },
         },
         (docs) => {
@@ -503,7 +505,7 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
       ),
       forEachPublishedPage<Article>(
         'articles',
-        { sort: '-publishedAt', select: { categories: true, coverImage: true } },
+        { sort: ['-viewCount', '-publishedAt'], select: { categories: true, coverImage: true } },
         (docs) => {
           for (const a of docs) {
             const coverId = extractRelationId(a.coverImage)
@@ -521,7 +523,7 @@ export async function getCategoryChannelStats(): Promise<CategoryChannelStat[]> 
     ])
 
     for (const row of map.values()) {
-      row.coverMediaId = row.videoCoverId ?? row.galleryCoverId ?? row.articleCoverId
+      row.coverMediaId = row.galleryCoverId ?? row.videoCoverId ?? row.articleCoverId
     }
 
     // 仅对仍缺少封面的分类，按需补查对应单个历史图集的首图，避免全站 JOIN galleries_images
