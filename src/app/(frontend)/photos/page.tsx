@@ -29,9 +29,13 @@ export async function generateMetadata({ searchParams }: PhotosPageProps): Promi
   const [{ category, tag, model, sort, access, page }, settings] = await Promise.all([searchParams, getSiteSettings()])
   const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1)
   const hasFilterParams = Boolean(category || tag || model || (sort && sort !== 'latest') || (access && access !== 'all'))
+  const baseTitle = settings.seoPhotosTitle?.trim() || settings.photosLabel?.trim() || '写真'
+  const description =
+    settings.seoPhotosDescription?.trim() ||
+    '浏览全站高清人像写真与摄影图集，保留原始比例瀑布流展示，支持无损灯箱浏览。'
   return buildPageMetadata({
-    title: currentPage > 1 ? `写真 - 第 ${currentPage} 页` : '写真',
-    description: '浏览全站高清人像写真与摄影图集，保留原始比例瀑布流展示，支持无损灯箱浏览。',
+    title: currentPage > 1 ? `${baseTitle} - 第 ${currentPage} 页` : baseTitle,
+    description,
     path: currentPage > 1 ? `/photos?page=${currentPage}` : '/photos',
     ogSection: 'photosets',
     noindex: hasFilterParams,
@@ -162,10 +166,13 @@ export default async function PhotosPage({ searchParams }: PhotosPageProps) {
   preloadGalleryCardLcp(galleries[0])
   const hasFilter = Boolean(matchedCategory || matchedTag || activeModel || activeAccess !== 'all')
 
+  const settings = await getSiteSettings()
+  const photosLabel = settings.photosLabel?.trim() || '写真'
+  const baseTitle = settings.seoPhotosTitle?.trim() || settings.photosLabel?.trim() || '写真'
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
-    name: currentPage > 1 ? `写真 - 第 ${currentPage} 页` : '写真',
-    description: '高清人像写真作品集与摄影图集精选',
+    name: currentPage > 1 ? `${baseTitle} - 第 ${currentPage} 页` : baseTitle,
+    description: settings.seoPhotosDescription?.trim() || '高清人像写真作品集与摄影图集精选',
     path: currentPage > 1 ? `/photos?page=${currentPage}` : '/photos',
     items: galleries.map((g) => ({ name: g.title, path: `/photos/${encodeURIComponent(g.slug)}` })),
     baseUrl,
@@ -174,7 +181,7 @@ export default async function PhotosPage({ searchParams }: PhotosPageProps) {
   const breadcrumbItems = showBreadcrumb
     ? [
         { label: '首页', href: '/' },
-        { label: '写真', href: '/photos' },
+        { label: photosLabel, href: '/photos' },
         ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
         ...(!matchedCategory && matchedTag ? [{ label: `#${matchedTag.name}` }] : []),
       ]
@@ -190,7 +197,7 @@ export default async function PhotosPage({ searchParams }: PhotosPageProps) {
 
       <ChannelFilterHeader
         channelType="photosets"
-        title="写真"
+        title={photosLabel}
         totalDocs={galleriesRes.totalDocs}
         basePath="/photos"
         categories={visibleCategories}
@@ -221,11 +228,11 @@ export default async function PhotosPage({ searchParams }: PhotosPageProps) {
         </>
       ) : (
         <EmptyState
-          title="暂无符合条件的写真"
+          title={`暂无符合条件的${photosLabel}`}
           description={
             hasFilter
               ? '当前筛选条件下没有匹配内容，你可以清除筛选后重新浏览。'
-              : '写真频道内容正在更新中，敬请期待。'
+              : `${photosLabel}频道内容正在更新中，敬请期待。`
           }
           actionLabel={hasFilter ? '清除筛选条件' : '返回首页'}
           actionHref={hasFilter ? '/photos' : '/'}

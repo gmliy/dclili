@@ -453,6 +453,17 @@ export interface SiteSetting {
   commentBlockedWords?: string | null
   vipDailyZipDownloadLimit?: number | null
   seoHomeTitle?: string | null
+  seoPhotosTitle?: string | null
+  seoPhotosDescription?: string | null
+  seoVideosTitle?: string | null
+  seoVideosDescription?: string | null
+  seoArticlesTitle?: string | null
+  seoArticlesDescription?: string | null
+  seoSeriesTitle?: string | null
+  seoSeriesDescription?: string | null
+  photosLabel?: string | null
+  videosLabel?: string | null
+  articlesLabel?: string | null
   seoDefaultImage?: (number | null) | Media
   seoDefaultDescription?: string | null
   seoTitleSuffix?: string | null

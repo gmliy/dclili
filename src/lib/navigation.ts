@@ -36,13 +36,41 @@ export const DEFAULT_HEADER_NAV_ITEMS: NavItem[] = [
   { href: '/articles', label: '文章' },
 ]
 
+export type ChannelLabelOverrides = {
+  photos?: string
+  videos?: string
+  articles?: string
+}
+
+export function applyChannelLabelToHref(href: string, defaultLabel: string, labels?: ChannelLabelOverrides): string {
+  if (!labels) return defaultLabel
+  const key = normalizeComparableHref(href)
+  if ((key === '/photos' || key === '/photosets' || key === '/galleries') && labels.photos?.trim()) {
+    return labels.photos.trim()
+  }
+  if (key === '/videos' && labels.videos?.trim()) {
+    return labels.videos.trim()
+  }
+  if (key === '/articles' && labels.articles?.trim()) {
+    return labels.articles.trim()
+  }
+  return defaultLabel
+}
+
 /**
  * 合并默认核心频道与后台自定义导航项：
  * 始终保留核心频道（首页 / 写真 / 视频 / 文章），后台自定义项追加在其后并按链接去重。
  * 若后台自定义项与核心频道链接一致且带有子菜单，则保留其子菜单挂载到该核心频道上。
  */
-export function mergeHeaderNavItems(customItems: ReadonlyArray<NavItem>, maxItems = 12): NavItem[] {
-  const merged: NavItem[] = DEFAULT_HEADER_NAV_ITEMS.map((item) => ({ ...item }))
+export function mergeHeaderNavItems(
+  customItems: ReadonlyArray<NavItem>,
+  maxItems = 12,
+  channelLabels?: ChannelLabelOverrides,
+): NavItem[] {
+  const merged: NavItem[] = DEFAULT_HEADER_NAV_ITEMS.map((item) => ({
+    ...item,
+    label: applyChannelLabelToHref(item.href, item.label, channelLabels),
+  }))
   const indexByHref = new Map<string, number>()
   merged.forEach((item, idx) => {
     indexByHref.set(normalizeComparableHref(item.href), idx)

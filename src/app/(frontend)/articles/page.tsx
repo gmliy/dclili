@@ -19,9 +19,13 @@ export async function generateMetadata({ searchParams }: ArticlesPageProps): Pro
   const [{ category, tag, sort, access, page }, settings] = await Promise.all([searchParams, getSiteSettings()])
   const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1)
   const hasFilterParams = Boolean(category || tag || (sort && sort !== 'latest') || (access && access !== 'all'))
+  const baseTitle = settings.seoArticlesTitle?.trim() || settings.articlesLabel?.trim() || '精选文章'
+  const description =
+    settings.seoArticlesDescription?.trim() ||
+    '阅读深度图文专栏、摄影心得与独家内容解析，支持移动端舒适阅读体验。'
   return buildPageMetadata({
-    title: currentPage > 1 ? `精选文章 - 第 ${currentPage} 页` : '精选文章',
-    description: '阅读深度图文专栏、摄影心得与独家内容解析，支持移动端舒适阅读体验。',
+    title: currentPage > 1 ? `${baseTitle} - 第 ${currentPage} 页` : baseTitle,
+    description,
     path: currentPage > 1 ? `/articles?page=${currentPage}` : '/articles',
     noindex: hasFilterParams,
     follow: true,
@@ -136,10 +140,13 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
 
   preloadArticleCardLcp(articles[0]?.coverImage, 'list')
 
+  const settings = await getSiteSettings()
+  const articlesLabel = settings.articlesLabel?.trim() || '文章'
+  const baseTitle = settings.seoArticlesTitle?.trim() || settings.articlesLabel?.trim() || '精选文章'
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
-    name: currentPage > 1 ? `精选文章 - 第 ${currentPage} 页` : '精选文章',
-    description: '高级数字杂志风深度专栏、人物访谈与视觉文化观察',
+    name: currentPage > 1 ? `${baseTitle} - 第 ${currentPage} 页` : baseTitle,
+    description: settings.seoArticlesDescription?.trim() || '高级数字杂志风深度专栏、人物访谈与视觉文化观察',
     path: currentPage > 1 ? `/articles?page=${currentPage}` : '/articles',
     items: articles.map((a) => ({ name: a.title, path: `/articles/${encodeURIComponent(a.slug)}` })),
     baseUrl,
@@ -148,7 +155,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
   const breadcrumbItems = showBreadcrumb
     ? [
         { label: '首页', href: '/' },
-        { label: '文章', href: '/articles' },
+        { label: articlesLabel, href: '/articles' },
         ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
         ...(!matchedCategory && matchedTag ? [{ label: `#${matchedTag.name}` }] : []),
       ]
@@ -163,7 +170,7 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
       {showBreadcrumb && <Breadcrumb items={breadcrumbItems} currentPath="/articles" className="mb-3" />}
       <ChannelFilterHeader
         channelType="articles"
-        title="文章"
+        title={articlesLabel}
         totalDocs={articlesRes.totalDocs}
         basePath="/articles"
         categories={visibleCategories}
@@ -219,11 +226,11 @@ export default async function ArticlesPage({ searchParams }: ArticlesPageProps) 
         </div>
       ) : (
         <EmptyState
-          title="暂无符合条件的文章"
+          title={`暂无符合条件的${articlesLabel}`}
           description={
             hasFilters
-              ? '当前筛选条件下暂无内容，可清除筛选条件浏览全部精选文章。'
-              : '精选文章正在更新中，敬请期待。'
+              ? `当前筛选条件下暂无内容，可清除筛选条件浏览全部${articlesLabel}。`
+              : `${articlesLabel}正在更新中，敬请期待。`
           }
           actionLabel={hasFilters ? '清除筛选条件' : '返回首页'}
           actionHref={hasFilters ? '/articles' : '/'}

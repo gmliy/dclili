@@ -22,10 +22,12 @@ import {
 import { createPresignedS3GetUrl, isS3SignedUrlEnabled } from '@/lib/s3Presign'
 import {
   DEFAULT_MOBILE_BOTTOM_NAV_ITEMS,
+  applyChannelLabelToHref,
   mergeHeaderNavItems,
   sanitizeMobileBottomNavItems,
   sanitizeNavItems,
   type BottomNavTab,
+  type ChannelLabelOverrides,
   type NavItem,
 } from '@/lib/navigation'
 import { sanitizeHref } from '@/lib/url'
@@ -103,6 +105,17 @@ const DEFAULT_SITE_SETTINGS: SiteSetting = {
   commentBlockedWords: '',
   vipDailyZipDownloadLimit: 20,
   seoHomeTitle: '',
+  seoPhotosTitle: '',
+  seoPhotosDescription: '',
+  seoVideosTitle: '',
+  seoVideosDescription: '',
+  seoArticlesTitle: '',
+  seoArticlesDescription: '',
+  seoSeriesTitle: '',
+  seoSeriesDescription: '',
+  photosLabel: '',
+  videosLabel: '',
+  articlesLabel: '',
   seoDefaultImage: null,
   seoDefaultDescription: '',
   seoTitleSuffix: '',
@@ -332,6 +345,28 @@ async function loadSiteSettingsFromDb(epochAtStart: number): Promise<SiteSetting
           : DEFAULT_SITE_SETTINGS.vipDailyZipDownloadLimit,
       seoHomeTitle:
         typeof settings.seoHomeTitle === 'string' ? settings.seoHomeTitle : '',
+      seoPhotosTitle:
+        typeof settings.seoPhotosTitle === 'string' ? settings.seoPhotosTitle : '',
+      seoPhotosDescription:
+        typeof settings.seoPhotosDescription === 'string' ? settings.seoPhotosDescription : '',
+      seoVideosTitle:
+        typeof settings.seoVideosTitle === 'string' ? settings.seoVideosTitle : '',
+      seoVideosDescription:
+        typeof settings.seoVideosDescription === 'string' ? settings.seoVideosDescription : '',
+      seoArticlesTitle:
+        typeof settings.seoArticlesTitle === 'string' ? settings.seoArticlesTitle : '',
+      seoArticlesDescription:
+        typeof settings.seoArticlesDescription === 'string' ? settings.seoArticlesDescription : '',
+      seoSeriesTitle:
+        typeof settings.seoSeriesTitle === 'string' ? settings.seoSeriesTitle : '',
+      seoSeriesDescription:
+        typeof settings.seoSeriesDescription === 'string' ? settings.seoSeriesDescription : '',
+      photosLabel:
+        typeof settings.photosLabel === 'string' ? settings.photosLabel.trim() : '',
+      videosLabel:
+        typeof settings.videosLabel === 'string' ? settings.videosLabel.trim() : '',
+      articlesLabel:
+        typeof settings.articlesLabel === 'string' ? settings.articlesLabel.trim() : '',
       seoDefaultDescription:
         typeof settings.seoDefaultDescription === 'string' ? settings.seoDefaultDescription : '',
       seoTitleSuffix:
@@ -766,13 +801,35 @@ export function safeDecodeSlug(rawSlug: string): string | null {
   }
 }
 
+export function resolveChannelLabels(settings: Partial<SiteSetting>): {
+  photos: string
+  videos: string
+  articles: string
+  overrides: ChannelLabelOverrides
+} {
+  const photosCustom = typeof settings.photosLabel === 'string' ? settings.photosLabel.trim() : ''
+  const videosCustom = typeof settings.videosLabel === 'string' ? settings.videosLabel.trim() : ''
+  const articlesCustom = typeof settings.articlesLabel === 'string' ? settings.articlesLabel.trim() : ''
+  return {
+    photos: photosCustom || '写真',
+    videos: videosCustom || '视频',
+    articles: articlesCustom || '文章',
+    overrides: {
+      ...(photosCustom ? { photos: photosCustom } : {}),
+      ...(videosCustom ? { videos: videosCustom } : {}),
+      ...(articlesCustom ? { articles: articlesCustom } : {}),
+    },
+  }
+}
+
 export function resolveHeaderNavItems(
   settings: SiteSetting,
   categorySlugById?: ReadonlyMap<number, string>,
 ): NavItem[] {
   const raw = Array.isArray(settings.headerNavItems) ? settings.headerNavItems : []
   const cleaned = sanitizeNavItems(raw, 12, 16, categorySlugById)
-  return mergeHeaderNavItems(cleaned, 12)
+  const { overrides } = resolveChannelLabels(settings)
+  return mergeHeaderNavItems(cleaned, 12, overrides)
 }
 
 export function resolveMobileBottomNavItems(
@@ -781,7 +838,17 @@ export function resolveMobileBottomNavItems(
 ): BottomNavTab[] {
   const raw = Array.isArray(settings.mobileBottomNavItems) ? settings.mobileBottomNavItems : []
   const cleaned = sanitizeMobileBottomNavItems(raw, 6, categorySlugById)
-  return cleaned.length > 0 ? cleaned : DEFAULT_MOBILE_BOTTOM_NAV_ITEMS
+  const { overrides } = resolveChannelLabels(settings)
+  if (cleaned.length > 0) {
+    return cleaned.map((tab) => ({
+      ...tab,
+      label: applyChannelLabelToHref(tab.href, tab.label, overrides),
+    }))
+  }
+  return DEFAULT_MOBILE_BOTTOM_NAV_ITEMS.map((tab) => ({
+    ...tab,
+    label: applyChannelLabelToHref(tab.href, tab.label, overrides),
+  }))
 }
 
 /**

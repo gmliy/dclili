@@ -14,22 +14,28 @@ export const dynamic = 'force-dynamic'
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings()
+  const title = settings.seoSeriesTitle?.trim() || '专题合集'
+  const description =
+    settings.seoSeriesDescription?.trim() ||
+    '精选主题策划与独家系列合集，一站式连看同系列高清视频、写真套图与深度专栏。'
   return buildPageMetadata({
-    title: '专题合集',
-    description: '精选主题策划与独家系列合集，一站式连看同系列高清视频、写真套图与深度专栏。',
+    title,
+    description,
     path: '/series',
     settings,
   })
 }
 
 export default async function SeriesListPage() {
-  const seriesList = await fetchPublishedSeriesList(36)
+  const [seriesList, settings] = await Promise.all([fetchPublishedSeriesList(36), getSiteSettings()])
   preloadPublicImage(seriesList[0]?.coverUrl)
 
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
-    name: '专题合集',
-    description: '精心策划的主题合集，串联相关视频、图集与精选文章',
+    name: settings.seoSeriesTitle?.trim() || '专题合集',
+    description:
+      settings.seoSeriesDescription?.trim() ||
+      '精心策划的主题合集，串联相关视频、图集与精选文章',
     path: '/series',
     items: seriesList.map((item) => ({ name: item.title, path: `/series/${encodeURIComponent(item.slug)}` })),
     baseUrl,

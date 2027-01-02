@@ -80,6 +80,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     searchParams,
     getSiteSettings(),
   ])
+  const photosCustom = settings.photosLabel?.trim() || ''
+  const videosCustom = settings.videosLabel?.trim() || ''
+  const articlesCustom = settings.articlesLabel?.trim() || ''
+  const photosLabel = photosCustom || '写真'
+  const videosLabel = videosCustom || '视频'
+  const articlesLabel = articlesCustom || '文章'
+
   const heroBanners = (settings.heroBanners || []).filter(
     (b) => b?.enabled !== false && Boolean(b?.title?.trim()),
   )
@@ -353,7 +360,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       kind: 'gallery',
       href: `/photos/${encodeURIComponent(g.slug)}`,
       title: g.title,
-      categoryName: extractCategories(g.categories)[0]?.name || '写真',
+      categoryName: extractCategories(g.categories)[0]?.name || photosLabel,
       imageUrl: cardUrl || largeUrl,
       imageLargeUrl: largeUrl,
       imageAlt: getMediaAlt(media, g.title),
@@ -372,7 +379,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         kind: 'video',
         href: `/videos/${encodeURIComponent(v.slug)}`,
         title: v.title,
-        categoryName: extractCategories(v.categories)[0]?.name || '视频',
+        categoryName: extractCategories(v.categories)[0]?.name || videosLabel,
         imageUrl: cardUrl || largeUrl,
         imageLargeUrl: largeUrl,
         imageAlt: getMediaAlt(v.coverImage, v.title),
@@ -509,9 +516,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           {featuredVideos.length > 0 && (
             <section className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
-                title="精选视频"
+                title={`精选${videosLabel}`}
                 href={`/videos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
-                actionLabel="全部视频"
+                actionLabel={`全部${videosLabel}`}
               />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
                 {featuredVideos.map((video, idx) => (
@@ -542,7 +549,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           {latestVideoGrid.length > 0 && (
             <section className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
-                title="最新视频"
+                title={`最新${videosLabel}`}
                 href={`/videos${categoryQuery}`}
                 actionLabel="查看更多"
               />
@@ -558,9 +565,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           {hotGalleries.length > 0 && (
             <section className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
-                title="热门写真"
+                title={`热门${photosLabel}`}
                 href={`/photos${categoryQuery ? `${categoryQuery}&sort=views` : '?sort=views'}`}
-                actionLabel="全部写真"
+                actionLabel={`全部${photosLabel}`}
               />
               <HomePhotoFeature galleries={hotGalleries} />
             </section>
@@ -570,9 +577,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           {latestGalleryGrid.length > 0 && (
             <section data-testid="home-latest-photos" className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
-                title="最新写真"
+                title={`最新${photosLabel}`}
                 href={`/photos${categoryQuery}`}
-                actionLabel="全部图集"
+                actionLabel={photosCustom ? `全部${photosCustom}` : '全部图集'}
               />
               <div
                 data-testid="home-latest-photos-grid"
@@ -663,9 +670,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           {leadArticle && (
             <section className="space-y-4 sm:space-y-5">
               <HomeSectionHeader
-                title="精选文章"
+                title={`精选${articlesLabel}`}
                 href={`/articles${categoryQuery}`}
-                actionLabel="全部文章"
+                actionLabel={`全部${articlesLabel}`}
               />
               {sideArticles.length > 0 ? (
                 <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">

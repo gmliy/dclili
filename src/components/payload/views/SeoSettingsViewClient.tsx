@@ -6,6 +6,7 @@ import {
   Code2,
   Globe,
   Image as ImageIcon,
+  Layers,
   LineChart,
   Loader2,
   RotateCcw,
@@ -31,6 +32,17 @@ type SeoMediaPreview = {
 
 type SeoFormState = {
   seoHomeTitle: string
+  seoPhotosTitle: string
+  seoPhotosDescription: string
+  seoVideosTitle: string
+  seoVideosDescription: string
+  seoArticlesTitle: string
+  seoArticlesDescription: string
+  seoSeriesTitle: string
+  seoSeriesDescription: string
+  photosLabel: string
+  videosLabel: string
+  articlesLabel: string
   seoDefaultImage: number | null
   seoDefaultDescription: string
   seoTitleSuffix: string
@@ -58,6 +70,17 @@ type SeoFormState = {
 
 const EMPTY_FORM: SeoFormState = {
   seoHomeTitle: '',
+  seoPhotosTitle: '',
+  seoPhotosDescription: '',
+  seoVideosTitle: '',
+  seoVideosDescription: '',
+  seoArticlesTitle: '',
+  seoArticlesDescription: '',
+  seoSeriesTitle: '',
+  seoSeriesDescription: '',
+  photosLabel: '',
+  videosLabel: '',
+  articlesLabel: '',
   seoDefaultImage: null,
   seoDefaultDescription: '',
   seoTitleSuffix: '',
@@ -98,6 +121,17 @@ function generateIndexNowKey(): string {
 function toFormState(data: Partial<SeoFormState>): SeoFormState {
   return {
     seoHomeTitle: data.seoHomeTitle || '',
+    seoPhotosTitle: data.seoPhotosTitle || '',
+    seoPhotosDescription: data.seoPhotosDescription || '',
+    seoVideosTitle: data.seoVideosTitle || '',
+    seoVideosDescription: data.seoVideosDescription || '',
+    seoArticlesTitle: data.seoArticlesTitle || '',
+    seoArticlesDescription: data.seoArticlesDescription || '',
+    seoSeriesTitle: data.seoSeriesTitle || '',
+    seoSeriesDescription: data.seoSeriesDescription || '',
+    photosLabel: data.photosLabel || '',
+    videosLabel: data.videosLabel || '',
+    articlesLabel: data.articlesLabel || '',
     seoDefaultImage: typeof data.seoDefaultImage === 'number' ? data.seoDefaultImage : null,
     seoDefaultDescription: data.seoDefaultDescription || '',
     seoTitleSuffix: data.seoTitleSuffix || '',
@@ -138,6 +172,7 @@ export function SeoSettingsViewClient() {
 
   const [openSections, setOpenSections] = useState({
     core: true,
+    channels: false,
     analytics: false,
     advanced: false,
   })
@@ -769,6 +804,205 @@ export function SeoSettingsViewClient() {
                   className="dc-seo-input"
                 />
               </div>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* 分组 1.5：频道名称与 SEO 设置（默认折叠） */}
+      <section className="dc-seo-card" data-section="channels">
+        <button
+          type="button"
+          className="dc-seo-card__toggle"
+          aria-expanded={openSections.channels}
+          onClick={() => toggleSection('channels')}
+        >
+          <span className="dc-seo-card__title-wrap">
+            <Layers size={16} strokeWidth={1.8} />
+            <span className="dc-seo-card__title">频道名称与 SEO 设置（选填）</span>
+          </span>
+          <ChevronDown
+            size={16}
+            className={`dc-seo-card__chevron ${openSections.channels ? 'is-open' : ''}`}
+          />
+        </button>
+
+        {openSections.channels ? (
+          <div className="dc-seo-card__body">
+            <p className="dc-seo-desc">
+              自定义四大频道列表页（/photos、/videos、/articles、/series）的独立 SEO 标题与描述，以及三大主频道的前台展示名称（URL 路径固定不变；留空沿用系统默认文案）。
+            </p>
+
+            {/* 写真频道 /photos */}
+            <div className="dc-seo-field">
+              <strong className="dc-seo-label">写真频道（/photos）</strong>
+              <div className="dc-seo-grid-2">
+                <div className="dc-seo-field">
+                  <label htmlFor="seo-photos-label" className="dc-seo-label">
+                    前台名称（选填）
+                  </label>
+                  <input
+                    id="seo-photos-label"
+                    type="text"
+                    maxLength={24}
+                    value={form.photosLabel}
+                    onChange={(e) => updateField('photosLabel', e.target.value)}
+                    placeholder="留空默认：写真"
+                    className="dc-seo-input"
+                  />
+                </div>
+                <div className="dc-seo-field">
+                  <label htmlFor="seo-photos-title" className="dc-seo-label">
+                    SEO 标题（选填）
+                  </label>
+                  <input
+                    id="seo-photos-title"
+                    type="text"
+                    maxLength={160}
+                    value={form.seoPhotosTitle}
+                    onChange={(e) => updateField('seoPhotosTitle', e.target.value)}
+                    placeholder="留空优先用前台名称，默认：写真"
+                    className="dc-seo-input"
+                  />
+                </div>
+              </div>
+              <label htmlFor="seo-photos-desc" className="dc-seo-label">
+                SEO 描述（选填）
+              </label>
+              <textarea
+                id="seo-photos-desc"
+                rows={2}
+                maxLength={500}
+                value={form.seoPhotosDescription}
+                onChange={(e) => updateField('seoPhotosDescription', e.target.value)}
+                placeholder="留空沿用写真频道默认 SEO 描述"
+                className="dc-seo-textarea"
+              />
+            </div>
+
+            {/* 视频频道 /videos */}
+            <div className="dc-seo-field">
+              <strong className="dc-seo-label">视频频道（/videos）</strong>
+              <div className="dc-seo-grid-2">
+                <div className="dc-seo-field">
+                  <label htmlFor="seo-videos-label" className="dc-seo-label">
+                    前台名称（选填）
+                  </label>
+                  <input
+                    id="seo-videos-label"
+                    type="text"
+                    maxLength={24}
+                    value={form.videosLabel}
+                    onChange={(e) => updateField('videosLabel', e.target.value)}
+                    placeholder="留空默认：视频"
+                    className="dc-seo-input"
+                  />
+                </div>
+                <div className="dc-seo-field">
+                  <label htmlFor="seo-videos-title" className="dc-seo-label">
+                    SEO 标题（选填）
+                  </label>
+                  <input
+                    id="seo-videos-title"
+                    type="text"
+                    maxLength={160}
+                    value={form.seoVideosTitle}
+                    onChange={(e) => updateField('seoVideosTitle', e.target.value)}
+                    placeholder="留空优先用前台名称，默认：视频频道"
+                    className="dc-seo-input"
+                  />
+                </div>
+              </div>
+              <label htmlFor="seo-videos-desc" className="dc-seo-label">
+                SEO 描述（选填）
+              </label>
+              <textarea
+                id="seo-videos-desc"
+                rows={2}
+                maxLength={500}
+                value={form.seoVideosDescription}
+                onChange={(e) => updateField('seoVideosDescription', e.target.value)}
+                placeholder="留空沿用视频频道默认 SEO 描述"
+                className="dc-seo-textarea"
+              />
+            </div>
+
+            {/* 文章频道 /articles */}
+            <div className="dc-seo-field">
+              <strong className="dc-seo-label">文章频道（/articles）</strong>
+              <div className="dc-seo-grid-2">
+                <div className="dc-seo-field">
+                  <label htmlFor="seo-articles-label" className="dc-seo-label">
+                    前台名称（选填）
+                  </label>
+                  <input
+                    id="seo-articles-label"
+                    type="text"
+                    maxLength={24}
+                    value={form.articlesLabel}
+                    onChange={(e) => updateField('articlesLabel', e.target.value)}
+                    placeholder="留空默认：文章"
+                    className="dc-seo-input"
+                  />
+                </div>
+                <div className="dc-seo-field">
+                  <label htmlFor="seo-articles-title" className="dc-seo-label">
+                    SEO 标题（选填）
+                  </label>
+                  <input
+                    id="seo-articles-title"
+                    type="text"
+                    maxLength={160}
+                    value={form.seoArticlesTitle}
+                    onChange={(e) => updateField('seoArticlesTitle', e.target.value)}
+                    placeholder="留空优先用前台名称，默认：精选文章"
+                    className="dc-seo-input"
+                  />
+                </div>
+              </div>
+              <label htmlFor="seo-articles-desc" className="dc-seo-label">
+                SEO 描述（选填）
+              </label>
+              <textarea
+                id="seo-articles-desc"
+                rows={2}
+                maxLength={500}
+                value={form.seoArticlesDescription}
+                onChange={(e) => updateField('seoArticlesDescription', e.target.value)}
+                placeholder="留空沿用文章频道默认 SEO 描述"
+                className="dc-seo-textarea"
+              />
+            </div>
+
+            {/* 专题合集 /series */}
+            <div className="dc-seo-field">
+              <strong className="dc-seo-label">专题合集（/series）</strong>
+              <div className="dc-seo-field">
+                <label htmlFor="seo-series-title" className="dc-seo-label">
+                  SEO 标题（选填）
+                </label>
+                <input
+                  id="seo-series-title"
+                  type="text"
+                  maxLength={160}
+                  value={form.seoSeriesTitle}
+                  onChange={(e) => updateField('seoSeriesTitle', e.target.value)}
+                  placeholder="留空默认：专题合集"
+                  className="dc-seo-input"
+                />
+              </div>
+              <label htmlFor="seo-series-desc" className="dc-seo-label">
+                SEO 描述（选填）
+              </label>
+              <textarea
+                id="seo-series-desc"
+                rows={2}
+                maxLength={500}
+                value={form.seoSeriesDescription}
+                onChange={(e) => updateField('seoSeriesDescription', e.target.value)}
+                placeholder="留空沿用专题合集默认 SEO 描述"
+                className="dc-seo-textarea"
+              />
             </div>
           </div>
         ) : null}

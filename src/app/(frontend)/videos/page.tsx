@@ -20,9 +20,13 @@ export async function generateMetadata({ searchParams }: VideosPageProps): Promi
   const [{ category, tag, model, sort, access, page }, settings] = await Promise.all([searchParams, getSiteSettings()])
   const currentPage = Math.max(1, Number.parseInt(page || '1', 10) || 1)
   const hasFilterParams = Boolean(category || tag || model || (sort && sort !== 'latest') || (access && access !== 'all'))
+  const baseTitle = settings.seoVideosTitle?.trim() || settings.videosLabel?.trim() || '视频频道'
+  const description =
+    settings.seoVideosDescription?.trim() ||
+    '浏览最新高清视频与精选影像，支持按分类、标签、权限与热度筛选播放。'
   return buildPageMetadata({
-    title: currentPage > 1 ? `视频频道 - 第 ${currentPage} 页` : '视频频道',
-    description: '浏览最新高清视频与精选影像，支持按分类、标签、权限与热度筛选播放。',
+    title: currentPage > 1 ? `${baseTitle} - 第 ${currentPage} 页` : baseTitle,
+    description,
     path: currentPage > 1 ? `/videos?page=${currentPage}` : '/videos',
     noindex: hasFilterParams,
     follow: true,
@@ -153,10 +157,13 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
 
   preloadVideoCardLcp(videos[0]?.coverImage, 'grid')
 
+  const settings = await getSiteSettings()
+  const videosLabel = settings.videosLabel?.trim() || '视频'
+  const baseTitle = settings.seoVideosTitle?.trim() || settings.videosLabel?.trim() || '视频频道'
   const baseUrl = getServerUrl()
   const collectionJsonLd = buildCollectionPageJsonLd({
-    name: currentPage > 1 ? `视频频道 - 第 ${currentPage} 页` : '视频频道',
-    description: '视频频道',
+    name: currentPage > 1 ? `${baseTitle} - 第 ${currentPage} 页` : baseTitle,
+    description: settings.seoVideosDescription?.trim() || '视频频道',
     path: currentPage > 1 ? `/videos?page=${currentPage}` : '/videos',
     items: videos.map((v) => ({ name: v.title, path: `/videos/${encodeURIComponent(v.slug)}` })),
     baseUrl,
@@ -165,7 +172,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
   const breadcrumbItems = showBreadcrumb
     ? [
         { label: '首页', href: '/' },
-        { label: '视频', href: '/videos' },
+        { label: videosLabel, href: '/videos' },
         ...(matchedCategory ? [{ label: matchedCategory.name }] : []),
         ...(!matchedCategory && matchedTag ? [{ label: `#${matchedTag.name}` }] : []),
       ]
@@ -181,7 +188,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
 
       <ChannelFilterHeader
         channelType="videos"
-        title="视频"
+        title={videosLabel}
         totalDocs={videosRes.totalDocs}
         basePath="/videos"
         categories={visibleCategories}
@@ -222,7 +229,7 @@ export default async function VideosPage({ searchParams }: VideosPageProps) {
         </div>
       ) : (
         <EmptyState
-          title="暂无视频"
+          title={`暂无${videosLabel}`}
           actionLabel={hasFilter ? '清除筛选' : '返回首页'}
           actionHref={hasFilter ? '/videos' : '/'}
         />

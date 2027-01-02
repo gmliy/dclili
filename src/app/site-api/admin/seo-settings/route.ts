@@ -50,6 +50,17 @@ function extractSeoPayload(doc: Partial<SiteSetting>) {
 
   return {
     seoHomeTitle: doc.seoHomeTitle || '',
+    seoPhotosTitle: doc.seoPhotosTitle || '',
+    seoPhotosDescription: doc.seoPhotosDescription || '',
+    seoVideosTitle: doc.seoVideosTitle || '',
+    seoVideosDescription: doc.seoVideosDescription || '',
+    seoArticlesTitle: doc.seoArticlesTitle || '',
+    seoArticlesDescription: doc.seoArticlesDescription || '',
+    seoSeriesTitle: doc.seoSeriesTitle || '',
+    seoSeriesDescription: doc.seoSeriesDescription || '',
+    photosLabel: doc.photosLabel || '',
+    videosLabel: doc.videosLabel || '',
+    articlesLabel: doc.articlesLabel || '',
     seoDefaultImage: seoDefaultImageId,
     seoDefaultImagePreview: serializeMedia(rawImg),
     seoDefaultDescription: doc.seoDefaultDescription || '',
@@ -158,6 +169,17 @@ export async function POST(request: Request) {
     }
 
     const seoHomeTitle = cleanStr(body.seoHomeTitle, 160)
+    const seoPhotosTitle = cleanStr(body.seoPhotosTitle, 160)
+    const seoPhotosDescription = cleanStr(body.seoPhotosDescription, 500)
+    const seoVideosTitle = cleanStr(body.seoVideosTitle, 160)
+    const seoVideosDescription = cleanStr(body.seoVideosDescription, 500)
+    const seoArticlesTitle = cleanStr(body.seoArticlesTitle, 160)
+    const seoArticlesDescription = cleanStr(body.seoArticlesDescription, 500)
+    const seoSeriesTitle = cleanStr(body.seoSeriesTitle, 160)
+    const seoSeriesDescription = cleanStr(body.seoSeriesDescription, 500)
+    const photosLabel = cleanStr(body.photosLabel, 24)
+    const videosLabel = cleanStr(body.videosLabel, 24)
+    const articlesLabel = cleanStr(body.articlesLabel, 24)
     const seoDefaultDescription = cleanStr(body.seoDefaultDescription, 500)
     // 保留标题后缀前导空格（例如 " - DCLILI"），仅当全为空白时置空
     const rawTitleSuffix = typeof body.seoTitleSuffix === 'string' ? body.seoTitleSuffix.slice(0, 80) : ''
@@ -251,9 +273,20 @@ export async function POST(request: Request) {
       overrideAccess: true,
     })) as Partial<SiteSetting>
 
-    // 仅更新 24 个 SEO / 社媒 / 统计 / 自定义代码字段，绝不触碰站点基础信息、维护模式或导航配置
+    // 仅更新 SEO / 频道展示名与 SEO / 社媒 / 统计 / 自定义代码字段，绝不触碰站点基础信息、维护模式或导航配置
     const nextSeoOnlyData = {
       seoHomeTitle,
+      seoPhotosTitle,
+      seoPhotosDescription,
+      seoVideosTitle,
+      seoVideosDescription,
+      seoArticlesTitle,
+      seoArticlesDescription,
+      seoSeriesTitle,
+      seoSeriesDescription,
+      photosLabel,
+      videosLabel,
+      articlesLabel,
       seoDefaultImage,
       seoDefaultDescription,
       seoTitleSuffix,
@@ -307,6 +340,10 @@ export async function POST(request: Request) {
     invalidateSiteSettingsCache()
     try {
       revalidatePath('/', 'layout')
+      revalidatePath('/photos')
+      revalidatePath('/videos')
+      revalidatePath('/articles')
+      revalidatePath('/series')
       revalidatePath('/robots.txt')
       revalidatePath('/sitemap.xml')
     } catch {
