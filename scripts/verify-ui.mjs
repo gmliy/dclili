@@ -9040,12 +9040,26 @@ async function runSeoSeparationAndBidirectionalSaveSuite(browser, token) {
         await page.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
         await page.waitForSelector('.tabs-field__tab-button', { timeout: 15000 })
 
-        if (vp.isMobile) {
-          const mobileNavBtn = page.locator('.app-header__mobile-nav-toggler').first()
-          if (await mobileNavBtn.isVisible().catch(() => false)) {
-            await mobileNavBtn.click()
-            await page.waitForTimeout(250)
+        const sidebarInert = await page.evaluate(() =>
+          Boolean(document.querySelector('aside.dc-sidebar')?.hasAttribute('inert')),
+        )
+        if (sidebarInert) {
+          if (vp.isMobile) {
+            const mobileNavBtn = page.locator('.app-header__mobile-nav-toggler:visible').first()
+            if (await mobileNavBtn.isVisible().catch(() => false)) {
+              await mobileNavBtn.click()
+            }
+          } else {
+            const desktopNavBtn = page.locator('.template-default__nav-toggler-wrapper .nav-toggler').first()
+            if (await desktopNavBtn.isVisible().catch(() => false)) {
+              await desktopNavBtn.click()
+            }
           }
+          await page.waitForFunction(
+            () => !document.querySelector('aside.dc-sidebar')?.hasAttribute('inert'),
+            { timeout: 5000 },
+          ).catch(() => {})
+          await page.waitForTimeout(250)
         }
 
         // Ensure「系统」group is expanded
