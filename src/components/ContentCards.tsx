@@ -122,7 +122,8 @@ export function VideoCard({
 
         <div className="min-w-0 flex-1 py-0.5">
           <h3
-            className="line-clamp-2 text-[13.5px] font-medium leading-[1.38] tracking-[-0.01em] transition-opacity group-hover:opacity-75"
+            title={video.title}
+            className="line-clamp-2 tabular-nums text-[13.5px] font-medium leading-[1.38] tracking-[-0.01em] transition-opacity group-hover:opacity-75"
             style={{ color: 'var(--text)' }}
           >
             {video.title}
@@ -186,23 +187,25 @@ export function VideoCard({
           </div>
         </div>
 
-        <div className="pt-2.5 pb-0.5 space-y-1">
+        <div className="min-w-0 pt-2.5 pb-0.5 space-y-1">
           <h3
-            className="line-clamp-2 text-[15px] font-medium leading-snug tracking-tight transition-opacity group-hover:opacity-75"
+            title={video.title}
+            data-testid="card-title"
+            className="truncate tabular-nums text-[14px] font-medium leading-[1.35] tracking-tight transition-opacity group-hover:opacity-75 sm:text-[15px]"
             style={{ color: 'var(--text)' }}
           >
             {video.title}
           </h3>
-          <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            <span>{categories[0]?.name || '视频'}</span>
+          <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            <span className="min-w-0 truncate">{categories[0]?.name || '视频'}</span>
             {(video.viewCount ?? 0) > 0 && (
               <>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{formatCompactCount(video.viewCount ?? 0)} 播放</span>
+                <span aria-hidden="true" className="shrink-0">·</span>
+                <span className="tabular-nums shrink-0">{formatCompactCount(video.viewCount ?? 0)} 播放</span>
               </>
             )}
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">{formatDate(video.publishedAt || video.createdAt)}</span>
+            <span aria-hidden="true" className="shrink-0">·</span>
+            <span className="tabular-nums shrink-0">{formatDate(video.publishedAt || video.createdAt)}</span>
           </div>
         </div>
       </Link>
@@ -210,7 +213,7 @@ export function VideoCard({
   }
 
   return (
-    <div className="group relative">
+    <div className="group relative min-w-0">
       <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
         <WatchLaterButton targetType="videos" targetId={video.id} />
       </div>
@@ -260,15 +263,17 @@ export function VideoCard({
           </div>
         </div>
 
-        <div className="pt-2.5 pb-0.5 space-y-1">
+        <div className="min-w-0 pt-2.5 pb-0.5 space-y-1">
           <h3
-            className="line-clamp-2 text-[13px] font-medium leading-[1.4] tracking-[-0.01em] transition-opacity group-hover:opacity-75 sm:text-[14px]"
+            title={video.title}
+            data-testid="card-title"
+            className="truncate tabular-nums text-[13px] font-medium leading-[1.35] tracking-[-0.01em] transition-opacity group-hover:opacity-75 sm:text-[13.5px]"
             style={{ color: 'var(--text)' }}
           >
             {video.title}
           </h3>
           <div className="flex items-center justify-between gap-2 text-[11.5px] sm:text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            <span className="truncate">
+            <span className="truncate tabular-nums">
               {categories[0]?.name || '视频'}
               {(video.viewCount ?? 0) > 0 && ` · ${formatCompactCount(video.viewCount ?? 0)} 播放`}
             </span>
@@ -318,7 +323,7 @@ export function GalleryCard({
 
   /* 极简无框高画幅摄影卡片：2:3 经典人像比例，人物主体饱满，移动端无遮挡图标 */
   return (
-    <div className="group relative">
+    <div className="group relative min-w-0">
       <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
         <WatchLaterButton targetType="galleries" targetId={gallery.id} />
       </div>
@@ -374,9 +379,11 @@ export function GalleryCard({
           )}
         </div>
 
-        <div className="pt-2 pb-1">
+        <div className="min-w-0 pt-2 pb-1">
           <h3
-            className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-70"
+            title={gallery.title}
+            data-testid="card-title"
+            className="truncate tabular-nums text-[13px] font-medium leading-[1.35] transition-opacity group-hover:opacity-70 sm:text-[13.5px]"
             style={{ color: 'var(--text)' }}
           >
             {gallery.title}

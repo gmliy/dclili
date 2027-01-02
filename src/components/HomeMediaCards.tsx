@@ -222,7 +222,10 @@ export function HomeHeroSection({
             </div>
 
             <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
-              <h1 className="min-w-0 truncate text-[16px] font-semibold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:text-[20px] lg:text-[22px]">
+              <h1
+                title={leadVideo.title}
+                className="min-w-0 truncate tabular-nums text-[16px] font-semibold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:text-[20px] lg:text-[22px]"
+              >
                 {leadVideo.title}
               </h1>
 
@@ -276,7 +279,10 @@ export function HomeHeroSection({
             </div>
 
             <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-5">
-              <h1 className="min-w-0 truncate text-[16px] font-semibold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:text-[20px] lg:text-[22px]">
+              <h1
+                title={fallbackLeadGallery.title}
+                className="min-w-0 truncate tabular-nums text-[16px] font-semibold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:text-[20px] lg:text-[22px]"
+              >
                 {fallbackLeadGallery.title}
               </h1>
               <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-black/75 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-[2px]">
@@ -301,7 +307,7 @@ export function HomeHeroSection({
               prefetch={false}
               href={item.href}
               data-testid="home-hero-companion"
-              className="group flex min-h-0 flex-col cursor-pointer transition-opacity active:opacity-80"
+              className="group flex min-h-0 min-w-0 flex-col cursor-pointer transition-opacity active:opacity-80"
             >
               <div
                 data-testid="home-hero-companion-media"
@@ -340,9 +346,11 @@ export function HomeHeroSection({
                 </span>
               </div>
 
-              <div data-testid="home-hero-companion-body" className="shrink-0 space-y-0.5 pt-2">
+              <div data-testid="home-hero-companion-body" className="min-w-0 shrink-0 space-y-0.5 pt-2">
                 <h2
-                  className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-75 sm:text-[13.5px]"
+                  title={item.title}
+                  data-testid="card-title"
+                  className="truncate tabular-nums text-[13px] font-medium leading-[1.35] transition-opacity group-hover:opacity-75 sm:text-[13.5px]"
                   style={{ color: 'var(--text)' }}
                 >
                   {item.title}
@@ -385,7 +393,7 @@ export function HomeVideoCard({
   const isFeatured = variant === 'featured'
 
   return (
-    <div className="group relative">
+    <div className="group relative min-w-0">
       <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
         <WatchLaterButton targetType="videos" targetId={video.id} />
       </div>
@@ -435,12 +443,14 @@ export function HomeVideoCard({
           </span>
         </div>
 
-        <div className={isFeatured ? 'pt-2.5 space-y-1' : 'pt-2 space-y-1'}>
+        <div className={`min-w-0 ${isFeatured ? 'pt-2.5 space-y-1' : 'pt-2 space-y-1'}`}>
           <h3
-            className={`line-clamp-2 font-medium tracking-[-0.01em] transition-opacity group-hover:opacity-75 ${
+            title={video.title}
+            data-testid="card-title"
+            className={`truncate tabular-nums font-medium tracking-[-0.01em] transition-opacity group-hover:opacity-75 ${
               isFeatured
-                ? 'text-[14.5px] leading-snug sm:text-[15.5px]'
-                : 'text-[13px] leading-[1.4] sm:text-[14px]'
+                ? 'text-[14px] leading-[1.35] sm:text-[15px]'
+                : 'text-[13px] leading-[1.35] sm:text-[13.5px]'
             }`}
             style={{ color: 'var(--text)' }}
           >
@@ -448,20 +458,20 @@ export function HomeVideoCard({
           </h3>
 
           <div
-            className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] sm:text-[12px]"
+            className="flex items-center gap-x-1.5 overflow-hidden whitespace-nowrap text-[11.5px] sm:text-[12px]"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span className="truncate">{categories[0]?.name || '视频'}</span>
+            <span className="min-w-0 truncate">{categories[0]?.name || '视频'}</span>
             {(video.viewCount ?? 0) > 0 && (
               <>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{formatCompactCount(video.viewCount ?? 0)} 播放</span>
+                <span aria-hidden="true" className="shrink-0">·</span>
+                <span className="tabular-nums shrink-0">{formatCompactCount(video.viewCount ?? 0)} 播放</span>
               </>
             )}
             {isFeatured && (
               <>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{formatDate(video.publishedAt || video.createdAt)}</span>
+                <span aria-hidden="true" className="shrink-0">·</span>
+                <span className="tabular-nums shrink-0">{formatDate(video.publishedAt || video.createdAt)}</span>
               </>
             )}
           </div>
@@ -552,7 +562,11 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
                 {leadCategories[0]?.name || '热门写真'}
                 {(lead.viewCount ?? 0) > 0 && ` · ${formatCompactCount(lead.viewCount ?? 0)} 浏览`}
               </p>
-              <h3 className="line-clamp-2 text-[16px] font-semibold leading-snug text-white sm:text-[18px]">
+              <h3
+                title={lead.title}
+                data-testid="card-title"
+                className="truncate tabular-nums text-[15px] font-semibold leading-[1.35] text-white sm:text-[17px]"
+              >
                 {lead.title}
               </h3>
             </div>
@@ -608,8 +622,12 @@ export function HomePhotoFeature({ galleries }: { galleries: Gallery[] }) {
                   <AccessBadge doc={gallery} compact />
                 </div>
 
-                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5 sm:p-3">
-                  <h3 className="line-clamp-2 text-[12.5px] font-medium leading-snug text-white sm:text-[13px]">
+                <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 p-2.5 sm:p-3">
+                  <h3
+                    title={gallery.title}
+                    data-testid="card-title"
+                    className="min-w-0 flex-1 truncate tabular-nums text-[12.5px] font-medium leading-[1.35] text-white sm:text-[13px]"
+                  >
                     {gallery.title}
                   </h3>
                   {info.count > 0 && (
@@ -640,7 +658,7 @@ export function HomePortraitTile({
     thumbUrl && cardUrl && thumbUrl !== cardUrl ? `${thumbUrl} 480w, ${cardUrl} 720w` : undefined
 
   return (
-    <div className="group relative">
+    <div className="group relative min-w-0">
       <div className="absolute right-2 top-2 z-10 hidden transition-opacity md:block md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
         <WatchLaterButton targetType="galleries" targetId={gallery.id} />
       </div>
@@ -681,9 +699,11 @@ export function HomePortraitTile({
           )}
         </div>
 
-        <div className="pt-2">
+        <div className="min-w-0 pt-2">
           <h3
-            className="line-clamp-2 text-[13px] font-medium leading-[1.4] transition-opacity group-hover:opacity-75 sm:text-[13.5px]"
+            title={gallery.title}
+            data-testid="card-title"
+            className="truncate tabular-nums text-[13px] font-medium leading-[1.35] transition-opacity group-hover:opacity-75 sm:text-[13.5px]"
             style={{ color: 'var(--text)' }}
           >
             {gallery.title}

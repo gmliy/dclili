@@ -3351,6 +3351,7 @@ async function runFrontendPolishSuite(browser, token) {
   const createdGalleryIds = []
   const createdArticleIds = []
   const createdVideoIds = []
+  let createdSeriesId = null
   let createdCategoryId = null
   let createdTagId = null
   let createdMediaId = null
@@ -3491,7 +3492,10 @@ async function runFrontendPolishSuite(browser, token) {
           Origin: BASE_URL,
         },
         body: JSON.stringify({
-          title: `CI Verify Portrait Set ${idx}`,
+          title:
+            idx % 2 === 0
+              ? `陆萱萱 · 写真（秀人网 No.7538 超长标题单行截断回归验收）${idx}`
+              : `CI Verify Portrait Set ${idx}`,
           slug,
           ...(idx === 1 ? { modelName: 'CI模特林小柔' } : {}),
           ...(adminUserId ? { author: adminUserId } : {}),
@@ -3513,6 +3517,29 @@ async function runFrontendPolishSuite(browser, token) {
         if (idx === 1) multiImageGallerySlug = doc.slug
       } else {
         break
+      }
+    }
+    if (createdGalleryIds.length >= 4) {
+      const seriesRes = await fetch(`${BASE_URL}/api/series`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookieHeader,
+          'Content-Type': 'application/json',
+          Origin: BASE_URL,
+        },
+        body: JSON.stringify({
+          title: '陆萱萱专题合集',
+          slug: `ci-verify-series-${Date.now()}`,
+          status: 'published',
+          galleries: createdGalleryIds.slice(0, 4),
+        }),
+      })
+      if (seriesRes.ok) {
+        const seriesJson = await seriesRes.json()
+        const seriesDoc = seriesJson?.doc || seriesJson
+        if (seriesDoc?.id) {
+          createdSeriesId = seriesDoc.id
+        }
       }
     }
     while (articleSlugs.length < 3) {
@@ -5103,6 +5130,69 @@ async function runFrontendPolishSuite(browser, token) {
         )
       }
 
+      // 375px & 1440px regression: Homepage card titles strictly single-line (uniform height, ellipsis) & zero horizontal overflow
+      if (vp.width === 375 || vp.width === 1440) {
+        const homeSingleLineCheck = await vpPage.evaluate(() => {
+          const overflow = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+          const inspectGroup = (selector) => {
+            const nodes = Array.from(document.querySelectorAll(selector))
+            const heights = []
+            const bad = []
+            for (const el of nodes) {
+              const cs = getComputedStyle(el)
+              const rect = el.getBoundingClientRect()
+              if (rect.width <= 0 || rect.height <= 0) continue
+              const lh = Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.4 || 20
+              const h = Math.round(rect.height * 10) / 10
+              heights.push(h)
+              const isSingleLine =
+                cs.whiteSpace === 'nowrap' &&
+                cs.textOverflow === 'ellipsis' &&
+                cs.overflowX === 'hidden' &&
+                rect.height <= Math.ceil(lh) + 2
+              if (!isSingleLine) {
+                bad.push({
+                  text: (el.textContent || '').trim().slice(0, 30),
+                  h,
+                  lh: Math.round(lh * 10) / 10,
+                  ws: cs.whiteSpace,
+                  to: cs.textOverflow,
+                  ox: cs.overflowX,
+                })
+              }
+            }
+            const spread = heights.length > 0 ? Math.round((Math.max(...heights) - Math.min(...heights)) * 10) / 10 : 0
+            return { count: heights.length, spread, bad }
+          }
+          const companions = inspectGroup('[data-testid="home-hero-companion"] [data-testid="card-title"]')
+          const latestPhotos = inspectGroup('[data-testid="home-latest-photos-grid"] [data-testid="card-title"]')
+          const ok =
+            overflow <= 2 &&
+            companions.count >= 2 &&
+            companions.bad.length === 0 &&
+            companions.spread <= 1 &&
+            latestPhotos.count === 12 &&
+            latestPhotos.bad.length === 0 &&
+            latestPhotos.spread <= 1
+          return { ok, overflow, companions, latestPhotos }
+        })
+        if (homeSingleLineCheck.ok) {
+          pass(
+            `[Frontend ${vp.name}px] / card titles strictly single-line & row-aligned`,
+            JSON.stringify({
+              overflow: homeSingleLineCheck.overflow,
+              companions: homeSingleLineCheck.companions.count,
+              latestPhotos: homeSingleLineCheck.latestPhotos.count,
+            }),
+          )
+        } else {
+          fail(
+            `[Frontend ${vp.name}px] / card titles strictly single-line & row-aligned`,
+            JSON.stringify(homeSingleLineCheck),
+          )
+        }
+      }
+
       // 4-viewport verification: /[categorySlug] open header (no gray box), 3:4 cover & switcher
       if (categorySlug) {
         await vpPage.goto(`${BASE_URL}/${encodeURIComponent(categorySlug)}`, { waitUntil: 'networkidle' })
@@ -5158,6 +5248,51 @@ async function runFrontendPolishSuite(browser, token) {
           pass(`[Frontend ${vp.name}px] ${chPath} pure-text header & filter bar no overflow`, JSON.stringify(vpChCheck))
         } else {
           fail(`[Frontend ${vp.name}px] ${chPath} pure-text header & filter bar no overflow`, JSON.stringify(vpChCheck))
+        }
+
+        // 375px & 1440px regression: /photos list card titles strictly single-line (uniform height) & zero horizontal overflow
+        if (chPath === '/photos' && (vp.width === 375 || vp.width === 1440)) {
+          const photosSingleLineCheck = await vpPage.evaluate(() => {
+            const overflow = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+            const nodes = Array.from(document.querySelectorAll('[data-testid="card-title"]'))
+            const heights = []
+            const bad = []
+            for (const el of nodes) {
+              const cs = getComputedStyle(el)
+              const rect = el.getBoundingClientRect()
+              if (rect.width <= 0 || rect.height <= 0) continue
+              const lh = Number.parseFloat(cs.lineHeight) || Number.parseFloat(cs.fontSize) * 1.4 || 20
+              const h = Math.round(rect.height * 10) / 10
+              heights.push(h)
+              const isSingleLine =
+                cs.whiteSpace === 'nowrap' &&
+                cs.textOverflow === 'ellipsis' &&
+                cs.overflowX === 'hidden' &&
+                rect.height <= Math.ceil(lh) + 2
+              if (!isSingleLine) {
+                bad.push({ text: (el.textContent || '').trim().slice(0, 30), h, lh: Math.round(lh * 10) / 10 })
+              }
+            }
+            const spread = heights.length > 0 ? Math.round((Math.max(...heights) - Math.min(...heights)) * 10) / 10 : 0
+            return {
+              ok: overflow <= 2 && heights.length >= 2 && bad.length === 0 && spread <= 1,
+              overflow,
+              count: heights.length,
+              spread,
+              bad,
+            }
+          })
+          if (photosSingleLineCheck.ok) {
+            pass(
+              `[Frontend ${vp.name}px] /photos card titles strictly single-line & uniform height`,
+              JSON.stringify({ overflow: photosSingleLineCheck.overflow, count: photosSingleLineCheck.count, spread: photosSingleLineCheck.spread }),
+            )
+          } else {
+            fail(
+              `[Frontend ${vp.name}px] /photos card titles strictly single-line & uniform height`,
+              JSON.stringify(photosSingleLineCheck),
+            )
+          }
         }
 
         // Mobile (375px): no "更多分类" popover, simplified sort+filter bar, bottom sheet open/select/reset & zero overflow
@@ -5941,6 +6076,67 @@ async function runFrontendPolishSuite(browser, token) {
         }
       }
 
+      // 4-viewport regression: Pure-gallery SeriesMembershipCard hides redundant type pill, deduplicates heading prefix, & zero overflow
+      if (multiImageGallerySlug && createdSeriesId) {
+        await gotoDetailWithDiagnostics(
+          vpPage,
+          `${BASE_URL}/photos/${encodeURIComponent(multiImageGallerySlug)}`,
+          `[Frontend ${vp.name}px] /photos/[slug] series card`,
+        )
+        const seriesCheck = await vpPage.evaluate(() => {
+          const overflow = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+          const card = document.querySelector('[data-testid="series-membership-card"]')
+          const heading = card?.querySelector('[data-testid="series-membership-heading"]')
+          const headingText = (heading?.textContent || '').trim()
+          const pills = card ? Array.from(card.querySelectorAll('[data-testid="series-item-type-pill"]')) : []
+          const items = card ? Array.from(card.querySelectorAll('[data-testid="series-membership-item"]')) : []
+          const currentItem = items.find((el) => el.getAttribute('data-current') === 'true')
+          const cardRect = card ? card.getBoundingClientRect() : null
+          const itemSingleLineOk =
+            items.length >= 4 &&
+            items.every((el) => {
+              const titleSpan = el.querySelector('span.truncate')
+              if (!titleSpan) return false
+              const cs = getComputedStyle(titleSpan)
+              const r = titleSpan.getBoundingClientRect()
+              const lh = Number.parseFloat(cs.lineHeight) || 20
+              return cs.whiteSpace === 'nowrap' && r.height <= Math.ceil(lh) + 2
+            })
+          return {
+            ok:
+              overflow <= 2 &&
+              Boolean(card && cardRect && cardRect.right <= window.innerWidth + 2) &&
+              headingText === '陆萱萱专题合集' &&
+              !headingText.includes('专题合集 · ') &&
+              pills.length === 0 &&
+              Boolean(currentItem) &&
+              itemSingleLineOk,
+            overflow,
+            headingText,
+            pillCount: pills.length,
+            itemCount: items.length,
+            hasCurrent: Boolean(currentItem),
+            itemSingleLineOk,
+          }
+        })
+        if (seriesCheck.ok) {
+          pass(
+            `[Frontend ${vp.name}px] /photos/[slug] pure-gallery series card (no pill, no duplicate prefix, divide-y)`,
+            JSON.stringify({
+              overflow: seriesCheck.overflow,
+              headingText: seriesCheck.headingText,
+              pillCount: seriesCheck.pillCount,
+              itemCount: seriesCheck.itemCount,
+            }),
+          )
+        } else {
+          fail(
+            `[Frontend ${vp.name}px] /photos/[slug] pure-gallery series card (no pill, no duplicate prefix, divide-y)`,
+            JSON.stringify(seriesCheck),
+          )
+        }
+      }
+
       // 375px & 1440px: /videos/[slug] breadcrumb-to-player spacing (>=12px) & BackToTopButton geometry/transition checks
       if (vp.width === 375 || vp.width === 1440) {
         // URL architecture: canonical 200 routes, 301/308 legacy redirects with query preservation, and 404 check
@@ -6236,7 +6432,13 @@ async function runFrontendPolishSuite(browser, token) {
       await ctx.close()
     }
   } finally {
-    // Cleanup temporary CI-seeded galleries, articles & media
+    // Cleanup temporary CI-seeded series, galleries, articles & media
+    if (createdSeriesId) {
+      await fetch(`${BASE_URL}/api/series/${createdSeriesId}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookieHeader, Origin: BASE_URL },
+      }).catch(() => {})
+    }
     for (const id of createdGalleryIds) {
       await fetch(`${BASE_URL}/api/galleries/${id}`, {
         method: 'DELETE',
