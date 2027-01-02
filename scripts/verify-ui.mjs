@@ -9113,18 +9113,66 @@ async function runSeoSeparationAndBidirectionalSaveSuite(browser, token) {
         const seoPageMetrics = await page.evaluate(() => {
           const overflow = document.documentElement.scrollWidth - window.innerWidth
           const toolsRect = document.querySelector('[data-testid="seo-tools-bar"]')?.getBoundingClientRect()
-          const saveRect = document.querySelector('[data-testid="seo-savebar"]')?.getBoundingClientRect()
+          const saveEl = document.querySelector('[data-testid="seo-savebar"]')
+          const saveRect = saveEl?.getBoundingClientRect()
+          const saveStyle = saveEl ? getComputedStyle(saveEl) : null
           return {
             overflow,
             hasTools: Boolean(toolsRect && toolsRect.height > 20),
             hasSaveBar: Boolean(saveRect && saveRect.height > 20),
+            savePosition: saveStyle?.position || '',
+            saveBottomGap: saveRect ? Math.abs(saveRect.bottom - window.innerHeight) : -1,
+            saveLeft: saveRect ? Math.round(saveRect.left) : -1,
+            saveRightGap: saveRect ? Math.abs(saveRect.right - window.innerWidth) : -1,
           }
         })
 
         if (seoPageMetrics.overflow <= 1 && seoPageMetrics.hasTools && seoPageMetrics.hasSaveBar) {
-          pass(`[Regression][${vp.name}] /admin/seo renders cleanly with tools & sticky savebar`, JSON.stringify(seoPageMetrics))
+          pass(`[Regression][${vp.name}] /admin/seo renders cleanly with tools & savebar`, JSON.stringify(seoPageMetrics))
         } else {
-          fail(`[Regression][${vp.name}] /admin/seo renders cleanly with tools & sticky savebar`, JSON.stringify(seoPageMetrics))
+          fail(`[Regression][${vp.name}] /admin/seo renders cleanly with tools & savebar`, JSON.stringify(seoPageMetrics))
+        }
+
+        // 2b. Mobile 375px: verify fixed bottom full-width savebar & non-obscuring scroll padding
+        if (vp.isMobile) {
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+          await page.waitForTimeout(200)
+          const mobileFixedMetrics = await page.evaluate(() => {
+            const overflow = document.documentElement.scrollWidth - window.innerWidth
+            const saveEl = document.querySelector('[data-testid="seo-savebar"]')
+            const toolsEl = document.querySelector('[data-testid="seo-tools-bar"]')
+            const saveRect = saveEl?.getBoundingClientRect()
+            const toolsRect = toolsEl?.getBoundingClientRect()
+            const saveStyle = saveEl ? getComputedStyle(saveEl) : null
+            return {
+              overflow,
+              position: saveStyle?.position || '',
+              bottomGap: saveRect ? Math.round(Math.abs(saveRect.bottom - window.innerHeight)) : -1,
+              left: saveRect ? Math.round(saveRect.left) : -1,
+              rightGap: saveRect ? Math.round(Math.abs(saveRect.right - window.innerWidth)) : -1,
+              toolsBottom: toolsRect ? Math.round(toolsRect.bottom) : -1,
+              saveTop: saveRect ? Math.round(saveRect.top) : -1,
+              toolsClearOfSavebar: Boolean(toolsRect && saveRect && toolsRect.bottom <= saveRect.top + 2),
+            }
+          })
+          const mobileFixedOk =
+            mobileFixedMetrics.position === 'fixed' &&
+            mobileFixedMetrics.bottomGap <= 2 &&
+            mobileFixedMetrics.left <= 1 &&
+            mobileFixedMetrics.rightGap <= 1 &&
+            mobileFixedMetrics.toolsClearOfSavebar &&
+            mobileFixedMetrics.overflow <= 1
+          if (mobileFixedOk) {
+            pass(
+              '[Regression][Mobile 375] /admin/seo savebar is fixed full-width at bottom & does not obscure Sitemap/IndexNow tools',
+              JSON.stringify(mobileFixedMetrics),
+            )
+          } else {
+            fail(
+              '[Regression][Mobile 375] /admin/seo savebar is fixed full-width at bottom & does not obscure Sitemap/IndexNow tools',
+              JSON.stringify(mobileFixedMetrics),
+            )
+          }
         }
 
         // 3. Bidirectional save protection (run on Desktop 1440 to avoid redundant writes)
@@ -9199,6 +9247,133 @@ async function runSeoSeparationAndBidirectionalSaveSuite(browser, token) {
   }
 }
 
+async function runTurnstileLoginAndAuthRegressionSuite(browser, token) {
+  console.log('\n=== Running Turnstile Login-Exempt & Register/Forgot-Password Retention Regression (375px) ===')
+  const adminHeaders = {
+    Cookie: `payload-token=${token}`,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+    'Content-Type': 'application/json',
+  }
+
+  const TEST_SITE_KEY = '1x00000000000000000000AA'
+  const TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
+
+  const origRes = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+    headers: adminHeaders,
+    cache: 'no-store',
+  }).catch(() => null)
+  const origJson = origRes && origRes.ok ? await origRes.json().catch(() => null) : null
+  const origValues = origJson?.values || {}
+  const hadSecretBefore = Boolean(origJson?.secrets?.turnstileSecretKey)
+
+  try {
+    // 1. Enable Turnstile in SystemIntegrations with test keys
+    const enableRes = await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        action: 'save',
+        values: {
+          ...origValues,
+          turnstileEnabled: true,
+          turnstileSiteKey: TEST_SITE_KEY,
+        },
+        secrets: {
+          turnstileSecretKey: TEST_SECRET_KEY,
+        },
+        clearSecrets: [],
+      }),
+    })
+    const enableJson = await enableRes.json().catch(() => ({}))
+    if (!enableRes.ok || !enableJson.ok) {
+      fail(
+        '[Regression][Mobile 375] Enable Turnstile for login-exempt test',
+        `status=${enableRes.status} body=${JSON.stringify(enableJson).slice(0, 200)}`,
+      )
+      return
+    }
+
+    // 2. Visit /login at 375px: verify Turnstile is NOT rendered and login succeeds without Turnstile token
+    const loginCtx = await browser.newContext({ viewport: { width: 375, height: 812 } })
+    const loginPage = await loginCtx.newPage()
+    try {
+      await loginPage.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await loginPage.waitForSelector('#login-email', { timeout: 15000 })
+      await loginPage.waitForTimeout(400)
+
+      const loginCheck = await loginPage.evaluate(() => ({
+        bodySiteKey: document.body?.dataset?.turnstileSiteKey || '',
+        widgetCount: document.querySelectorAll('[data-testid="turnstile-widget"]').length,
+        scriptCount: document.querySelectorAll('#cf-turnstile-script').length,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }))
+
+      if (
+        loginCheck.bodySiteKey === TEST_SITE_KEY &&
+        loginCheck.widgetCount === 0 &&
+        loginCheck.scriptCount === 0 &&
+        loginCheck.overflow <= 1
+      ) {
+        pass('[Regression][Mobile 375] /login omits Turnstile widget & script even when Turnstile is enabled', JSON.stringify(loginCheck))
+      } else {
+        fail('[Regression][Mobile 375] /login omits Turnstile widget & script even when Turnstile is enabled', JSON.stringify(loginCheck))
+      }
+
+      // Attempt actual login via /login UI
+      await loginPage.fill('#login-email', ADMIN_EMAIL)
+      await loginPage.fill('#login-password', ADMIN_PASSWORD)
+      await loginPage.locator('form button[type="submit"]').click()
+      await loginPage.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 20000 })
+      pass('[Regression][Mobile 375] /login succeeds without Turnstile when Turnstile is enabled', `landed=${new URL(loginPage.url()).pathname}`)
+    } catch (err) {
+      fail('[Regression][Mobile 375] /login without Turnstile', err instanceof Error ? err.message : String(err))
+    } finally {
+      await loginCtx.close()
+    }
+
+    // 3. Visit /register and /forgot-password at 375px: verify Turnstile widget IS still rendered
+    const authCtx = await browser.newContext({ viewport: { width: 375, height: 812 } })
+    const authPage = await authCtx.newPage()
+    try {
+      for (const routePath of ['/register', '/forgot-password']) {
+        await authPage.goto(`${BASE_URL}${routePath}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await authPage.waitForSelector('[data-testid="turnstile-widget"]', { state: 'attached', timeout: 15000 })
+        const metrics = await authPage.evaluate(() => ({
+          bodySiteKey: document.body?.dataset?.turnstileSiteKey || '',
+          widgetCount: document.querySelectorAll('[data-testid="turnstile-widget"]').length,
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+        }))
+        if (metrics.bodySiteKey === TEST_SITE_KEY && metrics.widgetCount >= 1 && metrics.overflow <= 1) {
+          pass(`[Regression][Mobile 375] ${routePath} retains Turnstile widget when enabled`, JSON.stringify(metrics))
+        } else {
+          fail(`[Regression][Mobile 375] ${routePath} retains Turnstile widget when enabled`, JSON.stringify(metrics))
+        }
+      }
+    } catch (err) {
+      fail('[Regression][Mobile 375] /register & /forgot-password Turnstile retention', err instanceof Error ? err.message : String(err))
+    } finally {
+      await authCtx.close()
+    }
+  } finally {
+    // Restore original Turnstile settings
+    await fetch(`${BASE_URL}/site-api/admin/integrations`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        action: 'save',
+        values: {
+          ...origValues,
+          turnstileEnabled: origValues.turnstileEnabled ?? false,
+          turnstileSiteKey: origValues.turnstileSiteKey ?? '',
+        },
+        secrets: {},
+        clearSecrets: hadSecretBefore ? [] : ['turnstileSecretKey'],
+      }),
+    }).catch(() => {})
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runMobileScrollResetRegressionSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
@@ -9212,6 +9387,7 @@ async function runSeoSeparationAndBidirectionalSaveSuite(browser, token) {
     await runAdminContentRowClickAndNavRenameSuite(browser, token)
     await runAdminEditDrawerAndInlineModelSuite(browser, token)
     await runSeoSeparationAndBidirectionalSaveSuite(browser, token)
+    await runTurnstileLoginAndAuthRegressionSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

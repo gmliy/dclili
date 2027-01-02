@@ -282,7 +282,7 @@ export const SystemIntegrations: GlobalConfig = {
         },
         {
           label: '人机验证',
-          description: '配置 Cloudflare Turnstile 防刷人机验证，保护登录、注册与找回密码接口，保存即时生效。',
+          description: '保护注册与找回密码接口，防止恶意刷号与刷邮件，保存即时生效。',
           fields: [
             {
               name: 'turnstileEnabled',

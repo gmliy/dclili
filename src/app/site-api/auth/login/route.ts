@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server'
 
 import { shouldUseSecureCookie } from '@/lib/cookies'
 import { getPayloadClient, getSiteSettings } from '@/lib/payload'
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
-import { verifyTurnstileToken } from '@/lib/turnstile'
 import { formatAccountBanError, getAccountBanStatus } from '@/lib/userRestrictions'
 import type { User } from '@/payload-types'
 
@@ -32,7 +31,6 @@ export async function POST(request: Request) {
     const body = rawBody as {
       email?: string
       password?: string
-      turnstileToken?: string
     }
 
     const email = (typeof body.email === 'string' ? body.email : '').trim().toLowerCase()
@@ -52,11 +50,6 @@ export async function POST(request: Request) {
     })
     if (!emailRate.allowed) {
       return rateLimitExceededResponse(emailRate.retryAfterSeconds)
-    }
-
-    const check = await verifyTurnstileToken(body.turnstileToken, getClientIp(request))
-    if (!check.ok) {
-      return NextResponse.json({ error: check.error || '人机验证失败' }, { status: 400, headers: NO_STORE_HEADERS })
     }
 
     const [payload, settings] = await Promise.all([getPayloadClient(), getSiteSettings()])

@@ -1,6 +1,5 @@
 'use client'
 
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import React, { Suspense, useEffect, useState } from 'react'
@@ -15,11 +14,6 @@ import {
 } from '@/lib/authClient'
 import { sanitizeRelativeRedirect } from '@/lib/url'
 
-const TurnstileWidget = dynamic(
-  () => import('@/components/TurnstileWidget').then((m) => m.TurnstileWidget),
-  { ssr: false },
-)
-
 function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -27,7 +21,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [turnstileToken, setTurnstileToken] = useState('')
 
   // 退出登录后再次进入登录页：自动回填上次登录过的账号（仅邮箱，绝不回填密码）
   useEffect(() => {
@@ -36,7 +29,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       setEmail((prev) => (prev ? prev : lastEmail))
     }
   }, [])
-  const [resetSignal, setResetSignal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [infoNotice, setInfoNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -69,7 +61,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       const res = await fetch('/site-api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, turnstileToken }),
+        body: JSON.stringify({ email, password }),
       })
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
@@ -83,7 +75,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
           setUnverifiedEmail(data.email || email.trim().toLowerCase())
         }
         setError(data.error || '登录失败，请检查邮箱和密码')
-        setResetSignal((n) => n + 1)
         return
       }
       trackEvent('login', { method: 'email' })
@@ -106,7 +97,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       router.refresh()
     } catch {
       setError('网络异常，请稍后重试')
-      setResetSignal((n) => n + 1)
     } finally {
       setSubmitting(false)
     }
@@ -120,7 +110,7 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       const res = await fetch('/site-api/auth/resend-verification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: unverifiedEmail, turnstileToken }),
+        body: JSON.stringify({ email: unverifiedEmail }),
       })
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean
@@ -130,7 +120,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       }
       if (!res.ok || !data.ok) {
         setResendNotice({ type: 'err', text: data.error || '发送验证码失败，请稍后重试' })
-        setResetSignal((n) => n + 1)
         return
       }
       setResendNotice({
@@ -138,7 +127,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
         text: data.message || '6 位验证码已发送至您的邮箱，10 分钟内有效。',
       })
       setResendCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 60)
-      setResetSignal((n) => n + 1)
     } catch {
       setResendNotice({ type: 'err', text: '网络异常，请稍后重试' })
     } finally {
@@ -175,7 +163,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
       setError(null)
       setResendNotice(null)
       setInfoNotice(data.message || '邮箱验证成功！请点击下方按钮登录。')
-      setResetSignal((n) => n + 1)
     } catch {
       setResendNotice({ type: 'err', text: '网络异常，请稍后重试' })
     } finally {
@@ -238,8 +225,6 @@ function LoginForm({ allowRegistration }: { allowRegistration: boolean }) {
             placeholder="请输入密码"
           />
         </div>
-
-        <TurnstileWidget onToken={setTurnstileToken} resetSignal={resetSignal} />
 
         {infoNotice && <FormAlert tone="success">{infoNotice}</FormAlert>}
         {error && <FormAlert tone="error">{error}</FormAlert>}

@@ -124,7 +124,7 @@ export function TurnstileWidget({ onToken, resetSignal = 0 }: TurnstileWidgetPro
   if (!siteKey) return null
 
   return (
-    <div className="my-2 overflow-hidden">
+    <div className="my-2 overflow-hidden" data-testid="turnstile-widget">
       <div ref={containerRef} />
     </div>
   )

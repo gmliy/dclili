@@ -1088,7 +1088,7 @@ export function AdminIntegrationsPanel({
           </div>
 
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            保护登录、注册与找回密码接口免受暴力撞库与垃圾注册；需同时配置 Site Key 与 Secret Key 才会正式启用。
+            保护注册与找回密码接口，防止恶意刷号与刷邮件；需同时配置 Site Key 与 Secret Key 才会正式启用。
           </p>
 
           <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
