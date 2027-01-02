@@ -7463,7 +7463,8 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
           const hasLeaveCopy =
             bodyText.includes('放弃未保存的更改') || bodyText.includes('离开而不保存')
           const currentUrl = page.url()
-          if (!leaveModalVisible && !hasLeaveCopy && /\/admin\/collections\/galleries\/?$/.test(currentUrl)) {
+          const currentPath = new URL(currentUrl).pathname
+          if (!leaveModalVisible && !hasLeaveCopy && /^\/admin\/collections\/galleries\/?$/.test(currentPath)) {
             pass(`[${vp.label}] Leaving untouched galleries/create shows no unsaved-changes modal`, currentUrl)
           } else {
             fail(
@@ -7575,7 +7576,9 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
             }
           }, vp.width)
 
-          const stayedOnList = new RegExp(`/admin/collections/${target.slug}/?$`).test(page.url())
+          const stayedOnList = new RegExp(`^/admin/collections/${target.slug}/?$`).test(
+            new URL(page.url()).pathname,
+          )
           if (stayedOnList && popInfo && popInfo.fitsViewport) {
             pass(
               `[${vp.label}] ${target.slug} inline modelName popover opens without navigation & fits viewport`,
