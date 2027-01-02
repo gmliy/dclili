@@ -47,8 +47,8 @@ export const Galleries: CollectionConfig = {
     isVip: true,
   },
   labels: {
-    singular: '写真',
-    plural: '写真管理',
+    singular: '图片',
+    plural: '图片管理',
   },
   admin: {
     useAsTitle: 'title',
@@ -244,6 +244,11 @@ export const Galleries: CollectionConfig = {
       label: '图集标题',
       type: 'text',
       required: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/ContentTitleCell#ContentTitleCell',
+        },
+      },
     },
     {
       name: 'modelName',

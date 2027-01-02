@@ -41,7 +41,7 @@ export async function MediaThumbnailCell(props: DefaultServerCellComponentProps)
       <Link
         href={`/admin/collections/media/${id}`}
         prefetch={false}
-        className="inline-flex items-center"
+        className="dc-cell-thumb-link"
         aria-label={`编辑 ${alt}`}
       >
         {thumb}

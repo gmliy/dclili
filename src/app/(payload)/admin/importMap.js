@@ -4,6 +4,7 @@ import { MediaThumbnailCell as MediaThumbnailCell_dedfd98ce9b77a300b8ed4aff26468
 import { MediaFilesizeCell as MediaFilesizeCell_a3f82a81dca266d14fefd03c83ec683d } from '../../../components/payload/MediaFilesizeCell'
 import { TaxonomyCountCell as TaxonomyCountCell_4886e95ec1c1f24c9c9a136d093717e1 } from '../../../components/payload/TaxonomyCountCell'
 import { IsModelBadgeCell as IsModelBadgeCell_103e540894a1f040972fac8a2e28dbc7 } from '../../../components/payload/IsModelBadgeCell'
+import { ContentTitleCell as ContentTitleCell_ed770dc72ae603ae5cf3153a8ee27031 } from '../../../components/payload/ContentTitleCell'
 import { FieldCopyAction as FieldCopyAction_c75beee68dabdbefc0bdf7a0c7c1106a } from '../../../components/payload/FieldCopyAction'
 import { ContentCoverCell as ContentCoverCell_dcd085c214f6edd1de8b4a3bb9f92365 } from '../../../components/payload/ContentCoverCell'
 import { DocumentPreviewButton as DocumentPreviewButton_ea7b6e04b831089a7f8b2942d73451c0 } from '../../../components/payload/DocumentPreviewButton'
@@ -71,6 +72,7 @@ export const importMap = {
   "/components/payload/MediaFilesizeCell#MediaFilesizeCell": MediaFilesizeCell_a3f82a81dca266d14fefd03c83ec683d,
   "/components/payload/TaxonomyCountCell#TaxonomyCountCell": TaxonomyCountCell_4886e95ec1c1f24c9c9a136d093717e1,
   "/components/payload/IsModelBadgeCell#IsModelBadgeCell": IsModelBadgeCell_103e540894a1f040972fac8a2e28dbc7,
+  "/components/payload/ContentTitleCell#ContentTitleCell": ContentTitleCell_ed770dc72ae603ae5cf3153a8ee27031,
   "/components/payload/FieldCopyAction#FieldCopyAction": FieldCopyAction_c75beee68dabdbefc0bdf7a0c7c1106a,
   "/components/payload/ContentCoverCell#ContentCoverCell": ContentCoverCell_dcd085c214f6edd1de8b4a3bb9f92365,
   "/components/payload/DocumentPreviewButton#DocumentPreviewButton": DocumentPreviewButton_ea7b6e04b831089a7f8b2942d73451c0,

@@ -1987,6 +1987,7 @@
     background-color: var(--dc-surface-subtle);
     flex-shrink: 0;
     vertical-align: middle;
+    transition: border-color 140ms var(--dc-ease), opacity 140ms var(--dc-ease);
 
     img {
       width: 100%;
@@ -1998,6 +1999,62 @@
     &--empty {
       color: var(--dc-text-muted);
     }
+  }
+
+  .dc-cell-thumb-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 2px;
+    margin: -2px;
+    border-radius: 8px;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover .dc-admin-thumb {
+      border-color: var(--dc-text);
+      opacity: 0.92;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dc-text);
+      outline-offset: 2px;
+    }
+  }
+
+  .dc-cell-title-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 4px 0;
+    max-width: 100%;
+    color: var(--dc-text);
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 140ms var(--dc-ease);
+
+    &:hover .dc-cell-title-link__text {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dc-text);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 767px) {
+      min-height: 44px;
+    }
+  }
+
+  .dc-cell-title-link__text {
+    display: inline-block;
+    max-width: 100%;
   }
 
   /* 支付订单列表隐藏冗余的「新建支付订单」主按钮（订单由用户下单产生，管理员使用对账与补单） */

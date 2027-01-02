@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { DefaultServerCellComponentProps } from 'payload'
 import React from 'react'
 
@@ -26,7 +27,7 @@ function resolveFallbackUrl(doc: Partial<Media> | null | undefined): string | nu
 }
 
 export async function ContentCoverCell(props: DefaultServerCellComponentProps) {
-  const { cellData, payload } = props
+  const { cellData, collectionSlug, linkURL, payload, rowData } = props
   const raw = cellData as MediaRef
 
   let mediaDoc: Partial<Media> | null = null
@@ -53,6 +54,34 @@ export async function ContentCoverCell(props: DefaultServerCellComponentProps) {
     (typeof mediaDoc?.alt === 'string' && mediaDoc.alt.trim()) ||
     (typeof mediaDoc?.filename === 'string' && mediaDoc.filename) ||
     '封面缩略图'
+  const rowTitle =
+    rowData && typeof rowData === 'object' && typeof rowData.title === 'string' && rowData.title.trim()
+      ? rowData.title.trim()
+      : alt
+  const docId =
+    rowData && typeof rowData === 'object' && 'id' in rowData
+      ? (rowData as { id?: number | string }).id
+      : undefined
+  const href =
+    (typeof linkURL === 'string' && linkURL) ||
+    (collectionSlug && docId !== undefined && docId !== null && String(docId).trim() !== ''
+      ? `/admin/collections/${collectionSlug}/${docId}`
+      : '')
 
-  return <LazyAdminThumb src={src} alt={alt} width={48} height={36} />
+  const thumb = <LazyAdminThumb src={src} alt={alt} width={48} height={36} />
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        prefetch={false}
+        className="dc-cell-thumb-link"
+        aria-label={`编辑 ${rowTitle}`}
+      >
+        {thumb}
+      </Link>
+    )
+  }
+
+  return thumb
 }

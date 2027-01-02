@@ -173,6 +173,11 @@ export const Videos: CollectionConfig = {
       label: '视频标题',
       type: 'text',
       required: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/ContentTitleCell#ContentTitleCell',
+        },
+      },
     },
     {
       name: 'modelName',

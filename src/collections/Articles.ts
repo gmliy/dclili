@@ -221,6 +221,11 @@ export const Articles: CollectionConfig = {
       label: '文章标题',
       type: 'text',
       required: true,
+      admin: {
+        components: {
+          Cell: '/components/payload/ContentTitleCell#ContentTitleCell',
+        },
+      },
     },
     {
       name: 'slug',

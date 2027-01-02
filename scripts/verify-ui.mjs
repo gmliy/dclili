@@ -6346,10 +6346,10 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
         await page.goto(`${BASE_URL}/admin/collections/galleries`, { waitUntil: 'domcontentloaded', timeout: 30000 })
         await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
         const gHeading = await page.evaluate(() => (document.querySelector('h1')?.textContent || '').trim())
-        if (gHeading.includes('写真管理')) {
-          pass(`[${vp.label}] Galleries list heading is 写真管理`, `h1="${gHeading}"`)
+        if (gHeading.includes('图片管理')) {
+          pass(`[${vp.label}] Galleries list heading is 图片管理`, `h1="${gHeading}"`)
         } else {
-          fail(`[${vp.label}] Galleries list heading is 写真管理`, `h1="${gHeading}"`)
+          fail(`[${vp.label}] Galleries list heading is 图片管理`, `h1="${gHeading}"`)
         }
 
         await page.goto(`${BASE_URL}/admin/collections/orders`, { waitUntil: 'domcontentloaded', timeout: 30000 })
@@ -6866,6 +6866,151 @@ async function runAdminPolishAndGuardsSuite(_browser, token) {
   }
 }
 
+async function runAdminContentRowClickAndNavRenameSuite(browser, token) {
+  console.log('\n--- Running Admin Content Row Click & Sidebar Rename Regression Suite ---')
+  const urlObj = new URL(BASE_URL)
+  const viewports = [
+    { label: 'Mobile-375', width: 375, height: 812, isMobile: true },
+    { label: 'Desktop-1440', width: 1440, height: 900, isMobile: false },
+  ]
+  const targetCollections = [
+    { slug: 'galleries', expectedHeading: '图片管理' },
+    { slug: 'videos', expectedHeading: '视频管理' },
+    { slug: 'articles', expectedHeading: '文章管理' },
+  ]
+
+  for (const vp of viewports) {
+    const context = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      isMobile: vp.isMobile,
+      hasTouch: vp.isMobile,
+    })
+    await context.addCookies([
+      {
+        name: 'payload-token',
+        value: token,
+        domain: urlObj.hostname,
+        path: '/',
+        httpOnly: true,
+      },
+    ])
+    const page = await context.newPage()
+    try {
+      // 1. Check sidebar label shows「图片」(not「写真管理」)
+      await page.goto(`${BASE_URL}/admin/collections/galleries`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+      await page.waitForTimeout(400)
+
+      if (vp.isMobile) {
+        const navBtn = page.locator('.app-header__mobile-nav-toggler button, .app-header__mobile-nav-toggler').first()
+        if ((await navBtn.count()) > 0) {
+          await navBtn.click().catch(() => {})
+          await page.waitForTimeout(300)
+        }
+      }
+
+      // Ensure「内容」group is expanded if needed so the link is rendered
+      const navLink = page.locator('.dc-sidebar a[href="/admin/collections/galleries"]').first()
+      if ((await navLink.count()) === 0) {
+        const contentToggle = page.locator('.dc-sidebar button.dc-sidebar__group-toggle', { hasText: '内容' }).first()
+        if ((await contentToggle.count()) > 0) {
+          await contentToggle.click().catch(() => {})
+          await page.waitForTimeout(250)
+        }
+      }
+
+      const sidebarInfo = await page.evaluate(() => {
+        const link = document.querySelector('.dc-sidebar a[href="/admin/collections/galleries"]')
+        const text = (link?.textContent || '').trim()
+        return { found: Boolean(link), text }
+      })
+      if (sidebarInfo.found && sidebarInfo.text === '图片') {
+        pass(`[${vp.label}] Admin sidebar galleries nav label is 图片`, JSON.stringify(sidebarInfo))
+      } else {
+        fail(`[${vp.label}] Admin sidebar galleries nav label is 图片`, JSON.stringify(sidebarInfo))
+      }
+
+      if (vp.isMobile) {
+        const closeBtn = page.locator('.dc-sidebar__mobile-close').first()
+        if ((await closeBtn.count()) > 0) {
+          await closeBtn.click().catch(() => {})
+          await page.waitForTimeout(250)
+        }
+      }
+
+      // 2. For galleries, videos, articles: click first row's cover image & title -> edit page
+      for (const col of targetCollections) {
+        const listUrl = `${BASE_URL}/admin/collections/${col.slug}`
+        await page.goto(listUrl, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+        await page.waitForTimeout(300)
+
+        if (col.slug === 'galleries') {
+          const heading = await page.evaluate(() => (document.querySelector('h1')?.textContent || '').trim())
+          if (heading.includes(col.expectedHeading)) {
+            pass(`[${vp.label}] /admin/collections/galleries heading is ${col.expectedHeading}`, `h1="${heading}"`)
+          } else {
+            fail(`[${vp.label}] /admin/collections/galleries heading is ${col.expectedHeading}`, `h1="${heading}"`)
+          }
+        }
+
+        const expectedRe = new RegExp(`/admin/collections/${col.slug}/\\d+`)
+        const firstRow = page.locator('table tbody tr').first()
+        const rowCount = await firstRow.count()
+        if (rowCount === 0) {
+          fail(`[${vp.label}] /admin/collections/${col.slug} has at least one row`, 'tbody tr count=0')
+          continue
+        }
+
+        // 2a. Click cover image link
+        const coverLink = firstRow.locator('.dc-cell-thumb-link').first()
+        const coverHref = (await coverLink.count()) > 0 ? await coverLink.getAttribute('href') : null
+        if (!coverHref || !expectedRe.test(coverHref)) {
+          fail(`[${vp.label}] ${col.slug} first row cover link href`, `href=${coverHref}`)
+        } else {
+          await coverLink.scrollIntoViewIfNeeded().catch(() => {})
+          await Promise.all([
+            page.waitForURL(expectedRe, { timeout: 15000 }),
+            coverLink.click(),
+          ]).catch(() => {})
+          const afterCoverUrl = page.url()
+          if (expectedRe.test(afterCoverUrl)) {
+            pass(`[${vp.label}] ${col.slug} cover click navigates to edit page`, afterCoverUrl)
+          } else {
+            fail(`[${vp.label}] ${col.slug} cover click navigates to edit page`, `url=${afterCoverUrl}, expectedHref=${coverHref}`)
+          }
+        }
+
+        // 2b. Return to list and click title link
+        await page.goto(listUrl, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+        await page.waitForTimeout(300)
+
+        const firstRowAgain = page.locator('table tbody tr').first()
+        const titleLink = firstRowAgain.locator('.dc-cell-title-link').first()
+        const titleHref = (await titleLink.count()) > 0 ? await titleLink.getAttribute('href') : null
+        if (!titleHref || !expectedRe.test(titleHref)) {
+          fail(`[${vp.label}] ${col.slug} first row title link href`, `href=${titleHref}`)
+        } else {
+          await titleLink.scrollIntoViewIfNeeded().catch(() => {})
+          await Promise.all([
+            page.waitForURL(expectedRe, { timeout: 15000 }),
+            titleLink.click(),
+          ]).catch(() => {})
+          const afterTitleUrl = page.url()
+          if (expectedRe.test(afterTitleUrl)) {
+            pass(`[${vp.label}] ${col.slug} title click navigates to edit page`, afterTitleUrl)
+          } else {
+            fail(`[${vp.label}] ${col.slug} title click navigates to edit page`, `url=${afterTitleUrl}, expectedHref=${titleHref}`)
+          }
+        }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
     await runSecurityAndPerfRegressionSuite(browser, token)
@@ -6874,6 +7019,7 @@ async function runAdminPolishAndGuardsSuite(_browser, token) {
     await runAuthNavAndIntegrationsRegressionSuite(browser, token)
     await runAdminPolishAndGuardsSuite(browser, token)
     await runReportsAndContactRegressionSuite(browser, token)
+    await runAdminContentRowClickAndNavRenameSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {
