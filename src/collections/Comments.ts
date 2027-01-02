@@ -15,7 +15,7 @@ export const Comments: CollectionConfig = {
   admin: {
     group: '互动与会员',
     listSearchableFields: ['content'],
-    defaultColumns: ['id', 'content', 'user', 'targetId', 'approved', 'createdAt'],
+    defaultColumns: ['recordId', 'content', 'user', 'targetId', 'approved', 'createdAt'],
   },
   access: {
     read: ({ req }) => {
@@ -197,6 +197,17 @@ export const Comments: CollectionConfig = {
     { fields: ['targetType', 'targetId', 'approved'] },
   ],
   fields: [
+    {
+      name: 'recordId',
+      label: 'ID',
+      type: 'ui',
+      admin: {
+        condition: () => false,
+        components: {
+          Cell: '/components/payload/RecordIdCell#RecordIdCell',
+        },
+      },
+    },
     {
       name: 'user',
       label: '评论用户',

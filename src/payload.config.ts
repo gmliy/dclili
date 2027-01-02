@@ -108,6 +108,11 @@ export default buildConfig({
           path: '/maintenance',
           meta: { title: '维护巡检' },
         },
+        seo: {
+          Component: '/components/payload/views/SeoSettingsView#SeoSettingsView',
+          path: '/seo',
+          meta: { title: 'SEO 设置' },
+        },
       },
     },
     meta: {

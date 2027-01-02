@@ -41,6 +41,7 @@ import { RedeemUsedByCell as RedeemUsedByCell_9c673eb1947c788fc3104b1302339fdd }
 import { RedeemListActions as RedeemListActions_246db87a64c12f7e2ce841d1d73ef9dd } from '../../../components/payload/RedeemListActions'
 import { RedeemListDescription as RedeemListDescription_4e8f254f880d06ba450c134f7292a651 } from '../../../components/payload/RedeemListDescription'
 import { EngagementTargetCell as EngagementTargetCell_5e4e1c7171a55c336bc5db76466cbee1 } from '../../../components/payload/EngagementTargetCell'
+import { RecordIdCell as RecordIdCell_ae5d0d1233e7405b7a69158ab5d95fea } from '../../../components/payload/RecordIdCell'
 import { CommentUserCell as CommentUserCell_332192af43a85721ead67ec0c44c3c43 } from '../../../components/payload/CommentUserCell'
 import { CommentTargetCell as CommentTargetCell_c606a05f7082530bf144a22a9f8b5bf1 } from '../../../components/payload/CommentTargetCell'
 import { ReportDetailCard as ReportDetailCard_3c6fe6807dd606ebd7e6826641e81733 } from '../../../components/payload/ReportDetailCard'
@@ -54,7 +55,6 @@ import { AuditSummaryCell as AuditSummaryCell_0067adb182f925e7425db115d73a8727 }
 import { SearchHasResultsCell as SearchHasResultsCell_0e616ad9431bf52b9959a4b045a2084b } from '../../../components/payload/SearchHasResultsCell'
 import { SearchChannelCell as SearchChannelCell_30fbdd78faad766002e925bb2a43f24c } from '../../../components/payload/SearchChannelCell'
 import { RichFieldDescription as RichFieldDescription_55e83ea9483841dcddf6f1faaa72295b } from '../../../components/payload/RichFieldDescription'
-import { SiteSeoToolsField as SiteSeoToolsField_bd865ba0f731ca3f8d6daaf3fa6d75e3 } from '../../../components/payload/SiteSeoToolsField'
 import { SiteNotifyToolsField as SiteNotifyToolsField_33b60c97f3c12f7f7724d3099619568e } from '../../../components/payload/SiteNotifyToolsField'
 import { IntegrationsTestField as IntegrationsTestField_5691b0139686cfaaea2a41d8bc8073a0 } from '../../../components/payload/IntegrationsTestField'
 import { EncryptedSecretField as EncryptedSecretField_98c2bf979d90026042844cdf3b1c52a7 } from '../../../components/payload/EncryptedSecretField'
@@ -69,6 +69,7 @@ import { ModerationView as ModerationView_d934b681a253b58b7181fd1ee3767302 } fro
 import { BatchToolsView as BatchToolsView_cbac45702921042814bc52d60f8988be } from '../../../components/payload/views/BatchToolsView'
 import { AnalyticsView as AnalyticsView_f998500bf1afd0454295ea6a4e638c8c } from '../../../components/payload/views/AnalyticsView'
 import { MaintenanceView as MaintenanceView_0acf396d7e9e0661cb461580bc0e37fa } from '../../../components/payload/views/MaintenanceView'
+import { SeoSettingsView as SeoSettingsView_2a34a446933e0c785d40217f62d145ef } from '../../../components/payload/views/SeoSettingsView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -117,6 +118,7 @@ export const importMap = {
   "/components/payload/RedeemListActions#RedeemListActions": RedeemListActions_246db87a64c12f7e2ce841d1d73ef9dd,
   "/components/payload/RedeemListDescription#RedeemListDescription": RedeemListDescription_4e8f254f880d06ba450c134f7292a651,
   "/components/payload/EngagementTargetCell#EngagementTargetCell": EngagementTargetCell_5e4e1c7171a55c336bc5db76466cbee1,
+  "/components/payload/RecordIdCell#RecordIdCell": RecordIdCell_ae5d0d1233e7405b7a69158ab5d95fea,
   "/components/payload/CommentUserCell#CommentUserCell": CommentUserCell_332192af43a85721ead67ec0c44c3c43,
   "/components/payload/CommentTargetCell#CommentTargetCell": CommentTargetCell_c606a05f7082530bf144a22a9f8b5bf1,
   "/components/payload/ReportDetailCard#ReportDetailCard": ReportDetailCard_3c6fe6807dd606ebd7e6826641e81733,
@@ -130,7 +132,6 @@ export const importMap = {
   "/components/payload/SearchHasResultsCell#SearchHasResultsCell": SearchHasResultsCell_0e616ad9431bf52b9959a4b045a2084b,
   "/components/payload/SearchChannelCell#SearchChannelCell": SearchChannelCell_30fbdd78faad766002e925bb2a43f24c,
   "/components/payload/RichFieldDescription#RichFieldDescription": RichFieldDescription_55e83ea9483841dcddf6f1faaa72295b,
-  "/components/payload/SiteSeoToolsField#SiteSeoToolsField": SiteSeoToolsField_bd865ba0f731ca3f8d6daaf3fa6d75e3,
   "/components/payload/SiteNotifyToolsField#SiteNotifyToolsField": SiteNotifyToolsField_33b60c97f3c12f7f7724d3099619568e,
   "/components/payload/IntegrationsTestField#IntegrationsTestField": IntegrationsTestField_5691b0139686cfaaea2a41d8bc8073a0,
   "/components/payload/EncryptedSecretField#EncryptedSecretField": EncryptedSecretField_98c2bf979d90026042844cdf3b1c52a7,
@@ -145,6 +146,7 @@ export const importMap = {
   "/components/payload/views/BatchToolsView#BatchToolsView": BatchToolsView_cbac45702921042814bc52d60f8988be,
   "/components/payload/views/AnalyticsView#AnalyticsView": AnalyticsView_f998500bf1afd0454295ea6a4e638c8c,
   "/components/payload/views/MaintenanceView#MaintenanceView": MaintenanceView_0acf396d7e9e0661cb461580bc0e37fa,
+  "/components/payload/views/SeoSettingsView#SeoSettingsView": SeoSettingsView_2a34a446933e0c785d40217f62d145ef,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

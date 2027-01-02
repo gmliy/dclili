@@ -3,7 +3,7 @@
 import { ExternalLink, Globe, Loader2, RefreshCw, Send, X } from 'lucide-react'
 import React, { useCallback, useEffect, useState } from 'react'
 
-export function SiteSeoToolsField() {
+export function SiteSeoToolsField({ refreshKey = 0 }: { refreshKey?: number } = {}) {
   const [indexNowConfigured, setIndexNowConfigured] = useState(false)
   const [seoNoindex, setSeoNoindex] = useState(false)
   const [loadingStatus, setLoadingStatus] = useState(true)
@@ -32,7 +32,7 @@ export function SiteSeoToolsField() {
 
   useEffect(() => {
     void loadStatus()
-  }, [loadStatus])
+  }, [loadStatus, refreshKey])
 
   const runAction = async (action: 'refresh_sitemap' | 'push_indexnow') => {
     setBusy(action === 'refresh_sitemap' ? 'sitemap' : 'indexnow')

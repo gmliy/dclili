@@ -1253,6 +1253,7 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     '/admin/collections/admin-audit-logs',
     '/admin/collections/search-logs',
     '/admin/globals/site-settings',
+    '/admin/seo',
     '/admin/globals/system-integrations',
     '/admin/account',
   ]
@@ -1293,15 +1294,17 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
 
     if (routePath === '/admin/globals/site-settings') {
       const tabInfo = await authPage.evaluate(() => {
-        const tabs = document.querySelectorAll('.tabs-field__tab-button')
+        const tabs = Array.from(document.querySelectorAll('.tabs-field__tab-button'))
+        const labels = tabs.map((t) => (t.textContent || '').trim())
         const wrap = document.querySelector('.tabs-field__content-wrap')
         const rect = wrap ? wrap.getBoundingClientRect() : null
         return {
           tabCount: tabs.length,
+          hasSeoTab: labels.some((l) => l.includes('SEO')),
           left: rect ? Math.round(rect.left) : 0,
         }
       })
-      if (tabInfo.tabCount === 7 && tabInfo.left >= 12) {
+      if (tabInfo.tabCount === 6 && !tabInfo.hasSeoTab && tabInfo.left >= 12) {
         pass(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, `tabCount=${tabInfo.tabCount}, left=${tabInfo.left}px`)
       } else {
         fail(`[${vpName}] /admin/globals/site-settings categorized tabs & alignment`, JSON.stringify(tabInfo))
@@ -2428,7 +2431,13 @@ async function runReportsAndContactRegressionSuite(browser, token) {
           const reasonIndex = headers.findIndex((h) => h.includes('反馈原因'))
           const targetTypeIndex = headers.findIndex((h) => h.includes('对象类型'))
           const firstRow = rows[0] || null
-          const idLinkHref = firstRow?.querySelector('.cell-id a')?.getAttribute('href') || ''
+          const idCellEl =
+            firstRow?.querySelector('.cell-recordId') || firstRow?.querySelector('.cell-id') || null
+          const idLinkEl =
+            idCellEl?.querySelector('a[data-record-id-cell="true"]') || idCellEl?.querySelector('a') || null
+          const idLinkHref = idLinkEl?.getAttribute('href') || ''
+          const idCellText = (idCellEl?.textContent || '').replace(/\s+/g, ' ').trim()
+          const idCleanOk = /^#\d+$/.test(idCellText) && !idCellText.includes('ID:') && !idCellEl?.querySelector('.code-cell')
           const reasonLinkHref =
             firstRow?.querySelector('a[data-report-reason-cell="true"]')?.getAttribute('href') || ''
 
@@ -2439,6 +2448,8 @@ async function runReportsAndContactRegressionSuite(browser, token) {
             reasonBeforeTargetType:
               reasonIndex !== -1 && targetTypeIndex !== -1 && reasonIndex < targetTypeIndex,
             idLinkOk: /\/admin\/collections\/reports\/\d+/.test(idLinkHref),
+            idCellText,
+            idCleanOk,
             reasonLinkOk: /\/admin\/collections\/reports\/\d+/.test(reasonLinkHref),
             idIndex,
             reasonIndex,
@@ -2498,13 +2509,15 @@ async function runReportsAndContactRegressionSuite(browser, token) {
         tableCheck.hasIdHeader &&
         tableCheck.reasonBeforeTargetType &&
         tableCheck.idLinkOk &&
+        tableCheck.idCleanOk &&
         tableCheck.reasonLinkOk &&
         tableCheck.overflow <= 1
       ) {
         pass(
-          `[Regression][${vp.name}] /admin/collections/reports has ID column, reason before targetType, and clickable links`,
+          `[Regression][${vp.name}] /admin/collections/reports has clean #ID column, reason before targetType, and clickable links`,
           JSON.stringify({
             headers: tableCheck.headers,
+            idCellText: tableCheck.idCellText,
             idIndex: tableCheck.idIndex,
             reasonIndex: tableCheck.reasonIndex,
             targetTypeIndex: tableCheck.targetTypeIndex,
@@ -2512,12 +2525,14 @@ async function runReportsAndContactRegressionSuite(browser, token) {
         )
       } else {
         fail(
-          `[Regression][${vp.name}] /admin/collections/reports has ID column, reason before targetType, and clickable links`,
+          `[Regression][${vp.name}] /admin/collections/reports has clean #ID column, reason before targetType, and clickable links`,
           JSON.stringify({
             headers: tableCheck.headers,
             hasIdHeader: tableCheck.hasIdHeader,
             reasonBeforeTargetType: tableCheck.reasonBeforeTargetType,
             idLinkOk: tableCheck.idLinkOk,
+            idCellText: tableCheck.idCellText,
+            idCleanOk: tableCheck.idCleanOk,
             reasonLinkOk: tableCheck.reasonLinkOk,
             overflow: tableCheck.overflow,
           }),
@@ -3036,12 +3051,17 @@ async function runCommentsAndAdminAvatarRegressionSuite(browser, token) {
           const rows = Array.from(document.querySelectorAll('.table tbody tr'))
           const matchedRow =
             rows.find((tr) => {
-              const idText = (tr.querySelector('.cell-id')?.textContent || '').trim()
+              const idCell = tr.querySelector('.cell-recordId') || tr.querySelector('.cell-id')
+              const idText = (idCell?.textContent || '').trim()
               return expectedCommentId ? idText.includes(String(expectedCommentId)) : false
             }) || rows[0] || null
 
-          const idCellText = (matchedRow?.querySelector('.cell-id')?.textContent || '').trim()
-          const idLinkHref = matchedRow?.querySelector('.cell-id a')?.getAttribute('href') || ''
+          const idCellEl =
+            matchedRow?.querySelector('.cell-recordId') || matchedRow?.querySelector('.cell-id') || null
+          const idCellText = (idCellEl?.textContent || '').replace(/\s+/g, ' ').trim()
+          const idLinkHref =
+            (idCellEl?.querySelector('a[data-record-id-cell="true"]') || idCellEl?.querySelector('a'))?.getAttribute('href') || ''
+          const idCleanOk = /^#\d+$/.test(idCellText) && !idCellText.includes('ID:') && !idCellEl?.querySelector('.code-cell')
           const targetCell = matchedRow?.querySelector('[data-comment-target-cell="true"]')
           const targetCellTitle = (
             targetCell?.querySelector('.dc-target-cell__title')?.textContent || ''
@@ -3059,6 +3079,7 @@ async function runCommentsAndAdminAvatarRegressionSuite(browser, token) {
             hasIdHeader: headers.some((h) => h.toUpperCase() === 'ID' || h.includes('ID')),
             hasTargetHeader: headers.some((h) => h.includes('关联内容')),
             idCellText,
+            idCleanOk,
             idLinkOk: /\/admin\/collections\/comments\/\d+/.test(idLinkHref),
             hasTargetCell: Boolean(targetCell),
             targetCellTitle,
@@ -3089,6 +3110,7 @@ async function runCommentsAndAdminAvatarRegressionSuite(browser, token) {
         check.hasIdHeader &&
         check.hasTargetHeader &&
         check.idLinkOk &&
+        check.idCleanOk &&
         check.hasTargetCell &&
         check.titleMatches &&
         check.targetIdMatches &&
@@ -3269,6 +3291,7 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
     '/admin/collections/search-logs',
     '/admin/collections/reports',
     '/admin/globals/site-settings',
+    '/admin/seo',
     '/admin/globals/system-integrations',
     '/admin/moderation',
     '/admin/batch',
@@ -7365,14 +7388,16 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
         fail(`[${vp.label}] SiteSettings 基础信息 no horizontal overflow`, `delta=${overflowBasic}px`)
       }
 
-      // Click SEO 与统计 tab and check Sitemap & IndexNow toolbar
-      await page.locator('.tabs-field__tab-button', { hasText: 'SEO 与统计' }).first().click()
-      await page.waitForSelector('[data-testid="seo-tools-bar"]', { timeout: 10000 })
-      const overflowSeo = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-      if (overflowSeo <= 2) {
-        pass(`[${vp.label}] SiteSettings SEO tools bar renders cleanly`, `delta=${overflowSeo}px`)
+      // Verify SEO 与统计 tab is removed from SiteSettings and moved to /admin/seo
+      const hasSeoTabInSiteSettings = await page.evaluate(() => {
+        return Array.from(document.querySelectorAll('.tabs-field__tab-button')).some((b) =>
+          (b.textContent || '').includes('SEO'),
+        )
+      })
+      if (!hasSeoTabInSiteSettings) {
+        pass(`[${vp.label}] SiteSettings no longer shows SEO 与统计 tab`, 'clean')
       } else {
-        fail(`[${vp.label}] SiteSettings SEO tools bar renders cleanly`, `delta=${overflowSeo}px`)
+        fail(`[${vp.label}] SiteSettings no longer shows SEO 与统计 tab`, 'SEO tab still present')
       }
 
       // Click 站内通知与发信 tab and check single-user option + history list
@@ -7386,6 +7411,17 @@ async function runAdminAuditAndEnhancementsSuite(browser, token) {
         pass(`[${vp.label}] SiteSettings Notify single-user & history`, `delta=${overflowNotify}px`)
       } else {
         fail(`[${vp.label}] SiteSettings Notify single-user & history`, `hasSingle=${hasSingleOption}, delta=${overflowNotify}px`)
+      }
+
+      // Check standalone /admin/seo view & Sitemap/IndexNow toolbar
+      await page.goto(`${BASE_URL}/admin/seo`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+      await page.waitForSelector('[data-testid="seo-tools-bar"]', { timeout: 15000 })
+      const overflowSeo = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      if (overflowSeo <= 2) {
+        pass(`[${vp.label}] Standalone /admin/seo & SEO tools bar renders cleanly`, `delta=${overflowSeo}px`)
+      } else {
+        fail(`[${vp.label}] Standalone /admin/seo & SEO tools bar renders cleanly`, `delta=${overflowSeo}px`)
       }
 
       // 2. Maintenance deduplication & orphan whitelist text
@@ -8961,6 +8997,194 @@ async function runMobileScrollResetRegressionSuite(browser, token) {
   }
 }
 
+async function runSeoSeparationAndBidirectionalSaveSuite(browser, token) {
+  console.log('\n=== Running Standalone /admin/seo, Bidirectional Save Guard & Clean #ID Regression (375px & 1440px) ===')
+  const urlObj = new URL(BASE_URL)
+  const adminHeaders = {
+    Cookie: `payload-token=${token}`,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+    'Content-Type': 'application/json',
+  }
+
+  // Backup original SEO & SiteSettings values before modifying
+  const origSeoRes = await fetch(`${BASE_URL}/site-api/admin/seo-settings`, { headers: adminHeaders }).catch(() => null)
+  const origSeoJson = origSeoRes && origSeoRes.ok ? await origSeoRes.json().catch(() => null) : null
+  const origSiteRes = await fetch(`${BASE_URL}/api/globals/site-settings`, { headers: adminHeaders }).catch(() => null)
+  const origSiteJson = origSiteRes && origSiteRes.ok ? await origSiteRes.json().catch(() => null) : null
+
+  const origSeoTitleSuffix = origSeoJson?.data?.seoTitleSuffix ?? ''
+  const origSiteName = origSiteJson?.siteName ?? 'dclili'
+
+  const viewports = [
+    { name: 'Desktop 1440', width: 1440, height: 900, isMobile: false },
+    { name: 'Mobile 375', width: 375, height: 812, isMobile: true },
+  ]
+
+  try {
+    for (const vp of viewports) {
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } })
+      await ctx.addCookies([
+        {
+          name: 'payload-token',
+          value: token,
+          domain: urlObj.hostname,
+          path: '/',
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ])
+      const page = await ctx.newPage()
+      try {
+        // 1. Open /admin/globals/site-settings and verify sidebar「系统」group has「SEO 设置」below「站点设置」
+        await page.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForSelector('.tabs-field__tab-button', { timeout: 15000 })
+
+        if (vp.isMobile) {
+          const mobileNavBtn = page.locator('.app-header__mobile-nav-toggler').first()
+          if (await mobileNavBtn.isVisible().catch(() => false)) {
+            await mobileNavBtn.click()
+            await page.waitForTimeout(250)
+          }
+        }
+
+        // Ensure「系统」group is expanded
+        const sysToggle = page.locator('[data-group-id="system"] .dc-sidebar__group-toggle').first()
+        const isExpanded = await sysToggle.getAttribute('aria-expanded').catch(() => 'false')
+        if (isExpanded !== 'true') {
+          await sysToggle.click()
+          await page.waitForTimeout(200)
+        }
+
+        const sidebarCheck = await page.evaluate(() => {
+          const group = document.querySelector('[data-group-id="system"]')
+          const items = Array.from(group?.querySelectorAll('.dc-sidebar__item') || []).map((a) => ({
+            label: (a.textContent || '').trim(),
+            href: a.getAttribute('href') || '',
+          }))
+          const siteIdx = items.findIndex((i) => i.href === '/admin/globals/site-settings')
+          const seoIdx = items.findIndex((i) => i.href === '/admin/seo')
+          const tabLabels = Array.from(document.querySelectorAll('.tabs-field__tab-button')).map((b) =>
+            (b.textContent || '').trim(),
+          )
+          return {
+            items,
+            siteIdx,
+            seoIdx,
+            seoRightBelowSite: siteIdx !== -1 && seoIdx === siteIdx + 1,
+            seoLabelOk: items[seoIdx]?.label === 'SEO 设置',
+            siteSettingsHasSeoTab: tabLabels.some((l) => l.includes('SEO')),
+          }
+        })
+
+        if (sidebarCheck.seoRightBelowSite && sidebarCheck.seoLabelOk && !sidebarCheck.siteSettingsHasSeoTab) {
+          pass(
+            `[Regression][${vp.name}] Sidebar 系统 group shows SEO 设置 below 站点设置 & SiteSettings hides SEO tab`,
+            JSON.stringify({ items: sidebarCheck.items.map((i) => i.label) }),
+          )
+        } else {
+          fail(
+            `[Regression][${vp.name}] Sidebar 系统 group shows SEO 设置 below 站点设置 & SiteSettings hides SEO tab`,
+            JSON.stringify(sidebarCheck),
+          )
+        }
+
+        // 2. Click「SEO 设置」link to navigate to /admin/seo
+        await page.locator('[data-group-id="system"] a[href="/admin/seo"]').first().click()
+        await page.waitForURL(/\/admin\/seo(\?|$)/, { timeout: 20000 })
+        await page.waitForSelector('[data-testid="seo-settings-view"]', { timeout: 15000 })
+        await page.waitForSelector('[data-testid="seo-tools-bar"]', { timeout: 15000 })
+        await page.waitForSelector('[data-testid="seo-savebar"]', { timeout: 15000 })
+
+        const seoPageMetrics = await page.evaluate(() => {
+          const overflow = document.documentElement.scrollWidth - window.innerWidth
+          const toolsRect = document.querySelector('[data-testid="seo-tools-bar"]')?.getBoundingClientRect()
+          const saveRect = document.querySelector('[data-testid="seo-savebar"]')?.getBoundingClientRect()
+          return {
+            overflow,
+            hasTools: Boolean(toolsRect && toolsRect.height > 20),
+            hasSaveBar: Boolean(saveRect && saveRect.height > 20),
+          }
+        })
+
+        if (seoPageMetrics.overflow <= 1 && seoPageMetrics.hasTools && seoPageMetrics.hasSaveBar) {
+          pass(`[Regression][${vp.name}] /admin/seo renders cleanly with tools & sticky savebar`, JSON.stringify(seoPageMetrics))
+        } else {
+          fail(`[Regression][${vp.name}] /admin/seo renders cleanly with tools & sticky savebar`, JSON.stringify(seoPageMetrics))
+        }
+
+        // 3. Bidirectional save protection (run on Desktop 1440 to avoid redundant writes)
+        if (!vp.isMobile) {
+          const markerSuffix = ` · CI-SEO-${Date.now().toString().slice(-4)}`
+          const suffixInput = page.locator('#seo-title-suffix')
+          await suffixInput.fill(markerSuffix)
+          await page.locator('[data-testid="seo-save-btn"]').click()
+          await page.waitForSelector('[data-testid="seo-save-notice"].is-ok', { timeout: 15000 })
+
+          // Now visit /admin/globals/site-settings and click Save
+          await page.goto(`${BASE_URL}/admin/globals/site-settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+          await page.waitForSelector('#action-save', { timeout: 15000 })
+          // Touch siteTagline minimally or directly click save (Payload enables save when dirty; toggle a space and revert)
+          const siteNameInput = page.locator('input[name="siteName"]').first()
+          if (await siteNameInput.isVisible().catch(() => false)) {
+            const curVal = await siteNameInput.inputValue()
+            await siteNameInput.fill(`${curVal} `)
+            await siteNameInput.fill(curVal)
+          }
+          const saveRespPromise = page
+            .waitForResponse(
+              (res) => res.url().includes('/api/globals/site-settings') && res.request().method() === 'POST',
+              { timeout: 15000 },
+            )
+            .catch(() => null)
+          await page.locator('#action-save').click()
+          await saveRespPromise
+          await page.waitForTimeout(400)
+
+          // Verify SEO suffix was NOT wiped by SiteSettings save AND siteName was NOT wiped by SEO save
+          const afterSeoRes = await fetch(`${BASE_URL}/site-api/admin/seo-settings`, { headers: adminHeaders })
+          const afterSeoJson = await afterSeoRes.json().catch(() => ({}))
+          const afterSiteRes = await fetch(`${BASE_URL}/api/globals/site-settings`, { headers: adminHeaders })
+          const afterSiteJson = await afterSiteRes.json().catch(() => ({}))
+
+          const seoPreserved = afterSeoJson?.data?.seoTitleSuffix === markerSuffix
+          const sitePreserved = afterSiteJson?.siteName === origSiteName
+          if (seoPreserved && sitePreserved) {
+            pass(
+              '[Regression] Bidirectional save protection: /admin/seo <-> /admin/globals/site-settings do not overwrite each other',
+              JSON.stringify({ seoTitleSuffix: afterSeoJson?.data?.seoTitleSuffix, siteName: afterSiteJson?.siteName }),
+            )
+          } else {
+            fail(
+              '[Regression] Bidirectional save protection: /admin/seo <-> /admin/globals/site-settings do not overwrite each other',
+              JSON.stringify({
+                expectedSuffix: markerSuffix,
+                actualSuffix: afterSeoJson?.data?.seoTitleSuffix,
+                expectedSiteName: origSiteName,
+                actualSiteName: afterSiteJson?.siteName,
+              }),
+            )
+          }
+        }
+      } finally {
+        await ctx.close()
+      }
+    }
+  } finally {
+    // Restore original seoTitleSuffix
+    if (origSeoJson?.data) {
+      await fetch(`${BASE_URL}/site-api/admin/seo-settings`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          ...origSeoJson.data,
+          seoTitleSuffix: origSeoTitleSuffix,
+        }),
+      }).catch(() => {})
+    }
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
     await runMobileScrollResetRegressionSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
@@ -8973,6 +9197,7 @@ async function runMobileScrollResetRegressionSuite(browser, token) {
     await runCommentsAndAdminAvatarRegressionSuite(browser, token)
     await runAdminContentRowClickAndNavRenameSuite(browser, token)
     await runAdminEditDrawerAndInlineModelSuite(browser, token)
+    await runSeoSeparationAndBidirectionalSaveSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

@@ -184,12 +184,15 @@ export function AdminThemeSyncProvider({ children }: { children: React.ReactNode
 
     const params = new URLSearchParams(window.location.search)
     const tabParam = (params.get('tab') || '').trim().toLowerCase()
+    if (tabParam === 'seo') {
+      window.location.replace('/admin/seo')
+      return
+    }
     const TAB_LABEL_MAP: Record<string, string> = {
       basic: '基础信息',
       security: '注册与风控',
       announcement: '公告与导航',
       home: '首页推荐',
-      seo: 'SEO 与统计',
       images: '图片与导入',
       notify: '站内通知与发信',
     }

@@ -4,13 +4,14 @@ import { isAdmin, isAdminField } from '../access/roles'
 import { resolveUmamiConfig } from '../lib/analyticsConfig'
 import { invalidateMaintenanceGateCache } from '../lib/maintenanceGate'
 import { invalidateSiteSettingsCache } from '../lib/runtimeCache'
+import { SEO_SETTING_FIELDS } from '../lib/seoFields'
 
 export const SiteSettings: GlobalConfig = {
   slug: 'site-settings',
   label: '站点设置',
   admin: {
     group: '系统管理',
-    description: '按功能分栏管理全站基础信息、注册与风控、公告导航、首页推荐、SEO 统计、图片导入策略与站内通知与发信，保存后即时生效。',
+    description: '按功能分栏管理全站基础信息、注册与风控、公告导航、首页推荐、图片导入策略与站内通知与发信，保存后即时生效（SEO 与统计已独立至侧边栏「SEO 设置」）。',
   },
   access: {
     read: () => true,
@@ -32,6 +33,37 @@ export const SiteSettings: GlobalConfig = {
           }
         }
         return data
+      },
+    ],
+    beforeChange: [
+      ({ data, originalDoc, req }) => {
+        if (!data || typeof data !== 'object' || !originalDoc || typeof originalDoc !== 'object') {
+          return data
+        }
+        // 双向保存防丢保护：
+        // 1) 从「站点设置」(/admin/globals/site-settings) 或普通 REST 请求保存时，
+        //    SEO 字段在后台表单中已隐藏，绝不允许覆盖/清空数据库中已保存的 SEO/统计/自定义代码配置。
+        // 2) 仅当请求通过 /site-api/admin/seo-settings 或 site-config(update_seo) 显式携带
+        //    req.context.allowSeoFieldsUpdate === true 时，才允许写入 SEO_SETTING_FIELDS。
+        if (req?.context?.allowSeoFieldsUpdate === true) {
+          return data
+        }
+
+        const next = { ...(data as Record<string, unknown>) }
+        const orig = originalDoc as Record<string, unknown>
+        for (const fieldName of SEO_SETTING_FIELDS) {
+          if (!(fieldName in orig)) continue
+          const prevVal = orig[fieldName]
+          if (fieldName === 'seoDefaultImage') {
+            next[fieldName] =
+              prevVal && typeof prevVal === 'object' && 'id' in prevVal
+                ? (prevVal as { id: number | string }).id
+                : (prevVal ?? null)
+          } else {
+            next[fieldName] = prevVal
+          }
+        }
+        return next
       },
     ],
     afterChange: [
@@ -166,7 +198,7 @@ export const SiteSettings: GlobalConfig = {
                         width: '60%',
                         placeholder: '例如：https://x.com/xxx 或 mailto:hi@example.com 或 /contact',
                         description:
-                          '留空自动回退「SEO 与统计」中已配置的 X / Telegram 链接；仅允许 https://、http://、mailto: 或站内相对路径',
+                          '留空自动回退「SEO 设置」中已配置的 X / Telegram 链接；仅允许 https://、http://、mailto: 或站内相对路径',
                       },
                       validate: (value: unknown) => {
                         if (value == null || value === '') return true
@@ -883,299 +915,6 @@ export const SiteSettings: GlobalConfig = {
           ],
         },
         {
-          label: 'SEO 与统计',
-          description: '配置社交分享封面、搜索引擎站长验证、IndexNow 推送、官方社媒与第三方流量统计。',
-          fields: [
-            {
-              type: 'collapsible',
-              label: 'SEO、站长验证与官方社媒（选填）',
-              admin: {
-                initCollapsed: false,
-              },
-              fields: [
-                {
-                  name: 'seoDefaultImage',
-                  label: '全站默认社交分享封面图',
-                  type: 'upload',
-                  relationTo: 'media',
-                  admin: {
-                    description:
-                      '首页、频道页或未设置封面图的内容在微信 / Telegram / X 分享时显示的默认预览大图（建议 1200×630）',
-                  },
-                },
-                {
-                  name: 'seoDefaultDescription',
-                  label: '全站默认 SEO 描述（Meta Description）',
-                  type: 'textarea',
-                  admin: {
-                    placeholder: '留空时自动回退站点副标题；子页面未单独设置描述时自动使用此默认描述',
-                    description: '建议 60~160 字，用于搜索引擎结果摘要与社交分享默认描述',
-                  },
-                },
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'seoTitleSuffix',
-                      label: '页面标题后缀',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如： - DCLILI（留空走默认「 · 站点名称」）',
-                        description: '自动拼接在子页面标题末尾；留空时默认使用「 · 站点名称」',
-                      },
-                    },
-                    {
-                      name: 'seoNoindex',
-                      label: '禁止搜索引擎收录（全站 noindex）',
-                      type: 'checkbox',
-                      defaultValue: false,
-                      admin: {
-                        width: '50%',
-                        description: '开启后前台全站输出 robots: noindex, nofollow 且 /robots.txt 返回 Disallow: /；关闭时恢复正常收录与 sitemap 指向',
-                      },
-                    },
-                  ],
-                },
-                {
-                  name: 'seoDefaultKeywords',
-                  label: '全站默认 SEO 关键词（逗号分隔）',
-                  type: 'text',
-                  admin: {
-                    placeholder: '例如：高清写真, 4K视频, 人像摄影, 精品图集',
-                  },
-                },
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'googleSiteVerification',
-                      label: 'Google 站长验证码',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '填写 meta 标签中的 content 值',
-                      },
-                    },
-                    {
-                      name: 'bingSiteVerification',
-                      label: '必应（Bing）站长验证码',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '填写 msvalidate.01 的 content 值',
-                      },
-                    },
-                  ],
-                },
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'baiduSiteVerification',
-                      label: '百度搜索资源平台验证码',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '填写 baidu-site-verification 的 content 值',
-                      },
-                    },
-                    {
-                      name: 'yandexSiteVerification',
-                      label: 'Yandex 站长验证码',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '填写 yandex-verification 的 content 值',
-                      },
-                    },
-                  ],
-                },
-                {
-                  name: 'indexNowKey',
-                  label: 'IndexNow 实时推送密钥（Bing / Yandex / DuckDuckGo）',
-                  type: 'text',
-                  admin: {
-                    placeholder: '填写 8~128 位字母/数字/连字符（如 dclili-indexnow-2026a1b2）',
-                    description: '填写后系统自动在 /indexnow-key.txt 托管密钥，并在发布/更新内容时秒级推送给搜索引擎',
-                  },
-                },
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'twitterHandle',
-                      label: '官方 X（Twitter）账号',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如：@dclili_official',
-                        description: '用于 X 分享大图卡片署名及结构化数据绑定',
-                      },
-                    },
-                    {
-                      name: 'telegramChannel',
-                      label: '官方 Telegram 频道',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如：@dclili_channel',
-                        description: '用于 Telegram 转发卡片显示频道来源',
-                      },
-                    },
-                  ],
-                },
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'instagramUrl',
-                      label: '官方 Instagram 主页或用户名',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如：https://www.instagram.com/dclili/ 或 @dclili',
-                      },
-                    },
-                    {
-                      name: 'socialOtherUrls',
-                      label: '其他官方社媒链接（逗号分隔，选填）',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如：Threads / YouTube / GitHub 主页链接',
-                      },
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              type: 'collapsible',
-              label: '访问统计配置（GA4 / Umami / Clarity / 百度 / Cloudflare，选填）',
-              admin: {
-                initCollapsed: true,
-              },
-              fields: [
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'umamiScriptUrl',
-                      label: 'Umami 脚本地址',
-                      type: 'text',
-                      admin: {
-                        width: '60%',
-                        placeholder: '例如：https://umami.example.com/script.js',
-                      },
-                    },
-                    {
-                      name: 'umamiWebsiteId',
-                      label: 'Umami 站点 ID',
-                      type: 'text',
-                      admin: {
-                        width: '40%',
-                        placeholder: '填写 UUID',
-                      },
-                    },
-                  ],
-                },
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'googleAnalyticsId',
-                      label: 'Google Analytics 4 衡量 ID',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如：G-XXXXXXXXXX',
-                      },
-                    },
-                    {
-                      name: 'cloudflareBeaconToken',
-                      label: 'Cloudflare 统计令牌（Beacon Token）',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '填写 Cloudflare Insights Token',
-                      },
-                    },
-                  ],
-                },
-                {
-                  type: 'row',
-                  fields: [
-                    {
-                      name: 'clarityProjectId',
-                      label: 'Microsoft Clarity 项目 ID（免费热力图/录屏）',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如：abc123def4',
-                      },
-                    },
-                    {
-                      name: 'baiduTongjiId',
-                      label: '百度统计站点 ID（hm.js? 后的 32 位哈希）',
-                      type: 'text',
-                      admin: {
-                        width: '50%',
-                        placeholder: '例如：a1b2c3d4e5f6...（32位十六进制）',
-                      },
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              type: 'collapsible',
-              label: '自定义 robots.txt 与页面代码注入（高级，选填）',
-              admin: {
-                initCollapsed: true,
-              },
-              fields: [
-                {
-                  name: 'customRobotsTxt',
-                  label: '自定义 robots.txt 规则（留空沿用系统默认规则）',
-                  type: 'textarea',
-                  admin: {
-                    placeholder: 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://your-domain.com/sitemap.xml',
-                    description: '保存后立即在 /robots.txt 生效；若上方开启了全站 noindex，则仍优先输出 Disallow: /',
-                  },
-                },
-                {
-                  name: 'customHeadCode',
-                  label: '自定义 <head> 注入代码（选填）',
-                  type: 'textarea',
-                  admin: {
-                    placeholder: '例如：<meta name="xxx" content="yyy" /> 或 <link ... /> / <script ...></script>',
-                    description: '仅解析合法的 <meta>、<link>、<style>、<script> 标签并注入前台 <head>',
-                  },
-                },
-                {
-                  name: 'customBodyEndCode',
-                  label: '自定义 </body> 前注入代码（选填）',
-                  type: 'textarea',
-                  admin: {
-                    placeholder: '例如：第三方客服或统计 <script> / <noscript> 代码',
-                    description: '仅解析合法的 <script>、<style>、<noscript> 标签并注入前台 </body> 前',
-                  },
-                },
-              ],
-            },
-            {
-              name: 'siteSeoToolsPanel',
-              type: 'ui',
-              admin: {
-                components: {
-                  Field: '/components/payload/SiteSeoToolsField#SiteSeoToolsField',
-                },
-              },
-            },
-          ],
-        },
-        {
           label: '图片与导入',
           description: '控制图片上传与批量导入时的 WebP 压缩、最大分辨率以及源包清理策略。',
           fields: [
@@ -1293,6 +1032,148 @@ export const SiteSettings: GlobalConfig = {
           ],
         },
       ],
+    },
+    // 以下 23 个 SEO / 社媒 / 统计 / 自定义代码字段保留在 site_settings 全局表 Schema 中（零改库），
+    // 但在「站点设置」后台编辑页中隐藏，统一交由独立视图 /admin/seo 管理。
+    {
+      name: 'seoDefaultImage',
+      label: '全站默认社交分享封面图',
+      type: 'upload',
+      relationTo: 'media',
+      admin: { hidden: true },
+    },
+    {
+      name: 'seoDefaultDescription',
+      label: '全站默认 SEO 描述（Meta Description）',
+      type: 'textarea',
+      admin: { hidden: true },
+    },
+    {
+      name: 'seoTitleSuffix',
+      label: '页面标题后缀',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'seoNoindex',
+      label: '禁止搜索引擎收录（全站 noindex）',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: { hidden: true },
+    },
+    {
+      name: 'seoDefaultKeywords',
+      label: '全站默认 SEO 关键词（逗号分隔）',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'googleSiteVerification',
+      label: 'Google 站长验证码',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'bingSiteVerification',
+      label: '必应（Bing）站长验证码',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'baiduSiteVerification',
+      label: '百度搜索资源平台验证码',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'yandexSiteVerification',
+      label: 'Yandex 站长验证码',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'indexNowKey',
+      label: 'IndexNow 实时推送密钥（Bing / Yandex / DuckDuckGo）',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'twitterHandle',
+      label: '官方 X（Twitter）账号',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'telegramChannel',
+      label: '官方 Telegram 频道',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'instagramUrl',
+      label: '官方 Instagram 主页或用户名',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'socialOtherUrls',
+      label: '其他官方社媒链接（逗号分隔，选填）',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'umamiScriptUrl',
+      label: 'Umami 脚本地址',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'umamiWebsiteId',
+      label: 'Umami 站点 ID',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'googleAnalyticsId',
+      label: 'Google Analytics 4 衡量 ID',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'cloudflareBeaconToken',
+      label: 'Cloudflare 统计令牌（Beacon Token）',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'clarityProjectId',
+      label: 'Microsoft Clarity 项目 ID（免费热力图/录屏）',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'baiduTongjiId',
+      label: '百度统计站点 ID（hm.js? 后的 32 位哈希）',
+      type: 'text',
+      admin: { hidden: true },
+    },
+    {
+      name: 'customRobotsTxt',
+      label: '自定义 robots.txt 规则（留空沿用系统默认规则）',
+      type: 'textarea',
+      admin: { hidden: true },
+    },
+    {
+      name: 'customHeadCode',
+      label: '自定义 <head> 注入代码（选填）',
+      type: 'textarea',
+      admin: { hidden: true },
+    },
+    {
+      name: 'customBodyEndCode',
+      label: '自定义 </body> 前注入代码（选填）',
+      type: 'textarea',
+      admin: { hidden: true },
     },
   ],
 }

@@ -500,6 +500,7 @@ export async function POST(request: Request) {
       const updated = (await payload.updateGlobal({
         slug: 'site-settings',
         data: nextSeoData as never,
+        context: { allowSeoFieldsUpdate: true },
         overrideAccess: true,
       })) as Partial<SiteSetting>
 

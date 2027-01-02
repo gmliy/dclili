@@ -11,7 +11,7 @@ export const Reports: CollectionConfig = {
   },
   admin: {
     group: '互动与会员',
-    defaultColumns: ['id', 'reason', 'reporter', 'targetId', 'targetType', 'status', 'createdAt'],
+    defaultColumns: ['recordId', 'reason', 'reporter', 'targetId', 'targetType', 'status', 'createdAt'],
   },
   access: {
     read: isAdmin,
@@ -35,6 +35,17 @@ export const Reports: CollectionConfig = {
     { fields: ['status', 'createdAt'] },
   ],
   fields: [
+    {
+      name: 'recordId',
+      label: 'ID',
+      type: 'ui',
+      admin: {
+        condition: () => false,
+        components: {
+          Cell: '/components/payload/RecordIdCell#RecordIdCell',
+        },
+      },
+    },
     {
       name: 'ticketSummary',
       type: 'ui',

@@ -1,0 +1,27 @@
+export const SEO_SETTING_FIELDS = [
+  'seoDefaultImage',
+  'seoDefaultDescription',
+  'seoTitleSuffix',
+  'seoNoindex',
+  'seoDefaultKeywords',
+  'googleSiteVerification',
+  'bingSiteVerification',
+  'baiduSiteVerification',
+  'yandexSiteVerification',
+  'indexNowKey',
+  'twitterHandle',
+  'telegramChannel',
+  'instagramUrl',
+  'socialOtherUrls',
+  'umamiScriptUrl',
+  'umamiWebsiteId',
+  'googleAnalyticsId',
+  'cloudflareBeaconToken',
+  'clarityProjectId',
+  'baiduTongjiId',
+  'customRobotsTxt',
+  'customHeadCode',
+  'customBodyEndCode',
+] as const
+
+export type SeoSettingFieldName = (typeof SEO_SETTING_FIELDS)[number]
