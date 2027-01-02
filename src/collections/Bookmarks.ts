@@ -9,6 +9,7 @@ export const Bookmarks: CollectionConfig = {
     plural: '收藏记录',
   },
   admin: {
+    hidden: true,
     group: '互动与会员',
     defaultColumns: ['user', 'targetType', 'targetId', 'createdAt'],
   },

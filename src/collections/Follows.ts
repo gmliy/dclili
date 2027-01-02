@@ -9,6 +9,7 @@ export const Follows: CollectionConfig = {
     plural: '关注关系',
   },
   admin: {
+    hidden: true,
     group: '互动与会员',
     defaultColumns: ['follower', 'following', 'createdAt'],
   },

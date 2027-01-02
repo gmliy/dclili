@@ -262,9 +262,9 @@ export interface Comment {
 export interface Report {
   id: number
   reporter?: number | User | null
-  targetType: TargetCollection | 'comments'
+  targetType: TargetCollection | 'comments' | 'site'
   targetId: number
-  reason: 'broken_link' | 'inappropriate' | 'copyright' | 'spam' | 'other'
+  reason: 'broken_link' | 'inappropriate' | 'copyright' | 'spam' | 'other' | 'cooperation' | 'suggestion'
   details?: string | null
   status: 'pending' | 'resolved' | 'dismissed'
   updatedAt: string

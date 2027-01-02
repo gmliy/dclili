@@ -51,6 +51,7 @@ export const Reports: CollectionConfig = {
         { label: '图集', value: 'galleries' },
         { label: '文章', value: 'articles' },
         { label: '评论', value: 'comments' },
+        { label: '在线留言', value: 'site' },
       ],
     },
     {
@@ -61,6 +62,7 @@ export const Reports: CollectionConfig = {
       index: true,
       admin: {
         components: {
+          Cell: '/components/payload/ReportTargetCell#ReportTargetCell',
           afterInput: ['/components/payload/ReportTargetLink#ReportTargetLink'],
         },
       },
@@ -72,6 +74,8 @@ export const Reports: CollectionConfig = {
       required: true,
       defaultValue: 'broken_link',
       options: [
+        { label: '合作咨询', value: 'cooperation' },
+        { label: '内容建议', value: 'suggestion' },
         { label: '资源失效 / 无法播放或加载异常', value: 'broken_link' },
         { label: '违规或不当内容', value: 'inappropriate' },
         { label: '侵权/版权问题', value: 'copyright' },

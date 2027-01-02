@@ -9,6 +9,7 @@ export const ViewHistory: CollectionConfig = {
     plural: '浏览记录',
   },
   admin: {
+    hidden: true,
     group: '互动与会员',
     defaultColumns: ['user', 'targetType', 'targetId', 'lastViewedAt'],
   },

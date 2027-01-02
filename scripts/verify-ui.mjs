@@ -397,6 +397,35 @@ async function checkAdminDashboardLayoutIntegrity(page, label) {
     }
     await firstToggle.click()
     await page.waitForTimeout(100)
+
+    // Verify 4 user-activity collections (likes, bookmarks, follows, view-history) are hidden from sidebar
+    const logsToggle = page.locator('.dc-sidebar__group[data-group-id="logs"] .dc-sidebar__group-toggle').first()
+    if ((await logsToggle.count()) > 0) {
+      await logsToggle.click()
+      await page.waitForTimeout(150)
+      const hiddenCheck = await page.evaluate(() => {
+        const hrefs = Array.from(document.querySelectorAll('.dc-sidebar a[href]')).map((a) =>
+          a.getAttribute('href') || '',
+        )
+        const forbidden = [
+          '/admin/collections/likes',
+          '/admin/collections/bookmarks',
+          '/admin/collections/follows',
+          '/admin/collections/view-history',
+        ]
+        const leaked = forbidden.filter((f) => hrefs.some((h) => h === f || h.startsWith(`${f}/`)))
+        const hasReports = hrefs.includes('/admin/collections/reports')
+        const hasComments = hrefs.includes('/admin/collections/comments')
+        return { leaked, hasReports, hasComments }
+      })
+      if (hiddenCheck.leaked.length === 0 && hiddenCheck.hasReports && hiddenCheck.hasComments) {
+        pass(`${label} sidebar hides 4 activity collections`, 'likes/bookmarks/follows/view-history hidden; reports/comments present')
+      } else {
+        fail(`${label} sidebar hides 4 activity collections`, JSON.stringify(hiddenCheck))
+      }
+      await logsToggle.click()
+      await page.waitForTimeout(100)
+    }
   }
 
   if (layout.stepNavText.includes('工作台') && !/\bDashboard\b/.test(layout.stepNavText)) {
@@ -1223,8 +1252,6 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
     '/admin/collections/reports',
     '/admin/collections/admin-audit-logs',
     '/admin/collections/search-logs',
-    '/admin/collections/likes',
-    '/admin/collections/bookmarks',
     '/admin/globals/site-settings',
     '/admin/globals/system-integrations',
     '/admin/account',
@@ -1253,8 +1280,8 @@ async function runViewportSuite(browser, token, vpName, contextOptions, isMobile
       await checkSearchLogsRefactor(authPage, vpName)
     }
 
-    if (routePath === '/admin/collections/likes' || routePath === '/admin/collections/bookmarks') {
-      await checkEngagementCollectionRefactor(authPage, vpName, routePath)
+    if (routePath === '/admin/collections/reports') {
+      await checkReportsCollectionRefactor(authPage, vpName)
     }
 
     if (routePath === '/admin/collections/videos' && !isMobile) {
@@ -2163,29 +2190,188 @@ async function checkSearchLogsRefactor(page, vpName) {
   }
 }
 
-async function checkEngagementCollectionRefactor(page, vpName, routePath) {
+async function checkReportsCollectionRefactor(page, vpName) {
   await page.waitForSelector('.table, .collection-list__no-results', { timeout: 15000 }).catch(() => null)
-  const metrics = await page.evaluate((rp) => {
-    const createLink = document.querySelector(`a[href="${rp}/create"], a[href*="${rp}/create"]`)
+  const metrics = await page.evaluate(() => {
     const rows = document.querySelectorAll('.table tbody tr').length
-    const targetCells = document.querySelectorAll('.dc-target-cell').length
-    const frontLinks = document.querySelectorAll('.dc-target-cell__front').length
-    const editLinks = document.querySelectorAll('.dc-target-cell__edit').length
+    const emptyCells = document.querySelectorAll('[data-report-target-empty="true"]').length
+    const contentCells = document.querySelectorAll('[data-report-target-content="true"]').length
+    const deletedCells = document.querySelectorAll('[data-report-target-deleted="true"]').length
     return {
-      hasCreateBtn: Boolean(createLink),
       rows,
-      targetCells,
-      frontLinks,
-      editLinks,
+      emptyCells,
+      contentCells,
+      deletedCells,
       overflow: document.documentElement.scrollWidth - window.innerWidth,
     }
-  }, routePath)
+  })
 
-  const targetOk = metrics.rows === 0 || (metrics.targetCells >= metrics.rows && metrics.frontLinks >= metrics.rows)
-  if (!metrics.hasCreateBtn && targetOk && metrics.overflow <= 1) {
-    pass(`[${vpName}] ${routePath} content title links & no create button`, JSON.stringify(metrics))
+  const cellOk =
+    metrics.rows === 0 || metrics.emptyCells + metrics.contentCells + metrics.deletedCells >= metrics.rows
+  if (cellOk && metrics.overflow <= 1) {
+    pass(`[${vpName}] /admin/collections/reports custom target cells`, JSON.stringify(metrics))
   } else {
-    fail(`[${vpName}] ${routePath} content title links & no create button`, JSON.stringify(metrics))
+    fail(`[${vpName}] /admin/collections/reports custom target cells`, JSON.stringify(metrics))
+  }
+}
+
+async function runReportsAndContactRegressionSuite(browser, token) {
+  const cookieHeader = `payload-token=${token}`
+  const adminHeaders = {
+    Cookie: cookieHeader,
+    Authorization: `JWT ${token}`,
+    Origin: BASE_URL,
+    'Content-Type': 'application/json',
+  }
+  const createdReportIds = []
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  await context.addCookies([
+    {
+      name: 'payload-token',
+      value: token,
+      url: BASE_URL,
+      httpOnly: true,
+      sameSite: 'Lax',
+    },
+  ])
+  const page = await context.newPage()
+
+  try {
+    // 1. Verify hidden activity collections APIs still respond 200 (zero impact on backend/frontend data)
+    const activitySlugs = ['likes', 'bookmarks', 'follows', 'view-history']
+    const apiStatuses = []
+    for (const slug of activitySlugs) {
+      const r = await fetch(`${BASE_URL}/api/${slug}?limit=1`, { headers: adminHeaders })
+      apiStatuses.push(`${slug}:${r.status}`)
+    }
+    if (apiStatuses.every((s) => s.endsWith(':200'))) {
+      pass('[Regression] hidden activity collections APIs remain healthy', apiStatuses.join(', '))
+    } else {
+      fail('[Regression] hidden activity collections APIs remain healthy', apiStatuses.join(', '))
+    }
+
+    // 2. Submit online contact messages for cooperation & suggestion via /site-api/contact
+    const contactCases = [
+      { category: 'cooperation', marker: `CI-COOP-${Date.now()}`, expectedReason: '合作咨询' },
+      { category: 'suggestion', marker: `CI-SUGG-${Date.now()}`, expectedReason: '内容建议' },
+    ]
+    for (const c of contactCases) {
+      const res = await fetch(`${BASE_URL}/site-api/contact`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          category: c.category,
+          name: 'CI测试',
+          message: `自动化验证留言 ${c.marker}`,
+        }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (res.ok && json.ok) {
+        pass(`[Regression] /site-api/contact (${c.category}) submit`, `marker=${c.marker}`)
+      } else {
+        fail(`[Regression] /site-api/contact (${c.category}) submit`, `status=${res.status}, body=${JSON.stringify(json)}`)
+      }
+    }
+
+    // Fetch created contact reports for cleanup & verification
+    const listRes = await fetch(`${BASE_URL}/api/reports?limit=10&sort=-createdAt`, { headers: adminHeaders })
+    const listJson = await listRes.json().catch(() => ({}))
+    const recentDocs = Array.isArray(listJson.docs) ? listJson.docs : []
+    for (const c of contactCases) {
+      const matched = recentDocs.find((d) => typeof d.details === 'string' && d.details.includes(c.marker))
+      if (matched) {
+        createdReportIds.push(matched.id)
+        if (matched.targetType === 'site' && Number(matched.targetId) === 0 && matched.reason === c.category) {
+          pass(`[Regression] contact report stored with site/${c.category}`, `id=${matched.id}`)
+        } else {
+          fail(
+            `[Regression] contact report stored with site/${c.category}`,
+            JSON.stringify({ id: matched.id, targetType: matched.targetType, targetId: matched.targetId, reason: matched.reason }),
+          )
+        }
+      } else {
+        fail(`[Regression] contact report stored with site/${c.category}`, `not found in recent reports for ${c.marker}`)
+      }
+    }
+
+    // 3. Seed a content report against an existing gallery or video to verify category + title display
+    let targetCol = 'galleries'
+    let targetDoc = null
+    for (const col of ['galleries', 'videos', 'articles']) {
+      const q = await fetch(`${BASE_URL}/api/${col}?limit=1&depth=1`, { headers: adminHeaders })
+      const qj = await q.json().catch(() => ({}))
+      if (Array.isArray(qj.docs) && qj.docs.length > 0) {
+        targetCol = col
+        targetDoc = qj.docs[0]
+        break
+      }
+    }
+    if (targetDoc) {
+      const repCreate = await fetch(`${BASE_URL}/api/reports`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          targetType: targetCol,
+          targetId: targetDoc.id,
+          reason: 'broken_link',
+          details: 'CI 内容举报分类与标题展示回归验证',
+          status: 'pending',
+        }),
+      })
+      const repCreateJson = await repCreate.json().catch(() => ({}))
+      if (repCreateJson?.doc?.id) {
+        createdReportIds.push(repCreateJson.doc.id)
+      }
+    }
+
+    // 4. Inspect /admin/collections/reports list UI
+    await page.goto(`${BASE_URL}/admin/collections/reports`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await page.waitForSelector('.table tbody tr', { timeout: 15000 }).catch(() => null)
+    const tableCheck = await page.evaluate((expectedTitle) => {
+      const rows = Array.from(document.querySelectorAll('.table tbody tr'))
+      const rowSummaries = rows.map((tr) => ({
+        text: (tr.textContent || '').replace(/\s+/g, ' ').trim(),
+        hasEmptyDash: Boolean(tr.querySelector('[data-report-target-empty="true"]')),
+        emptyText: (tr.querySelector('[data-report-target-empty="true"]')?.textContent || '').trim(),
+        hasContentCell: Boolean(tr.querySelector('[data-report-target-content="true"]')),
+        catText: (tr.querySelector('.dc-target-cell__cat')?.textContent || '').trim(),
+        titleText: (tr.querySelector('.dc-target-cell__title')?.textContent || '').trim(),
+        hasFrontLink: Boolean(tr.querySelector('.dc-target-cell__front')),
+        hasEditLink: Boolean(tr.querySelector('.dc-target-cell__edit')),
+      }))
+      const coopRow = rowSummaries.find((r) => r.text.includes('在线留言') && r.text.includes('合作咨询'))
+      const suggRow = rowSummaries.find((r) => r.text.includes('在线留言') && r.text.includes('内容建议'))
+      const contentRow = expectedTitle
+        ? rowSummaries.find((r) => r.hasContentCell && r.titleText.includes(expectedTitle))
+        : rowSummaries.find((r) => r.hasContentCell)
+      return {
+        rowCount: rows.length,
+        coopOk: Boolean(coopRow && coopRow.hasEmptyDash && coopRow.emptyText === '—'),
+        suggOk: Boolean(suggRow && suggRow.hasEmptyDash && suggRow.emptyText === '—'),
+        contentOk: Boolean(contentRow && contentRow.catText.length > 0 && contentRow.titleText.length > 0 && contentRow.hasFrontLink && contentRow.hasEditLink),
+        contentSample: contentRow ? { cat: contentRow.catText, title: contentRow.titleText } : null,
+      }
+    }, targetDoc?.title || '')
+
+    if (tableCheck.coopOk && tableCheck.suggOk) {
+      pass('[Regression] /admin/collections/reports displays 在线留言 / — / 合作咨询|内容建议', JSON.stringify(tableCheck))
+    } else {
+      fail('[Regression] /admin/collections/reports displays 在线留言 / — / 合作咨询|内容建议', JSON.stringify(tableCheck))
+    }
+
+    if (!targetDoc || tableCheck.contentOk) {
+      pass('[Regression] /admin/collections/reports displays category · title for content reports', JSON.stringify(tableCheck.contentSample))
+    } else {
+      fail('[Regression] /admin/collections/reports displays category · title for content reports', JSON.stringify(tableCheck))
+    }
+  } finally {
+    await context.close()
+    for (const rid of createdReportIds) {
+      await fetch(`${BASE_URL}/api/reports/${rid}`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      }).catch(() => {})
+    }
   }
 }
 
@@ -2296,8 +2482,7 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
     '/admin/collections/redeem-codes',
     '/admin/collections/admin-audit-logs',
     '/admin/collections/search-logs',
-    '/admin/collections/likes',
-    '/admin/collections/bookmarks',
+    '/admin/collections/reports',
     '/admin/globals/site-settings',
     '/admin/globals/system-integrations',
     '/admin/moderation',
@@ -2329,8 +2514,8 @@ async function runAdminToolsTabletSuite(browser, token, vpName, viewport) {
       await checkSearchLogsRefactor(page, vpName)
     }
 
-    if (routePath === '/admin/collections/likes' || routePath === '/admin/collections/bookmarks') {
-      await checkEngagementCollectionRefactor(page, vpName, routePath)
+    if (routePath === '/admin/collections/reports') {
+      await checkReportsCollectionRefactor(page, vpName)
     }
 
     if (routePath === '/admin/analytics') {
@@ -6688,6 +6873,7 @@ async function runAdminPolishAndGuardsSuite(_browser, token) {
     await runMaintenanceModeSuite(browser, token)
     await runAuthNavAndIntegrationsRegressionSuite(browser, token)
     await runAdminPolishAndGuardsSuite(browser, token)
+    await runReportsAndContactRegressionSuite(browser, token)
   } finally {
     await browser.close()
     for (const rid of [seededReportId, seededNotifyReportId].filter(Boolean)) {

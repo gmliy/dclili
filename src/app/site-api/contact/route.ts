@@ -79,14 +79,14 @@ export async function POST(request: Request) {
     const details = `${headerLine}\n${message}`.slice(0, 500)
 
     const payload = await getPayloadClient()
-    // 复用现有 reports 集合（targetId = 0 标识全站在线留言，零表结构变更）
+    // 写入 reports 集合，使用 targetType: 'site' + targetId: 0 标识全站在线留言
     await payload.create({
       collection: 'reports',
       data: {
         ...(user ? { reporter: user.id } : {}),
-        targetType: 'articles',
+        targetType: 'site',
         targetId: 0,
-        reason: category === 'copyright' ? 'copyright' : 'other',
+        reason: category,
         details,
         status: 'pending',
       },

@@ -9,6 +9,7 @@ export const Likes: CollectionConfig = {
     plural: '点赞记录',
   },
   admin: {
+    hidden: true,
     group: '互动与会员',
     defaultColumns: ['user', 'targetType', 'targetId', 'createdAt'],
   },
