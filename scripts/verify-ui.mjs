@@ -8774,7 +8774,137 @@ async function runAdminEditDrawerAndInlineModelSuite(browser, token) {
   }
 }
 
+async function runMobileScrollResetRegressionSuite(browser, token) {
+  console.log('\n--- Running 375px Mobile Route Scroll Reset Regression Suite ---')
+  const adminHeaders = {
+    Cookie: `payload-token=${token}`,
+    Authorization: `JWT ${token}`,
+  }
+  const galleriesRes = await fetch(
+    `${BASE_URL}/api/galleries?where[status][equals]=published&limit=20&depth=0`,
+    { headers: adminHeaders },
+  )
+  const galleriesJson = galleriesRes.ok ? await galleriesRes.json().catch(() => ({})) : {}
+  const docs = Array.isArray(galleriesJson?.docs) ? galleriesJson.docs : []
+  const targetGallery =
+    docs
+      .filter((g) => g?.slug && g.allowDownload !== false && Array.isArray(g.images) && g.images.length > 0)
+      .sort((a, b) => (b.images?.length || 0) - (a.images?.length || 0))[0] ||
+    docs.find((g) => g?.slug)
+
+  if (!targetGallery?.slug) {
+    fail('[Mobile 375px] Route scroll reset suite', 'No published gallery found for scroll reset regression test')
+    return
+  }
+
+  const galleryUrl = `${BASE_URL}/photos/${encodeURIComponent(targetGallery.slug)}`
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 } })
+  const page = await ctx.newPage()
+
+  try {
+    // 1. Long gallery detail -> scroll to bottom (scrollY > 500) -> click 「打包下载」 -> /login
+    await gotoDetailWithDiagnostics(page, galleryUrl, '[Mobile 375px] gallery detail before /login')
+    await page.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: 'instant' })
+    })
+    await page.waitForTimeout(200)
+    const beforeLoginScrollY = await page.evaluate(() => window.scrollY)
+    if (beforeLoginScrollY > 500) {
+      pass('[Mobile 375px] Gallery detail scrolled past 500px before /login click', `scrollY=${beforeLoginScrollY}`)
+    } else {
+      fail('[Mobile 375px] Gallery detail scrolled past 500px before /login click', `scrollY=${beforeLoginScrollY}`)
+    }
+
+    const packDownloadLink = page.locator('a[href^="/login?redirect="]').filter({ hasText: '打包' }).first()
+    await packDownloadLink.scrollIntoViewIfNeeded()
+    await packDownloadLink.click()
+    await page.waitForURL(/\/login(\?|$)/, { timeout: 20000 })
+    await page.locator('h1', { hasText: '登录账号' }).waitFor({ state: 'visible', timeout: 15000 })
+    await page.waitForTimeout(300)
+
+    const loginCheck = await page.evaluate(() => {
+      const header = document.querySelector('header')
+      const h1 = document.querySelector('h1')
+      const headerRect = header ? header.getBoundingClientRect() : null
+      const h1Rect = h1 ? h1.getBoundingClientRect() : null
+      return {
+        scrollY: Math.round(window.scrollY),
+        headerBottom: headerRect ? Math.round(headerRect.bottom) : null,
+        headingTop: h1Rect ? Math.round(h1Rect.top) : null,
+        headingText: (h1?.textContent || '').trim(),
+      }
+    })
+    if (
+      loginCheck.scrollY === 0 &&
+      loginCheck.headerBottom !== null &&
+      loginCheck.headingTop !== null &&
+      loginCheck.headingTop >= loginCheck.headerBottom
+    ) {
+      pass(
+        '[Mobile 375px] Click 打包下载 -> /login resets scrollY=0 and heading below sticky header',
+        JSON.stringify(loginCheck),
+      )
+    } else {
+      fail(
+        '[Mobile 375px] Click 打包下载 -> /login resets scrollY=0 and heading below sticky header',
+        JSON.stringify(loginCheck),
+      )
+    }
+
+    // 2. Long gallery detail -> scroll to bottom (scrollY > 500) -> click 「开通 VIP」 -> /vip
+    await gotoDetailWithDiagnostics(page, galleryUrl, '[Mobile 375px] gallery detail before /vip')
+    await page.evaluate(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: 'instant' })
+    })
+    await page.waitForTimeout(200)
+    const beforeVipScrollY = await page.evaluate(() => window.scrollY)
+    if (beforeVipScrollY > 500) {
+      pass('[Mobile 375px] Gallery detail scrolled past 500px before /vip click', `scrollY=${beforeVipScrollY}`)
+    } else {
+      fail('[Mobile 375px] Gallery detail scrolled past 500px before /vip click', `scrollY=${beforeVipScrollY}`)
+    }
+
+    const vipLink = page.locator('a[href="/vip"]').filter({ hasText: '开通 VIP' }).first()
+    await vipLink.scrollIntoViewIfNeeded()
+    await vipLink.click()
+    await page.waitForURL(/\/vip(\?|$)/, { timeout: 20000 })
+    await page.locator('[data-testid="vip-identity-card"]').waitFor({ state: 'visible', timeout: 15000 })
+    await page.waitForTimeout(300)
+
+    const vipCheck = await page.evaluate(() => {
+      const header = document.querySelector('header')
+      const card = document.querySelector('[data-testid="vip-identity-card"]')
+      const headerRect = header ? header.getBoundingClientRect() : null
+      const cardRect = card ? card.getBoundingClientRect() : null
+      return {
+        scrollY: Math.round(window.scrollY),
+        headerBottom: headerRect ? Math.round(headerRect.bottom) : null,
+        headingTop: cardRect ? Math.round(cardRect.top) : null,
+      }
+    })
+    if (
+      vipCheck.scrollY === 0 &&
+      vipCheck.headerBottom !== null &&
+      vipCheck.headingTop !== null &&
+      vipCheck.headingTop >= vipCheck.headerBottom
+    ) {
+      pass(
+        '[Mobile 375px] Click 开通 VIP -> /vip resets scrollY=0 and VIP card below sticky header',
+        JSON.stringify(vipCheck),
+      )
+    } else {
+      fail(
+        '[Mobile 375px] Click 开通 VIP -> /vip resets scrollY=0 and VIP card below sticky header',
+        JSON.stringify(vipCheck),
+      )
+    }
+  } finally {
+    await ctx.close()
+  }
+}
+
     await runFrontendPolishSuite(browser, token)
+    await runMobileScrollResetRegressionSuite(browser, token)
     await runAdminAuditAndEnhancementsSuite(browser, token)
     await runSecurityAndPerfRegressionSuite(browser, token)
     await runOtpAuthAndFourViewportSuite(browser)

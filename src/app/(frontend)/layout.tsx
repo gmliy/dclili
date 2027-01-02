@@ -5,6 +5,7 @@ import React from 'react'
 
 import { BackToTopButton } from '@/components/BackToTopButton'
 import { MobileBottomNav } from '@/components/MobileBottomNav'
+import { RouteScrollReset } from '@/components/RouteScrollReset'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { ANN_DISMISS_COOKIE, VIP_DISMISS_COOKIE, hashAnnouncementToken } from '@/lib/bannerDismiss'
@@ -368,6 +369,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
             当前处于维护模式，仅管理员可见
           </div>
         ) : null}
+        <RouteScrollReset />
         <SiteHeader
           siteName={settings.siteName || 'DCLILI'}
           logoText={settings.logoText || 'DC'}
