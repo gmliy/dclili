@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 
 import { getCachedCategories, getCurrentUser, getDisplayName, getPayloadClient, getPublishedWhere } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { extractReportContactEmail, maskEmailAddress } from '@/lib/reportLabels'
 import { getCachedOrCompute, setCachedValue } from '@/lib/runtimeCache'
 import type { Article, Comment, Gallery, Order, Report, User, Video } from '@/payload-types'
 
@@ -327,12 +328,13 @@ export async function GET(request: Request) {
     }))
 
     const pendingReports = (pendingReportsRes.docs as Report[]).map((r) => {
-      const reporterId =
-        r.reporter && typeof r.reporter === 'object'
-          ? r.reporter.id
-          : typeof r.reporter === 'number'
-            ? r.reporter
-            : null
+      const reporterObj = r.reporter && typeof r.reporter === 'object' ? (r.reporter as User) : null
+      const reporterId = reporterObj
+        ? reporterObj.id
+        : typeof r.reporter === 'number'
+          ? r.reporter
+          : null
+      const contactEmail = extractReportContactEmail(r.details, reporterObj?.email)
       return {
         id: r.id,
         targetType: r.targetType,
@@ -341,6 +343,8 @@ export async function GET(request: Request) {
         details: r.details || '',
         reporterId,
         reporterName: r.reporter ? getDisplayName(r.reporter as User | number | null) : '访客',
+        contactEmail,
+        maskedContactEmail: contactEmail ? maskEmailAddress(contactEmail) : null,
         createdAt: r.createdAt,
         adminUrl: `/admin/collections/reports/${r.id}`,
         targetAdminUrl: r.targetId > 0 ? `/admin/collections/${r.targetType}/${r.targetId}` : '',

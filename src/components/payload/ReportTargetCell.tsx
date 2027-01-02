@@ -2,6 +2,8 @@ import Link from 'next/link'
 import type { DefaultServerCellComponentProps } from 'payload'
 import React from 'react'
 
+import { parseContactMessageDetails } from '@/lib/reportLabels'
+
 type ContentCollection = 'videos' | 'galleries' | 'articles'
 
 const CONTENT_COLLECTIONS = new Set<ContentCollection>(['videos', 'galleries', 'articles'])
@@ -40,7 +42,54 @@ export async function ReportTargetCell(props: DefaultServerCellComponentProps) {
       ? String((rowData as { targetType?: unknown }).targetType ?? '')
       : ''
 
-  if (rawType === 'site' || !Number.isInteger(idNum) || idNum <= 0) {
+  const rawDetails =
+    rowData && typeof rowData === 'object' && 'details' in rowData
+      ? String((rowData as { details?: unknown }).details ?? '')
+      : ''
+  const reportId =
+    rowData && typeof rowData === 'object' && 'id' in rowData
+      ? Number((rowData as { id?: unknown }).id)
+      : NaN
+
+  if (rawType === 'site' || idNum === 0) {
+    const parsed = parseContactMessageDetails(rawDetails)
+    const compactBody = parsed.body.replace(/\s+/g, ' ').trim()
+    const summary = compactBody.length > 20 ? `${compactBody.slice(0, 20)}…` : compactBody
+    const reportTag = Number.isInteger(reportId) && reportId > 0 ? `全站留言 #${reportId}` : '全站留言'
+    const prefix = parsed.name || reportTag
+    const suffix = summary || (parsed.name ? reportTag : '')
+    const tooltip = [parsed.name, compactBody].filter(Boolean).join(' · ') || reportTag
+    const adminHref =
+      Number.isInteger(reportId) && reportId > 0 ? `/admin/collections/reports/${reportId}` : null
+
+    const inner = suffix ? (
+      <>
+        <span className="dc-target-cell__cat">{prefix}</span>
+        <span className="dc-target-cell__sep" aria-hidden="true">
+          ·
+        </span>
+        <span className="dc-target-cell__title">{suffix}</span>
+      </>
+    ) : (
+      <span className="dc-target-cell__title">{prefix}</span>
+    )
+
+    return (
+      <span className="dc-target-cell" data-report-target-site="true">
+        {adminHref ? (
+          <Link href={adminHref} prefetch={false} className="dc-target-cell__front" title={tooltip}>
+            {inner}
+          </Link>
+        ) : (
+          <span className="dc-target-cell__front" title={tooltip}>
+            {inner}
+          </span>
+        )}
+      </span>
+    )
+  }
+
+  if (!Number.isInteger(idNum) || idNum <= 0) {
     return (
       <span className="dc-cell-muted" data-report-target-empty="true">
         —

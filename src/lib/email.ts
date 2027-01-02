@@ -4,6 +4,7 @@ import type { EmailAdapter, SendEmailOptions } from 'payload'
 
 import { type EffectiveEmailConfig, getEffectiveEmailConfig } from '@/lib/integrations'
 import { type OtpPurpose, OTP_TTL_MINUTES } from '@/lib/otp'
+import { isSafeEmailAddress } from '@/lib/reportLabels'
 import { escapeHtml } from '@/lib/security'
 
 type SendEmailInput = {
@@ -54,6 +55,10 @@ function getSmtpTransporter(cfg: EffectiveEmailConfig) {
   return cachedTransporter
 }
 
+function sanitizeEmailHeader(raw: string): string {
+  return raw.replace(/[\r\n\x00-\x1f\x7f]+/g, ' ').trim()
+}
+
 function normalizeRecipients(to: SendEmailOptions['to'] | string | string[]): string[] {
   if (!to) return []
   const list = Array.isArray(to) ? to : [to]
@@ -61,10 +66,10 @@ function normalizeRecipients(to: SendEmailOptions['to'] | string | string[]): st
   for (const item of list) {
     if (typeof item === 'string') {
       const trimmed = item.trim()
-      if (trimmed) out.push(trimmed)
+      if (trimmed && !/[\r\n\x00-\x1f\x7f]/.test(trimmed)) out.push(trimmed)
     } else if (item && typeof item === 'object' && 'address' in item && typeof item.address === 'string') {
       const trimmed = item.address.trim()
-      if (trimmed) out.push(trimmed)
+      if (trimmed && !/[\r\n\x00-\x1f\x7f]/.test(trimmed)) out.push(trimmed)
     }
   }
   return out
@@ -167,7 +172,7 @@ export async function verifyEmailConnection(): Promise<{
 
 export async function sendEmail(input: SendEmailInput): Promise<void> {
   const cfg = await getEffectiveEmailConfig()
-  const fromAddress = input.from?.trim() || cfg.fromAddress
+  const fromAddress = sanitizeEmailHeader(input.from?.trim() || cfg.fromAddress || '')
   if (!fromAddress) {
     throw new Error('发件人地址未配置，请在后台「服务集成」或 .env 中填写发件人邮箱')
   }
@@ -177,6 +182,8 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     throw new Error('缺少有效的收件人邮箱地址')
   }
 
+  const subject = sanitizeEmailHeader(input.subject || 'DCLILI 系统通知')
+  const replyTo = input.replyTo ? sanitizeEmailHeader(input.replyTo) : undefined
   const html = input.html || (input.text ? `<p>${escapeHtml(input.text).replace(/\n/g, '<br />')}</p>` : '')
   const text = input.text || (input.html ? input.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '')
 
@@ -191,10 +198,10 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
       body: JSON.stringify({
         from: fromAddress,
         to: recipients,
-        subject: input.subject,
+        subject,
         html,
         text,
-        ...(input.replyTo ? { reply_to: input.replyTo } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     })
@@ -216,10 +223,10 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     await transporter.sendMail({
       from: fromAddress,
       to: recipients.join(', '),
-      subject: input.subject,
+      subject,
       html,
       text,
-      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+      ...(replyTo ? { replyTo } : {}),
     })
   } catch (err) {
     throw new Error(formatFriendlyEmailError(err))
@@ -361,6 +368,210 @@ export async function sendOtpEmail({
   })
   await sendEmail({
     to,
+    subject,
+    html,
+    text,
+  })
+}
+
+function sanitizePublicHttpUrl(raw?: string | null, fallback = 'https://gitxx.xyz'): string {
+  const candidate = (raw || '').trim()
+  if (candidate && !/[\r\n\x00-\x1f\x7f]/.test(candidate)) {
+    try {
+      const parsed = new URL(candidate)
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.toString()
+      }
+    } catch {
+      // fallback
+    }
+  }
+  return fallback
+}
+
+function formatMultilineHtml(raw: string): string {
+  return escapeHtml(raw).replace(/\r\n|\r|\n/g, '<br />')
+}
+
+export type ReportReplyEmailParams = {
+  siteName: string
+  siteUrl: string
+  actionUrl?: string | null
+  actionLabel?: string | null
+  recipientName?: string | null
+  isOnlineMessage: boolean
+  reasonLabel: string
+  replyContent?: string | null
+  originalMessage?: string | null
+  submittedAt?: string | null
+  targetSummary?: string | null
+}
+
+export function buildReportReplyEmailContent(
+  params: ReportReplyEmailParams,
+): { subject: string; html: string; text: string } {
+  const cleanSiteName = sanitizeEmailHeader(params.siteName || 'DCLILI') || 'DCLILI'
+  const cleanReasonLabel = sanitizeEmailHeader(params.reasonLabel || (params.isOnlineMessage ? '在线留言' : '内容反馈'))
+  const cleanRecipientName = sanitizeEmailHeader(params.recipientName || '')
+  const cleanTargetSummary = (params.targetSummary || '').trim()
+  const cleanSubmittedAt = sanitizeEmailHeader(params.submittedAt || '')
+  const cleanReply =
+    (params.replyContent || '').trim() ||
+    (params.isOnlineMessage
+      ? '您的留言我们已收到并完成处理，感谢您与我们联系。'
+      : '您的反馈我们已核查并完成处理，感谢您对平台内容质量的帮助与支持。')
+  const cleanOriginal = (params.originalMessage || '').trim()
+  const safeSiteUrl = sanitizePublicHttpUrl(params.siteUrl)
+  const safeActionUrl = sanitizePublicHttpUrl(params.actionUrl, safeSiteUrl)
+  const cleanActionLabel = sanitizeEmailHeader(params.actionLabel || `访问 ${cleanSiteName}`) || `访问 ${cleanSiteName}`
+
+  const heading = params.isOnlineMessage
+    ? `您的${cleanReasonLabel}已收到回复`
+    : '您的反馈已处理'
+  const subject = sanitizeEmailHeader(`【${cleanSiteName}】${heading}`)
+  const originalLabel = params.isOnlineMessage ? '您的原始留言' : '您的原始反馈'
+  const greeting = cleanRecipientName ? `${cleanRecipientName}，您好：` : '您好：'
+  const year = new Date().getFullYear()
+
+  const safeSiteNameHtml = escapeHtml(cleanSiteName)
+  const safeHeadingHtml = escapeHtml(heading)
+  const safeReasonHtml = escapeHtml(cleanReasonLabel)
+  const safeGreetingHtml = escapeHtml(greeting)
+  const safeReplyHtml = formatMultilineHtml(cleanReply)
+  const safeOriginalHtml = cleanOriginal ? formatMultilineHtml(cleanOriginal) : ''
+  const safeSubmittedAtHtml = escapeHtml(cleanSubmittedAt)
+  const safeTargetSummaryHtml = escapeHtml(cleanTargetSummary)
+  const safeActionUrlHtml = escapeHtml(safeActionUrl)
+  const safeActionLabelHtml = escapeHtml(cleanActionLabel)
+
+  const textLines: string[] = [
+    `${cleanSiteName} · ${heading}`,
+    `反馈类型：${cleanReasonLabel}`,
+    ...(cleanTargetSummary ? [`关联内容：${cleanTargetSummary}`] : []),
+    '',
+    greeting,
+    '',
+    '【官方回复】',
+    cleanReply,
+  ]
+  if (cleanOriginal || cleanSubmittedAt) {
+    textLines.push('', `【${originalLabel}${cleanSubmittedAt ? ` · ${cleanSubmittedAt}` : ''}】`)
+    if (cleanOriginal) textLines.push(cleanOriginal)
+  }
+  textLines.push(
+    '',
+    `${cleanActionLabel}：${safeActionUrl}`,
+    '',
+    '此邮件由系统自动发送，请勿直接回复。',
+    `— ${cleanSiteName}`,
+  )
+  const text = textLines.join('\n')
+
+  const originalQuoteBlock =
+    safeOriginalHtml || safeSubmittedAtHtml
+      ? `
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; margin-top: 20px; border-collapse: collapse;">
+                <tr>
+                  <td style="border-left: 3px solid #D4D4D8; padding: 2px 0 2px 14px;">
+                    <div style="font-size: 11px; font-weight: 600; color: #71717A; line-height: 1.5; margin: 0 0 6px 0;">
+                      ${escapeHtml(originalLabel)}${safeSubmittedAtHtml ? ` &middot; ${safeSubmittedAtHtml}` : ''}
+                    </div>
+                    ${
+                      safeOriginalHtml
+                        ? `<div style="font-size: 13px; color: #52525B; line-height: 1.7; word-break: break-word;">${safeOriginalHtml}</div>`
+                        : ''
+                    }
+                  </td>
+                </tr>
+              </table>`
+      : ''
+
+  const targetMetaBlock = safeTargetSummaryHtml
+    ? `<p style="margin: 0 0 18px 0; font-size: 13px; color: #71717A; line-height: 1.5;">关联内容：<span style="color: #27272A;">${safeTargetSummaryHtml}</span></p>`
+    : ''
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #F5F5F7; -webkit-font-smoothing: antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #F5F5F7; margin: 0; padding: 0;">
+    <tr>
+      <td align="center" style="padding: 36px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 520px; background-color: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 12px; border-collapse: separate;">
+          <tr>
+            <td style="padding: 28px 32px 20px 32px; border-bottom: 1px solid #F0F0F2;">
+              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #111111; line-height: 1.4;">
+                ${safeSiteNameHtml}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 28px 32px 32px 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;">
+              <div style="margin: 0 0 12px 0;">
+                <span style="display: inline-block; padding: 3px 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: #3F3F46; background-color: #F4F4F5; border: 1px solid #E4E4E7; border-radius: 999px; line-height: 1.5;">
+                  ${safeReasonHtml}
+                </span>
+              </div>
+              <h1 style="margin: 0 0 10px 0; font-size: 20px; font-weight: 600; color: #111111; line-height: 1.35; letter-spacing: -0.01em;">
+                ${safeHeadingHtml}
+              </h1>
+              ${targetMetaBlock}
+              <p style="margin: 0 0 16px 0; font-size: 14px; color: #52525B; line-height: 1.65;">
+                ${safeGreetingHtml}
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #FAFAFA; border: 1px solid #E5E7EB; border-radius: 10px; border-collapse: separate;">
+                <tr>
+                  <td style="padding: 18px 20px;">
+                    <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #71717A; line-height: 1.4; margin: 0 0 8px 0;">
+                      官方回复
+                    </div>
+                    <div style="font-size: 14px; color: #111111; line-height: 1.75; word-break: break-word;">
+                      ${safeReplyHtml}
+                    </div>
+                  </td>
+                </tr>
+              </table>${originalQuoteBlock}
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top: 26px;">
+                <tr>
+                  <td align="center" style="border-radius: 8px; background-color: #111111;">
+                    <a href="${safeActionUrlHtml}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 11px 22px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; font-size: 13px; font-weight: 600; color: #FFFFFF; text-decoration: none; line-height: 1.2;">
+                      ${safeActionLabelHtml}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 16px 32px; border-top: 1px solid #F0F0F2; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; font-size: 11px; color: #A1A1AA; line-height: 1.6;">
+              此邮件由系统自动发送，请勿直接回复。<br />
+              &copy; ${year} ${safeSiteNameHtml}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+  return { subject, html, text }
+}
+
+export async function sendReportReplyEmail(
+  params: ReportReplyEmailParams & { to: string },
+): Promise<void> {
+  const recipient = params.to.trim()
+  if (!isSafeEmailAddress(recipient)) {
+    throw new Error('收件人邮箱格式无效')
+  }
+  const { subject, html, text } = buildReportReplyEmailContent(params)
+  await sendEmail({
+    to: recipient,
     subject,
     html,
     text,

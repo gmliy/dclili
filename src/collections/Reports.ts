@@ -56,11 +56,13 @@ export const Reports: CollectionConfig = {
     },
     {
       name: 'targetId',
-      label: '对象 ID',
+      label: '关联目标',
       type: 'number',
       required: true,
+      defaultValue: 0,
       index: true,
       admin: {
+        condition: (data) => data?.targetType !== 'site',
         components: {
           Cell: '/components/payload/ReportTargetCell#ReportTargetCell',
           afterInput: ['/components/payload/ReportTargetLink#ReportTargetLink'],

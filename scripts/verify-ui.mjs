@@ -2195,11 +2195,13 @@ async function checkReportsCollectionRefactor(page, vpName) {
   const metrics = await page.evaluate(() => {
     const rows = document.querySelectorAll('.table tbody tr').length
     const emptyCells = document.querySelectorAll('[data-report-target-empty="true"]').length
+    const siteCells = document.querySelectorAll('[data-report-target-site="true"]').length
     const contentCells = document.querySelectorAll('[data-report-target-content="true"]').length
     const deletedCells = document.querySelectorAll('[data-report-target-deleted="true"]').length
     return {
       rows,
       emptyCells,
+      siteCells,
       contentCells,
       deletedCells,
       overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -2207,7 +2209,8 @@ async function checkReportsCollectionRefactor(page, vpName) {
   })
 
   const cellOk =
-    metrics.rows === 0 || metrics.emptyCells + metrics.contentCells + metrics.deletedCells >= metrics.rows
+    metrics.rows === 0 ||
+    metrics.emptyCells + metrics.siteCells + metrics.contentCells + metrics.deletedCells >= metrics.rows
   if (cellOk && metrics.overflow <= 1) {
     pass(`[${vpName}] /admin/collections/reports custom target cells`, JSON.stringify(metrics))
   } else {
@@ -2328,11 +2331,17 @@ async function runReportsAndContactRegressionSuite(browser, token) {
     await page.goto(`${BASE_URL}/admin/collections/reports`, { waitUntil: 'domcontentloaded', timeout: 30000 })
     await page.waitForSelector('.table tbody tr', { timeout: 15000 }).catch(() => null)
     const tableCheck = await page.evaluate((expectedTitle) => {
+      const headers = Array.from(document.querySelectorAll('.table thead th')).map((th) =>
+        (th.textContent || '').replace(/\s+/g, ' ').trim(),
+      )
       const rows = Array.from(document.querySelectorAll('.table tbody tr'))
       const rowSummaries = rows.map((tr) => ({
         text: (tr.textContent || '').replace(/\s+/g, ' ').trim(),
         hasEmptyDash: Boolean(tr.querySelector('[data-report-target-empty="true"]')),
-        emptyText: (tr.querySelector('[data-report-target-empty="true"]')?.textContent || '').trim(),
+        hasSiteCell: Boolean(tr.querySelector('[data-report-target-site="true"]')),
+        siteText: (tr.querySelector('[data-report-target-site="true"]')?.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim(),
         hasContentCell: Boolean(tr.querySelector('[data-report-target-content="true"]')),
         catText: (tr.querySelector('.dc-target-cell__cat')?.textContent || '').trim(),
         titleText: (tr.querySelector('.dc-target-cell__title')?.textContent || '').trim(),
@@ -2345,24 +2354,214 @@ async function runReportsAndContactRegressionSuite(browser, token) {
         ? rowSummaries.find((r) => r.hasContentCell && r.titleText.includes(expectedTitle))
         : rowSummaries.find((r) => r.hasContentCell)
       return {
+        headers,
+        hasTargetHeader: headers.some((h) => h.includes('关联目标')) && !headers.some((h) => h.includes('对象 ID')),
         rowCount: rows.length,
-        coopOk: Boolean(coopRow && coopRow.hasEmptyDash && coopRow.emptyText === '—'),
-        suggOk: Boolean(suggRow && suggRow.hasEmptyDash && suggRow.emptyText === '—'),
-        contentOk: Boolean(contentRow && contentRow.catText.length > 0 && contentRow.titleText.length > 0 && contentRow.hasFrontLink && contentRow.hasEditLink),
+        coopOk: Boolean(
+          coopRow &&
+            !coopRow.hasEmptyDash &&
+            coopRow.hasSiteCell &&
+            coopRow.siteText.includes('CI测试') &&
+            coopRow.siteText !== '—',
+        ),
+        suggOk: Boolean(
+          suggRow &&
+            !suggRow.hasEmptyDash &&
+            suggRow.hasSiteCell &&
+            suggRow.siteText.includes('CI测试') &&
+            suggRow.siteText !== '—',
+        ),
+        coopSample: coopRow?.siteText || null,
+        contentOk: Boolean(
+          contentRow &&
+            contentRow.catText.length > 0 &&
+            contentRow.titleText.length > 0 &&
+            contentRow.hasFrontLink &&
+            contentRow.hasEditLink,
+        ),
         contentSample: contentRow ? { cat: contentRow.catText, title: contentRow.titleText } : null,
       }
     }, targetDoc?.title || '')
 
-    if (tableCheck.coopOk && tableCheck.suggOk) {
-      pass('[Regression] /admin/collections/reports displays 在线留言 / — / 合作咨询|内容建议', JSON.stringify(tableCheck))
+    if (tableCheck.hasTargetHeader && tableCheck.coopOk && tableCheck.suggOk) {
+      pass('[Regression] /admin/collections/reports displays 关联目标 & readable online message summary (no bare —)', JSON.stringify(tableCheck))
     } else {
-      fail('[Regression] /admin/collections/reports displays 在线留言 / — / 合作咨询|内容建议', JSON.stringify(tableCheck))
+      fail('[Regression] /admin/collections/reports displays 关联目标 & readable online message summary (no bare —)', JSON.stringify(tableCheck))
     }
 
     if (!targetDoc || tableCheck.contentOk) {
       pass('[Regression] /admin/collections/reports displays category · title for content reports', JSON.stringify(tableCheck.contentSample))
     } else {
       fail('[Regression] /admin/collections/reports displays category · title for content reports', JSON.stringify(tableCheck))
+    }
+
+    // 5. Inspect online message edit page: targetId input must be hidden when targetType === 'site'
+    const firstSiteReportId = createdReportIds[0]
+    if (firstSiteReportId) {
+      await page.goto(`${BASE_URL}/admin/collections/reports/${firstSiteReportId}`, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+      })
+      await page.waitForSelector('#field-details', { timeout: 15000 }).catch(() => null)
+      const editCheck = await page.evaluate(() => {
+        const targetIdInput = document.querySelector('#field-targetId')
+        const targetIdVisible = Boolean(
+          targetIdInput &&
+            window.getComputedStyle(targetIdInput).display !== 'none' &&
+            targetIdInput.getBoundingClientRect().height > 0,
+        )
+        const labels = Array.from(document.querySelectorAll('label')).map((el) =>
+          (el.textContent || '').replace(/\s+/g, ' ').trim(),
+        )
+        return {
+          targetIdVisible,
+          hasLegacyTargetIdLabel: labels.some((l) => l.includes('对象 ID')),
+          hasDetailsField: Boolean(document.querySelector('#field-details')),
+        }
+      })
+      if (!editCheck.targetIdVisible && !editCheck.hasLegacyTargetIdLabel && editCheck.hasDetailsField) {
+        pass('[Regression] /admin/collections/reports/:id hides targetId=0 for online messages', JSON.stringify(editCheck))
+      } else {
+        fail('[Regression] /admin/collections/reports/:id hides targetId=0 for online messages', JSON.stringify(editCheck))
+      }
+    }
+
+    // 6. Verify /admin/moderation email notification checkbox & API payload for guest (with/without email) & registered user
+    const guestWithEmailRes = await fetch(`${BASE_URL}/api/reports`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        targetType: 'site',
+        targetId: 0,
+        reason: 'cooperation',
+        details: `【在线留言·合作咨询】 称呼：访客测试｜邮箱：guest-ci@example.com\n希望洽谈商务合作 ${Date.now()}`,
+        status: 'pending',
+      }),
+    })
+    const guestWithEmailJson = await guestWithEmailRes.json().catch(() => ({}))
+    const guestWithEmailId = guestWithEmailJson?.doc?.id
+    if (guestWithEmailId) createdReportIds.push(guestWithEmailId)
+
+    const guestNoEmailRes = await fetch(`${BASE_URL}/api/reports`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        targetType: 'site',
+        targetId: 0,
+        reason: 'other',
+        details: `【在线留言·其他留言】 称呼：匿名访客\n未留邮箱测试 ${Date.now()}`,
+        status: 'pending',
+      }),
+    })
+    const guestNoEmailJson = await guestNoEmailRes.json().catch(() => ({}))
+    const guestNoEmailId = guestNoEmailJson?.doc?.id
+    if (guestNoEmailId) createdReportIds.push(guestNoEmailId)
+
+    await page.goto(`${BASE_URL}/admin/moderation`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    if (guestWithEmailId) {
+      await page.locator(`[data-report-card="${guestWithEmailId}"]`).waitFor({ state: 'visible', timeout: 15000 }).catch(() => null)
+    }
+
+    const moderationEmailCheck = await page.evaluate(
+      ({ withEmailId, noEmailId, registeredId }) => {
+        const inspectCard = (id) => {
+          if (!id) return null
+          const card = document.querySelector(`[data-report-card="${id}"]`)
+          if (!card) return { found: false }
+          const notifyCb = card.querySelector('[data-report-notify-checkbox="true"]')
+          const emailCb = card.querySelector('[data-report-email-checkbox="true"]')
+          const emailLabel = emailCb?.closest('label')?.textContent?.replace(/\s+/g, ' ').trim() || ''
+          return {
+            found: true,
+            notifyDisabled: Boolean(notifyCb?.disabled),
+            notifyChecked: Boolean(notifyCb?.checked),
+            emailDisabled: Boolean(emailCb?.disabled),
+            emailChecked: Boolean(emailCb?.checked),
+            emailLabel,
+          }
+        }
+        return {
+          guestWithEmail: inspectCard(withEmailId),
+          guestNoEmail: inspectCard(noEmailId),
+          registeredUser: inspectCard(registeredId),
+        }
+      },
+      {
+        withEmailId: guestWithEmailId,
+        noEmailId: guestNoEmailId,
+        registeredId: firstSiteReportId,
+      },
+    )
+
+    const guestEmailOk = Boolean(
+      moderationEmailCheck.guestWithEmail?.found &&
+        moderationEmailCheck.guestWithEmail.notifyDisabled &&
+        !moderationEmailCheck.guestWithEmail.emailDisabled &&
+        moderationEmailCheck.guestWithEmail.emailChecked &&
+        moderationEmailCheck.guestWithEmail.emailLabel.includes('gu***@example.com'),
+    )
+    const guestNoEmailOk = Boolean(
+      moderationEmailCheck.guestNoEmail?.found &&
+        moderationEmailCheck.guestNoEmail.emailDisabled &&
+        !moderationEmailCheck.guestNoEmail.emailChecked &&
+        moderationEmailCheck.guestNoEmail.emailLabel.includes('未留邮箱'),
+    )
+    const registeredOk = Boolean(
+      moderationEmailCheck.registeredUser?.found &&
+        !moderationEmailCheck.registeredUser.notifyDisabled &&
+        moderationEmailCheck.registeredUser.notifyChecked &&
+        !moderationEmailCheck.registeredUser.emailDisabled &&
+        moderationEmailCheck.registeredUser.emailChecked,
+    )
+
+    if (guestEmailOk && guestNoEmailOk && registeredOk) {
+      pass(
+        '[Regression] /admin/moderation email checkbox states (guest with/without email & registered user)',
+        JSON.stringify(moderationEmailCheck),
+      )
+    } else {
+      fail(
+        '[Regression] /admin/moderation email checkbox states (guest with/without email & registered user)',
+        JSON.stringify(moderationEmailCheck),
+      )
+    }
+
+    // 7. Submit reply on guestWithEmail card and verify /site-api/admin/moderate request payload & response
+    if (guestWithEmailId && guestEmailOk) {
+      const cardLoc = page.locator(`[data-report-card="${guestWithEmailId}"]`)
+      await cardLoc.locator('input[type="text"]').fill('感谢您的合作咨询，我们将在 1 个工作日内联系您。')
+      const [modReq, modRes] = await Promise.all([
+        page.waitForRequest(
+          (req) => req.url().includes('/site-api/admin/moderate') && req.method() === 'POST',
+          { timeout: 15000 },
+        ),
+        page.waitForResponse(
+          (res) => res.url().includes('/site-api/admin/moderate') && res.request().method() === 'POST',
+          { timeout: 15000 },
+        ),
+        cardLoc.getByRole('button', { name: '处理并提交' }).click(),
+      ])
+      const reqBody = modReq.postDataJSON()
+      const resBody = await modRes.json().catch(() => ({}))
+      const payloadOk =
+        reqBody?.type === 'reports' &&
+        Number(reqBody?.id) === Number(guestWithEmailId) &&
+        reqBody?.action === 'resolve' &&
+        reqBody?.sendEmail === true &&
+        typeof reqBody?.reason === 'string' &&
+        reqBody.reason.includes('感谢您的合作咨询')
+      const responseOk = modRes.ok() && resBody?.ok === true && typeof resBody?.message === 'string'
+      if (payloadOk && responseOk) {
+        pass(
+          '[Regression] /admin/moderation submit triggers /site-api/admin/moderate with sendEmail=true',
+          JSON.stringify({ reqBody, resStatus: modRes.status(), resMessage: resBody.message, emailStatus: resBody.emailStatus }),
+        )
+      } else {
+        fail(
+          '[Regression] /admin/moderation submit triggers /site-api/admin/moderate with sendEmail=true',
+          JSON.stringify({ reqBody, resStatus: modRes.status(), resBody }),
+        )
+      }
     }
   } finally {
     await context.close()

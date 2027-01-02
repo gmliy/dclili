@@ -209,6 +209,8 @@ type OverviewData = {
     details: string
     reporterId?: number | null
     reporterName: string
+    contactEmail?: string | null
+    maskedContactEmail?: string | null
     createdAt: string
     adminUrl: string
     targetAdminUrl: string
@@ -350,6 +352,7 @@ export function AdminToolsClient({
   const [reportViewTab, setReportViewTab] = useState<'pending' | 'resolved' | 'dismissed'>('pending')
   const [reportNotes, setReportNotes] = useState<Record<number, string>>({})
   const [reportNotifyMap, setReportNotifyMap] = useState<Record<number, boolean>>({})
+  const [reportEmailNotifyMap, setReportEmailNotifyMap] = useState<Record<number, boolean>>({})
   const [selectedCommentIds, setSelectedCommentIds] = useState<number[]>([])
   const [selectedReportIds, setSelectedReportIds] = useState<number[]>([])
   const [batchReportNote, setBatchReportNote] = useState('')
@@ -861,6 +864,7 @@ export function AdminToolsClient({
     action: 'approve' | 'reject' | 'delete' | 'resolve' | 'dismiss',
     customReason?: string,
     notifyReporter?: boolean,
+    sendEmail?: boolean,
   ) => {
     const reason = (customReason || '').trim()
     const key = `${type}:${id}:${action}`
@@ -874,7 +878,12 @@ export function AdminToolsClient({
           id,
           action,
           reason,
-          ...(type === 'reports' ? { notifyReporter: Boolean(notifyReporter) } : {}),
+          ...(type === 'reports'
+            ? {
+                notifyReporter: Boolean(notifyReporter),
+                sendEmail: Boolean(sendEmail),
+              }
+            : {}),
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -2209,6 +2218,10 @@ export function AdminToolsClient({
                       const noteVal = reportNotes[r.id] || ''
                       const hasReporterUser = typeof r.reporterId === 'number' && r.reporterId > 0
                       const notifyChecked = hasReporterUser ? (reportNotifyMap[r.id] ?? true) : false
+                      const hasContactEmail = Boolean(r.contactEmail)
+                      const emailNotifyChecked = hasContactEmail
+                        ? (reportEmailNotifyMap[r.id] ?? true)
+                        : false
                       return (
                         <article
                           key={r.id}
@@ -2283,31 +2296,56 @@ export function AdminToolsClient({
                               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)', color: 'var(--text)' }}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2.5">
-                              <label
-                                className={`inline-flex items-center gap-2 text-xs select-none ${hasReporterUser ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-                                style={{ color: 'var(--text-secondary)' }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  data-report-notify-checkbox="true"
-                                  disabled={!hasReporterUser}
-                                  checked={notifyChecked}
-                                  onChange={(e) =>
-                                    setReportNotifyMap((prev) => ({ ...prev, [r.id]: e.target.checked }))
-                                  }
-                                  className="h-4 w-4 shrink-0 accent-[var(--accent)]"
-                                />
-                                <span>
-                                  同时发站内信通知反馈人
-                                  {!hasReporterUser ? '（访客不可通知）' : ''}
-                                </span>
-                              </label>
+                              <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1.5">
+                                <label
+                                  className={`inline-flex items-center gap-2 text-xs select-none ${hasReporterUser ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+                                  style={{ color: 'var(--text-secondary)' }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    data-report-notify-checkbox="true"
+                                    disabled={!hasReporterUser}
+                                    checked={notifyChecked}
+                                    onChange={(e) =>
+                                      setReportNotifyMap((prev) => ({ ...prev, [r.id]: e.target.checked }))
+                                    }
+                                    className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                                  />
+                                  <span>
+                                    同时发站内信通知反馈人
+                                    {!hasReporterUser ? '（访客不可通知）' : ''}
+                                  </span>
+                                </label>
+
+                                <label
+                                  className={`inline-flex items-center gap-2 text-xs select-none ${hasContactEmail ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+                                  style={{ color: 'var(--text-secondary)' }}
+                                  title={r.contactEmail || undefined}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    data-report-email-checkbox="true"
+                                    disabled={!hasContactEmail}
+                                    checked={emailNotifyChecked}
+                                    onChange={(e) =>
+                                      setReportEmailNotifyMap((prev) => ({ ...prev, [r.id]: e.target.checked }))
+                                    }
+                                    className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                                  />
+                                  <span className="break-all">
+                                    同时发邮件通知反馈人
+                                    {hasContactEmail
+                                      ? `（${r.maskedContactEmail || r.contactEmail}）`
+                                      : '（未留邮箱）'}
+                                  </span>
+                                </label>
+                              </div>
 
                               <div className="flex shrink-0 items-center gap-2">
                                 <button
                                   type="button"
                                   disabled={busyKey !== null}
-                                  onClick={() => void handleModerate('reports', r.id, 'dismiss', noteVal, false)}
+                                  onClick={() => void handleModerate('reports', r.id, 'dismiss', noteVal, false, false)}
                                   className="touch-manipulation inline-flex h-9 items-center justify-center rounded-[7px] border px-3.5 text-xs font-medium transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
                                   style={{ borderColor: 'var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--surface)' }}
                                 >
@@ -2317,7 +2355,7 @@ export function AdminToolsClient({
                                   type="button"
                                   disabled={busyKey !== null}
                                   onClick={() =>
-                                    void handleModerate('reports', r.id, 'resolve', noteVal, notifyChecked)
+                                    void handleModerate('reports', r.id, 'resolve', noteVal, notifyChecked, emailNotifyChecked)
                                   }
                                   className="touch-manipulation inline-flex h-9 items-center justify-center rounded-[7px] border px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
                                   style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}

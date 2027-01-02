@@ -1,13 +1,21 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 
 import { recordAdminAudit } from '@/lib/auditLog'
+import { isEmailConfigured, sendReportReplyEmail } from '@/lib/email'
 import { withLock } from '@/lib/lock'
 import { createNotification } from '@/lib/notifications'
 import { extractLexicalMediaIds, extractMediaId } from '@/lib/mediaAccess'
-import { getCurrentUser, getPayloadClient } from '@/lib/payload'
+import { getCurrentUser, getDisplayName, getPayloadClient } from '@/lib/payload'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import {
+  extractReportContactEmail,
+  getReportReasonLabel,
+  getReportTargetTypeLabel,
+  maskEmailAddress,
+  parseContactMessageDetails,
+} from '@/lib/reportLabels'
 import { forbiddenOriginResponse, isSameOriginRequest } from '@/lib/security'
-import type { Gallery } from '@/payload-types'
+import type { Gallery, User } from '@/payload-types'
 
 type ModeratePayload = {
   type?: 'videos' | 'galleries' | 'articles' | 'comments' | 'reports'
@@ -16,6 +24,7 @@ type ModeratePayload = {
   action?: 'approve' | 'reject' | 'delete' | 'resolve' | 'dismiss'
   reason?: string
   notifyReporter?: boolean
+  sendEmail?: boolean
 }
 
 export async function POST(request: Request) {
@@ -49,6 +58,7 @@ export async function POST(request: Request) {
       : []
     const reason = (typeof body.reason === 'string' ? body.reason : '').trim().slice(0, 300)
     const notifyReporter = body.notifyReporter === true
+    const shouldSendEmail = body.sendEmail === true
 
     if (!type || !action || (batchIds.length === 0 && (!Number.isInteger(id) || id <= 0))) {
       return NextResponse.json({ error: '无效的审核参数' }, { status: 400 })
@@ -464,11 +474,16 @@ export async function POST(request: Request) {
 
     if (type === 'reports') {
       const existingReport = (await payload
-        .findByID({ collection: 'reports', id, depth: 0, overrideAccess: true })
+        .findByID({ collection: 'reports', id, depth: 1, overrideAccess: true })
         .catch(() => null)) as {
         id: number
         status?: string | null
-        reporter?: number | { id: number } | null
+        targetType?: string | null
+        targetId?: number | null
+        reason?: string | null
+        details?: string | null
+        createdAt?: string | null
+        reporter?: number | User | null
       } | null
       if (!existingReport) {
         return NextResponse.json({ error: '举报记录不存在或已被删除' }, { status: 404 })
@@ -488,14 +503,18 @@ export async function POST(request: Request) {
           overrideAccess: true,
         })
 
+        const reporterObj =
+          existingReport.reporter && typeof existingReport.reporter === 'object'
+            ? (existingReport.reporter as User)
+            : null
+        const reporterId = reporterObj
+          ? reporterObj.id
+          : typeof existingReport.reporter === 'number'
+            ? existingReport.reporter
+            : null
+
         let notified = false
         if (action === 'resolve' && notifyReporter) {
-          const reporterId =
-            existingReport.reporter && typeof existingReport.reporter === 'object'
-              ? existingReport.reporter.id
-              : typeof existingReport.reporter === 'number'
-                ? existingReport.reporter
-                : null
           if (typeof reporterId === 'number' && reporterId > 0) {
             await createNotification({
               recipientId: reporterId,
@@ -511,29 +530,164 @@ export async function POST(request: Request) {
           }
         }
 
+        let emailStatus: 'skipped' | 'queued' | 'unconfigured' | 'no_email' = 'skipped'
+        let maskedRecipientEmail: string | null = null
+        if (action === 'resolve' && shouldSendEmail) {
+          const recipientEmail = extractReportContactEmail(existingReport.details, reporterObj?.email)
+          if (!recipientEmail) {
+            emailStatus = 'no_email'
+          } else {
+            maskedRecipientEmail = maskEmailAddress(recipientEmail)
+            const emailReady = await isEmailConfigured().catch(() => false)
+            if (!emailReady) {
+              emailStatus = 'unconfigured'
+            } else {
+              const siteSettings = (await payload
+                .findGlobal({ slug: 'site-settings', depth: 0, overrideAccess: true })
+                .catch(() => null)) as { siteName?: string | null } | null
+              const siteName = (siteSettings?.siteName || 'DCLILI').trim() || 'DCLILI'
+              const siteUrl = (
+                process.env.SERVER_URL ||
+                process.env.NEXT_PUBLIC_SERVER_URL ||
+                'https://gitxx.xyz'
+              )
+                .trim()
+                .replace(/\/+$/, '')
+
+              const isOnlineMessage =
+                existingReport.targetType === 'site' || Number(existingReport.targetId) === 0
+              const parsedContact = parseContactMessageDetails(existingReport.details)
+              const recipientName =
+                parsedContact.name || (reporterObj ? getDisplayName(reporterObj) : '')
+              const reasonLabel = getReportReasonLabel(
+                existingReport.reason,
+                existingReport.targetType,
+                existingReport.targetId,
+              )
+
+              let actionUrl = siteUrl
+              let actionLabel = `访问 ${siteName}`
+              let targetSummary = ''
+              const targetIdNum = Number(existingReport.targetId)
+              if (
+                !isOnlineMessage &&
+                Number.isInteger(targetIdNum) &&
+                targetIdNum > 0 &&
+                (existingReport.targetType === 'videos' ||
+                  existingReport.targetType === 'galleries' ||
+                  existingReport.targetType === 'articles')
+              ) {
+                const targetDoc = (await payload
+                  .findByID({
+                    collection: existingReport.targetType,
+                    id: targetIdNum,
+                    depth: 0,
+                    select: { title: true, slug: true } as never,
+                    overrideAccess: true,
+                  })
+                  .catch(() => null)) as { title?: string | null; slug?: string | null } | null
+                if (targetDoc) {
+                  const cleanTitle = typeof targetDoc.title === 'string' ? targetDoc.title.trim() : ''
+                  const cleanSlug = typeof targetDoc.slug === 'string' ? targetDoc.slug.trim() : ''
+                  if (cleanTitle) {
+                    targetSummary = `${getReportTargetTypeLabel(existingReport.targetType)} · ${cleanTitle}`
+                  }
+                  if (cleanSlug) {
+                    const prefix =
+                      existingReport.targetType === 'galleries' ? 'photos' : existingReport.targetType
+                    actionUrl = `${siteUrl}/${prefix}/${encodeURIComponent(cleanSlug)}`
+                    actionLabel = '查看相关内容'
+                  }
+                }
+              }
+
+              const submittedAt = existingReport.createdAt
+                ? new Date(existingReport.createdAt).toLocaleString('zh-CN', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false,
+                    timeZone: 'Asia/Shanghai',
+                  })
+                : ''
+
+              const originalMessage = isOnlineMessage
+                ? parsedContact.body
+                : (existingReport.details || '').trim()
+
+              after(async () => {
+                try {
+                  await sendReportReplyEmail({
+                    to: recipientEmail,
+                    siteName,
+                    siteUrl,
+                    actionUrl,
+                    actionLabel,
+                    recipientName,
+                    isOnlineMessage,
+                    reasonLabel,
+                    replyContent: reason,
+                    originalMessage,
+                    submittedAt,
+                    targetSummary,
+                  })
+                } catch (mailErr) {
+                  console.error(
+                    `[admin/moderate] async sendReportReplyEmail failed for report #${id}:`,
+                    mailErr,
+                  )
+                }
+              })
+              emailStatus = 'queued'
+            }
+          }
+        }
+
+        const auditExtras: string[] = []
+        if (notified) auditExtras.push('已发站内信')
+        if (emailStatus === 'queued') auditExtras.push('已异步发邮件')
+        if (emailStatus === 'unconfigured') auditExtras.push('邮件通道未启用')
+
         void recordAdminAudit({
           payload,
           operator: { id: user.id, email: user.email },
           action: action === 'resolve' ? 'moderate_report_resolve' : 'moderate_report_dismiss',
           targetType: 'reports',
           targetCount: 1,
-          summary: `${action === 'resolve' ? `标记举报 #${id} 为已处理` : `忽略举报 #${id}`}${reason ? ` · 备注：${reason}` : ''}${notified ? '（已发站内信通知）' : ''}`,
+          summary: `${action === 'resolve' ? `标记举报 #${id} 为已处理` : `忽略举报 #${id}`}${reason ? ` · 备注：${reason}` : ''}${auditExtras.length > 0 ? `（${auditExtras.join('，')}）` : ''}`,
           details: {
             reportId: id,
             status: targetStatus,
             ...(reason ? { note: reason } : {}),
             ...(notified ? { notifiedReporter: true } : {}),
+            ...(emailStatus !== 'skipped' ? { emailStatus } : {}),
+            ...(maskedRecipientEmail ? { recipientEmail: maskedRecipientEmail } : {}),
           },
         })
+
+        let responseMessage = '举报已忽略'
+        if (action === 'resolve') {
+          if (emailStatus === 'unconfigured') {
+            responseMessage = notified
+              ? '已处理并发送站内信（邮件通道未启用，未发邮件）'
+              : '已处理（邮件通道未启用，未发邮件）'
+          } else if (emailStatus === 'queued') {
+            responseMessage = notified
+              ? '已处理，已发送站内信并异步发送邮件通知反馈人'
+              : '已处理并异步发送邮件通知反馈人'
+          } else {
+            responseMessage = notified ? '已处理并发送站内信通知反馈人' : '举报已标记为已处理'
+          }
+        }
+
         return NextResponse.json({
           ok: true,
           notified,
-          message:
-            action === 'resolve'
-              ? notified
-                ? '已处理并发送站内信通知反馈人'
-                : '举报已标记为已处理'
-              : '举报已忽略',
+          emailQueued: emailStatus === 'queued',
+          emailStatus,
+          message: responseMessage,
         })
       }
       return NextResponse.json({ error: '不支持的操作类型' }, { status: 400 })

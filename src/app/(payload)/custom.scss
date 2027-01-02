@@ -2566,6 +2566,20 @@
     }
   }
 
+  @media (max-width: 1024px) {
+    .document-fields--has-sidebar .document-fields__main {
+      padding-bottom: 16px !important;
+    }
+
+    .document-fields--has-sidebar .document-fields__edit {
+      padding-bottom: 0 !important;
+    }
+
+    .document-fields--has-sidebar .document-fields__sidebar-fields {
+      padding-top: 8px !important;
+    }
+  }
+
   @media (max-width: 1023px) {
     .dc-dash__panels {
       grid-template-columns: 1fr;
@@ -2851,16 +2865,17 @@
 
     .collection-edit .document-fields__main {
       padding-top: 4px !important;
-      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: 16px !important;
     }
 
     .collection-edit .document-fields__sidebar-fields {
-      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-top: 8px !important;
+      padding-bottom: 16px !important;
     }
 
     .collection-edit .document-fields__edit {
       padding-top: 4px !important;
-      padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: 0 !important;
     }
 
     .field-type.row > .row__fields {
